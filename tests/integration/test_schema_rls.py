@@ -7,10 +7,12 @@ pytestmark = pytest.mark.integration
 
 TEST_PATIENTS = {"Clinic_A": "A-9999", "Clinic_B": "B-9999"}
 INSERT_PATIENT = "INSERT INTO patients (patient_id, tenant_id, full_name) VALUES (%s, %s, %s)"
+# On Windows a refused connection is only noticed when this runs out: a stopped database fails, not hangs.
+CONNECT_TIMEOUT_S = 10
 
 
 def _connect(url, tenant=None):
-    conn = psycopg.connect(url, autocommit=True)
+    conn = psycopg.connect(url, autocommit=True, connect_timeout=CONNECT_TIMEOUT_S)
     if tenant is not None:
         conn.execute("SELECT set_config('app.current_tenant', %s, false)", (tenant,))
     return conn
