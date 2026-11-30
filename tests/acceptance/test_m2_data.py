@@ -119,6 +119,10 @@ def test_ids_prefixed_and_disjoint(cohorts):
         ids_b = set(_primary_keys(cohorts["Clinic_B"], table))
         assert ids_a.isdisjoint(ids_b), table
 
+    national_ids_a = {row["national_id"] for row in cohorts["Clinic_A"]["patients"]}
+    national_ids_b = {row["national_id"] for row in cohorts["Clinic_B"]["patients"]}
+    assert national_ids_a.isdisjoint(national_ids_b), "a national_id appears in both clinics"
+
 
 def test_referential_integrity(cohorts):
     for cohort in cohorts.values():
