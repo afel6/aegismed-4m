@@ -1,0 +1,23 @@
+fastapi~=0.165
+uvicorn[standard]~=0.55
+pydantic~=2.14
+pydantic-settings~=2.16
+sse-starlette~=3.7
+httpx~=0.29
+openai~=3.60
+langgraph~=1.2
+qdrant-client~=1.20
+fastembed~=0.9
+sqlglot~=30.35
+psycopg[binary]~=3.3
+pandas~=3.1
+pyarrow~=26.0
+pyyaml~=6.0
+streamlit~=1.67
+rapidocr-onnxruntime~=1.2
+datasets~=5.2
+ragas~=0.4
+pillow
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.9.1
+torch-geometric~=2.8

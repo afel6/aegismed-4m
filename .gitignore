@@ -1,0 +1,14 @@
+.env
+*.pt
+*.pkl
+*.safetensors
+*.gguf
+data/raw/
+data/generated/
+eval/results/*.tmp
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.team/
