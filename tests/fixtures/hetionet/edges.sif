@@ -1,0 +1,17 @@
+source	metaedge	target
+Compound::DB00331	CtD	Disease::DOID:9352
+Disease::DOID:9744	DlA	Anatomy::UBERON:0000006
+Compound::DB00331	CtD	Disease::DOID:9352
+Gene::3630	Gr>G	Gene::3667
+Compound::DB01050	CcSE	Side Effect::C0015672
+Compound::DB01050	CcSE	Symptom::D005221
+Compound::DB01050	CpD	Disease::DOID:7148
+Compound::DB00945	CpD	Disease::DOID:7148
+Disease::DOID:9352	DaG	Gene::3667
+Disease::DOID:10652	DaG	Gene::348
+Disease::DOID:9744	DaG	Gene::3630
+Disease::DOID:9352	DpS	Symptom::D005221
+Disease::DOID:9744	DpS	Symptom::D000006
+Compound::DB00331	CcSE	Side Effect::C0001125
+Compound::DB00945	CcSE	Side Effect::C0017181
+Disease::DOID:9352	DrD	Disease::DOID:9744

@@ -1,0 +1,17 @@
+id	name	kind
+Anatomy::UBERON:0000006	islet of Langerhans	Anatomy
+Compound::DB00331	Metformin	Compound
+Compound::DB00945	Acetylsalicylic acid	Compound
+Compound::DB01050	Ibuprofen	Compound
+Disease::DOID:10652	Alzheimer's disease	Disease
+Disease::DOID:7148	rheumatoid arthritis	Disease
+Disease::DOID:9352	type 2 diabetes mellitus	Disease
+Disease::DOID:9744	type 1 diabetes mellitus	Disease
+Gene::348	APOE	Gene
+Gene::3630	INS	Gene
+Gene::3667	IRS1	Gene
+Side Effect::C0001125	Lactic acidosis	Side Effect
+Side Effect::C0015672	Fatigue	Side Effect
+Side Effect::C0017181	Gastrointestinal haemorrhage	Side Effect
+Symptom::D000006	Abdomen, Acute	Symptom
+Symptom::D005221	Fatigue	Symptom
