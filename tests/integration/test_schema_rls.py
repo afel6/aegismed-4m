@@ -3,10 +3,24 @@
 import psycopg
 import pytest
 
+from src.core.constants import SCHEMA_COLUMNS
+
 pytestmark = pytest.mark.integration
 
 TEST_PATIENTS = {"Clinic_A": "A-9999", "Clinic_B": "B-9999"}
 INSERT_PATIENT = "INSERT INTO patients (patient_id, tenant_id, full_name) VALUES (%s, %s, %s)"
+# The policy expression as Postgres 16 stores it in pg_policies.qual and pg_policies.with_check.
+TENANT_MATCH = "(tenant_id = current_setting('app.current_tenant'::text, true))"
+TENANT_POLICY = ("tenant_isolation", "PERMISSIVE", ["public"], "ALL", TENANT_MATCH, TENANT_MATCH)
+TABLE_POLICIES = (
+    "SELECT policyname, permissive, roles, cmd, qual, with_check FROM pg_policies"
+    " WHERE schemaname = 'public' AND tablename = %s"
+)
+APP_PRIVILEGES = (
+    "SELECT has_table_privilege('aegis_app', %(t)s, 'SELECT'),"
+    " has_any_column_privilege('aegis_app', %(t)s, 'INSERT, UPDATE, REFERENCES'),"
+    " has_table_privilege('aegis_app', %(t)s, 'DELETE, TRUNCATE, TRIGGER')"
+)
 # On Windows a refused connection is only noticed when this runs out: a stopped database fails, not hangs.
 CONNECT_TIMEOUT_S = 10
 
@@ -60,3 +74,17 @@ def test_owner_cannot_insert_other_tenant_row(pg_owner_url, cleanup):
     with _connect(pg_owner_url, "Clinic_A") as conn:
         with pytest.raises(psycopg.errors.InsufficientPrivilege, match="row-level security"):
             conn.execute(INSERT_PATIENT, (TEST_PATIENTS["Clinic_B"], "Clinic_B", "Test Patient"))
+
+
+@pytest.mark.parametrize("table", list(SCHEMA_COLUMNS))
+def test_table_has_forced_tenant_policy_and_app_reads_only(pg_owner_url, table):
+    with _connect(pg_owner_url) as conn:
+        rls = conn.execute(
+            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = %s::regclass", (table,)
+        ).fetchone()
+        policies = conn.execute(TABLE_POLICIES, (table,)).fetchall()
+        app_privileges = conn.execute(APP_PRIVILEGES, {"t": table}).fetchone()
+
+    assert rls == (True, True)
+    assert policies == [TENANT_POLICY]
+    assert app_privileges == (True, False, False)
