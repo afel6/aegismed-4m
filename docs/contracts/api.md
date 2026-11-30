@@ -13,8 +13,9 @@ only together, and only when the whole team agrees.
 | `X-Mode` | `POST /api/query` | Optional. `CLOUD_NIM` or `AIRGAPPED_LOCAL`; any other value gets `422`. Without it the server's configured `MODE` applies. The other endpoints do not read it. |
 
 On the endpoints that need `X-Tenant-ID`, the tenant check runs first, so a request with a bad tenant gets
-`400` even when its body is also invalid. Every `tenant_id` in a response is the request's `X-Tenant-ID`, never a value taken from the
-body, an image or a model reply.
+`400` even when its body is also invalid. Every `tenant_id` typed `TenantID` in a response (the top level,
+step events, `prognosis`, `sql`) is the request's `X-Tenant-ID`. A citation's `tenant_id` (typed `Scope`) is
+the request's tenant or `SHARED`. None is ever taken from the body, an image or a model reply.
 
 ## Errors
 
