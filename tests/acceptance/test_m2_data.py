@@ -69,8 +69,8 @@ def _cohort_json_in_new_process(tenant, n_patients, seed):
         capture_output=True,
         text=True,
         timeout=NEW_PROCESS_TIMEOUT_S,
-        check=True,
     )
+    assert result.returncode == 0, result.stderr
     return result.stdout
 
 
