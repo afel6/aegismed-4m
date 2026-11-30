@@ -1,0 +1,32 @@
+[
+  {
+    "pubid": 10000001,
+    "question": "Does standing within 24 hours of hip fracture surgery shorten the hospital stay?",
+    "context": [
+      "Early mobilisation is recommended after hip fracture surgery, but its effect on the length of stay is debated.",
+      "Patients who stood within 24 hours were compared with patients who stood later; the ward's \"early standing\" checklist was used in both groups."
+    ],
+    "long_answer": "Standing within 24 hours of surgery was associated with a shorter hospital stay.",
+    "final_decision": "yes"
+  },
+  {
+    "pubid": 10000002,
+    "question": "Is an HbA1c of 7.0 % or more at admission linked to 30-day readmission?",
+    "context": [
+      "Adults admitted to a medical ward had HbA1c measured on the first day of their stay.",
+      "Readmission within 30 days was compared between patients with HbA1c ≥ 7.0 % and patients below that value; β-blocker use was recorded as a covariate."
+    ],
+    "long_answer": "An admission HbA1c of 7.0 % or more was linked to a higher 30-day readmission rate.",
+    "final_decision": "yes"
+  },
+  {
+    "pubid": 10000003,
+    "question": "Can a single creatinine value at discharge predict readmission for heart failure?",
+    "context": [
+      "Serum creatinine was taken on the day of discharge in patients treated for decompensated heart failure.",
+      "The predictive value of that single measurement was compared with the trend over the whole stay."
+    ],
+    "long_answer": "A single discharge creatinine value predicted readmission only weakly; the trend over the stay was more informative.",
+    "final_decision": "maybe"
+  }
+]
