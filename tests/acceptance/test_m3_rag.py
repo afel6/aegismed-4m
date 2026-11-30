@@ -22,6 +22,7 @@ QUESTIONS_FILE = REPO_ROOT / "eval" / "data" / "rag_questions.jsonl"
 N_QUESTIONS = 30
 QUESTION_KEYS = {"id", "tenant_id", "question", "ground_truth"}
 DEFAULT_COLLECTION = "aegismed"
+OTHER_COLLECTION = "aegismed_other"
 DEFAULT_K = 5
 BLANK_QUERIES = ("", "   ", "\n\t", "\u00a0")
 
@@ -103,10 +104,15 @@ CORPUS = SHARED_DOCS + CLINIC_DOCS
 DOCS_BY_ID = {doc.doc_id: doc for doc in CORPUS}
 # Large enough to return every document the search may see.
 K_ALL = len(CORPUS)
+ANY_QUERY = "clinic protocol"
 
 
 def _docs_of(scope):
     return [doc for doc in CORPUS if doc.tenant_id == scope]
+
+
+def _doc_ids(items):
+    return sorted(item.doc_id for item in items)
 
 
 def _visible_ids(tenant):
@@ -129,12 +135,24 @@ def rag(client, hash_embedder):
     return rag
 
 
-def test_index_returns_count(client, hash_embedder):
+def test_index_returns_count(client, hash_embedder, ctx_b):
+    clinic_a_docs = _docs_of("Clinic_A")
+    clinic_b_docs = _docs_of("Clinic_B")
     rag = TenantRAG(client, hash_embedder)
+    # An instance built with another collection name keeps its documents apart from the default collection.
+    other = TenantRAG(client, hash_embedder, collection=OTHER_COLLECTION)
 
     assert rag.index(SHARED_DOCS) == len(SHARED_DOCS)
-    assert rag.index(CLINIC_DOCS) == len(CLINIC_DOCS)
+    assert rag.index(clinic_a_docs) == len(clinic_a_docs)
+    assert other.index(clinic_b_docs) == len(clinic_b_docs)
+
     assert client.collection_exists(DEFAULT_COLLECTION)
+    assert client.collection_exists(OTHER_COLLECTION)
+    default_found = vanilla_search(client, hash_embedder, ANY_QUERY, k=K_ALL)
+    assert _doc_ids(default_found) == _doc_ids(SHARED_DOCS + clinic_a_docs)
+    other_found = vanilla_search(client, hash_embedder, ANY_QUERY, k=K_ALL, collection=OTHER_COLLECTION)
+    assert _doc_ids(other_found) == _doc_ids(clinic_b_docs)
+    assert _doc_ids(other.search(ctx_b, ANY_QUERY, k=K_ALL).passages) == _doc_ids(clinic_b_docs)
 
 
 def test_search_only_shared_or_own_tenant(rag, client, hash_embedder, ctx_a, ctx_b):
