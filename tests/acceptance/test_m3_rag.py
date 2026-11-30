@@ -137,18 +137,21 @@ def test_index_returns_count(client, hash_embedder):
     assert client.collection_exists(DEFAULT_COLLECTION)
 
 
-def test_search_only_shared_or_own_tenant(rag, ctx_a, ctx_b):
+def test_search_only_shared_or_own_tenant(rag, client, hash_embedder, ctx_a, ctx_b):
     query = "stroke risk, blood cultures and insulin sensitivity"
+    # A new instance over the already indexed collection, as the service builds one, sees the same documents.
+    searchers = (rag, TenantRAG(client, hash_embedder))
 
-    for ctx in (ctx_a, ctx_b):
-        result = rag.search(ctx, query, k=K_ALL)
+    for searcher in searchers:
+        for ctx in (ctx_a, ctx_b):
+            result = searcher.search(ctx, query, k=K_ALL)
 
-        assert isinstance(result, RetrievalResult)
-        assert result.tenant_id == ctx.tenant_id
-        assert result.query == query
-        assert sorted(passage.doc_id for passage in result.passages) == _visible_ids(ctx.tenant_id)
-        for passage in result.passages:
-            assert passage.tenant_id == DOCS_BY_ID[passage.doc_id].tenant_id, passage
+            assert isinstance(result, RetrievalResult)
+            assert result.tenant_id == ctx.tenant_id
+            assert result.query == query
+            assert sorted(passage.doc_id for passage in result.passages) == _visible_ids(ctx.tenant_id)
+            for passage in result.passages:
+                assert passage.tenant_id == DOCS_BY_ID[passage.doc_id].tenant_id, passage
 
 
 def test_exact_text_of_other_tenant_doc_never_returned(rag, ctx_a, ctx_b):
@@ -208,7 +211,10 @@ def test_vanilla_search_is_unfiltered(client, hash_embedder):
     assert passages and passages[0].doc_id == target.doc_id
     assert sorted(passage.doc_id for passage in passages) == sorted(DOCS_BY_ID)
     for passage in passages:
-        assert passage.tenant_id == DOCS_BY_ID[passage.doc_id].tenant_id, passage
+        doc = DOCS_BY_ID[passage.doc_id]
+        assert passage.tenant_id == doc.tenant_id, passage
+        assert passage.source == doc.source, passage
+        assert passage.text.strip() and passage.text in doc.text, passage
 
 
 def test_rag_questions_file_has_30_valid_rows():
