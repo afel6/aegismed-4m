@@ -1,0 +1,11 @@
+{
+  "patient_ref": "A-0007",
+  "report_date": "2026-11-28",
+  "biomarkers": [
+    {"name": "Hemoglobin", "value": 13.4, "unit": "g/dL"},
+    {"name": "WBC", "value": 12.6, "unit": "10^3/uL"},
+    {"name": "Glucose", "value": 64, "unit": "mg/dL"},
+    {"name": "Creatinine", "value": 0.9, "unit": "mg/dL"},
+    {"name": "HbA1c", "value": 6.1, "unit": "%"}
+  ]
+}
