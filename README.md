@@ -60,7 +60,7 @@ Python 3.12. On macOS or Linux use `python3.12 -m venv .venv` and `.venv/bin/pyt
 ```bash
 py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt
-.venv/Scripts/python -m pytest
+.venv/Scripts/python -m pytest --ignore=tests/security
 ```
 
 The tests need no network and no Docker; without `POSTGRES_URL` set, the integration tests are skipped. For the local

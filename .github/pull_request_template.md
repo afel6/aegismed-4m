@@ -12,7 +12,8 @@ M<!-- your member number, e.g. M3; your branch is m<n>-<topic> -->
 ## pytest output
 
 <!-- Paste the output of `python -m pytest tests/acceptance/test_m<n>_*.py -v` (every test PASSED), then the totals
-     line of the full `python -m pytest` run. -->
+     line of the full `python -m pytest --ignore=tests/security` run (the security tests stay out of it until M1's
+     core lands). -->
 
 ```text
 

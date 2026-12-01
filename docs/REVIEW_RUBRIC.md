@@ -24,3 +24,9 @@ its own.
 | 5 | Code readable | Names say what the code does, functions are under 50 lines, and errors are raised or handled explicitly, never silenced. |
 | 6 | AI usage row present | The pull request's AI usage table has a row (Tool, What for, Part, Member, How checked) for each tool used, and `docs/ai_usage/M<n>.md` has the same rows. |
 | 7 | Report section has no unmeasured numbers | Every measured number (a score, rate, accuracy, time or count of results) in a changed `docs/report/sections/` file comes from a file in `eval/results/`; none is typed by hand. |
+
+## Rejected whatever the checks say
+
+- A pull request from a member branch (M2-M7) that changes anything under `.github/**` is rejected, whatever its
+  checks say: a workflow in the pull request can report a passing check under the name of a required one.
+- A pull request whose pasted acceptance-test output shows `SKIPPED` for the member's own tests is rejected.

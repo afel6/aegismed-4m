@@ -109,10 +109,11 @@ aegismed-4m/
   - `requirements-dev.txt`: `-r requirements.txt`, pytest 9.2, pytest-cov, ruff 0.17.
   - `pyproject.toml`: ruff line-length 110, target py312, select E,F,I,B,UP; pytest `testpaths=["tests"]`,
     `markers = ["integration: needs POSTGRES_URL", "member(id): acceptance test owned by member id"]`, `addopts = "-ra"`,
-    `pytester` enabled via `-p pytester` in `addopts`.
+    `pytester` enabled via `-p pytester` in `addopts`, `pythonpath = ["."]`, `norecursedirs` = pytest's defaults
+    (`.*`, `*.egg`, `_darcs`, `build`, `CVS`, `dist`, `node_modules`, `venv`, `{arch}`) plus `fixtures` and `.venv`.
   - `.gitignore`: `.env`, `.env.*` (keeping `!.env.example`), `*.pt`, `*.pkl`, `*.safetensors`, `*.gguf`, `*.pth`, `*.ckpt`,
     `*.onnx`, `*.bin`, `data/raw/`, `data/generated/`, `eval/results/*.tmp`, `__pycache__/`, `.venv/`, `.pytest_cache/`,
-    `.ruff_cache/`, `.coverage`.
+    `.ruff_cache/`, `.coverage`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `.envrc`, `credentials*.json`.
   - `.gitattributes`: `* text=auto eol=lf`, `*.png binary`, `*.parquet binary`.
   - `.env.example`: `MODE=AIRGAPPED_LOCAL`, `NVIDIA_NIM_API_KEY=`, `NIM_BASE_URL=https://integrate.api.nvidia.com/v1`,
     `NIM_CHAT_MODEL=meta/llama-3.3-70b-instruct`, `NIM_VISION_MODEL=meta/llama-3.2-11b-vision-instruct`,
@@ -388,20 +389,28 @@ full name→absent from cloud prompt.
 
 ### Task 9: CI, ownership guard, PR template, review rubric
 
-**Files:** `scripts/check_ownership.py`, `docs/OWNERSHIP.yaml`, `.github/workflows/ci.yml`, `.github/pull_request_template.md`,
-`.github/CODEOWNERS` (`* @afel6`), `docs/REVIEW_RUBRIC.md`; Test `tests/unit/test_ownership.py`.
+**Files:** `scripts/check_ownership.py`, `docs/OWNERSHIP.yaml` (member globs plus an optional `logins:` map of member →
+GitHub login, empty until M1 fills it), `.github/workflows/ci.yml`, `.github/workflows/ownership.yml`,
+`.github/pull_request_template.md`, `.github/CODEOWNERS` (`* @afel6`), `docs/REVIEW_RUBRIC.md`; Test
+`tests/unit/test_ownership.py`, `tests/unit/test_workflows.py`.
 
 **Interfaces:**
 ```python
 def member_from_branch(branch: str) -> str | None        # r"^m([1-7])-[a-z0-9-]+$" → "M<n>"; r"^core-[a-z0-9-]+$" → "M1"; else None
-def violations(member: str, changed: list[str], ownership: dict[str, list[str]]) -> list[str]   # fnmatch; M1 → []
-def main(argv: list[str]) -> int                         # --branch, --base; git diff --name-only base...HEAD; prints one line per violation; exit 1 on any
+def violations(member: str, changed: list[str], ownership: dict[str, list[str]], added: set[str] = frozenset()) -> list[str]
+    # fnmatchcase; M1 → []; also refuses test settings files anywhere and pending flags in `added`
+def main(argv: list[str]) -> int
+    # --branch, --base, --head (default HEAD), --author, --owner; refuses an empty --base/--head, a core-*/m1-* branch whose
+    # author is not the owner, an author other than the member's login in `logins`, and several merge bases;
+    # git diff --name-status --no-renames base...head; prints one line per violation; exit 1 on any
 ```
 `OWNERSHIP.yaml`: per member, globs for their stub module(s), their eval/data files, `tests/acceptance/pending/M<n>`,
 `tests/fixtures/<their dir>`, `docs/report/sections/<their sections>`, `docs/ai_usage/M<n>.md`, plus `tests/security/**`,
 `ui/**`, `scripts/security_audit.py` for M7, `scripts/make_lab_images.py` + `eval/data/lab_reports/**` for M4.
 Never listed for M2–M7: `src/core/**`, `tests/acceptance/test_*.py`, `tests/acceptance/attack_cases.yaml`, `tests/conftest.py`,
-`.github/**`, `docs/OWNERSHIP.yaml`, `requirements*.txt` (dependency requests go in the PR description).
+`.github/**`, `docs/OWNERSHIP.yaml`, `pyproject.toml`, `requirements*.txt` (dependency requests go in the PR description).
+Refused for M2–M7 even inside their globs: a `conftest.py`, `pytest.ini`, `tox.ini`, `setup.cfg` or `pyproject.toml` at
+any path, and adding (status A) any `tests/acceptance/pending/M<n>` flag back; deleting their own flag is allowed.
 
 - [ ] **Step 1: Failing tests:** `test_branch_names` (`m3-rag`→M3, `core-x`→M1, `main`/`patch-1`/`M3-rag`/`m8-x`→None) ·
   `test_member_may_edit_own_files` → [] · `test_member_editing_acceptance_test_is_violation` *(Review Focus 1)* ·
