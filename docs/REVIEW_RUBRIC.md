@@ -30,3 +30,29 @@ its own.
 - A pull request from a member branch (M2-M7) that changes anything under `.github/**` is rejected, whatever its
   checks say: a workflow in the pull request can report a passing check under the name of a required one.
 - A pull request whose pasted acceptance-test output shows `SKIPPED` for the member's own tests is rejected.
+
+## Owner's merge checklist
+
+A pull request into a member's own branch runs that branch's copy of the workflows, so it can put a passing `ownership`
+check on the same commit as the member's pull request into `main`: the checks alone do not show that the guard passed.
+M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last commit (a
+new push starts them over):
+
+1. The pull request's base branch is `main`. Close any pull request whose base is another branch, and look for other
+   open pull requests with the same head commit.
+2. In a clean checkout of current `main` (`git switch main && git pull --ff-only`), fetch the pull request's head and
+   run `main`'s copy of `scripts/check_ownership.py` on it with the pull request's number, head branch and author
+   login. It must exit 0:
+
+   ```bash
+   git fetch origin pull/<number>/head &&
+     python scripts/check_ownership.py --branch <head branch> --base origin/main --head FETCH_HEAD \
+       --author <author login> --owner afel6
+   ```
+
+3. In a separate worktree of that commit (`git worktree add --detach ../pr-<number> FETCH_HEAD`), with Postgres up and
+   `POSTGRES_URL` and `POSTGRES_OWNER_URL` set as in CI, `python -m pytest tests/acceptance/test_m<n>_*.py -v` shows
+   every test `PASSED`, none `SKIPPED` or `XFAIL`, and `python -m pytest --ignore=tests/security` is green.
+4. The commit list (`git log --format='%h %an %s' origin/main..FETCH_HEAD`, in the `main` checkout) holds only the
+   member's own work on their own files; a commit another collaborator pushed to the branch needs a reason in the
+   pull request.
