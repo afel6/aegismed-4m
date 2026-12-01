@@ -33,7 +33,7 @@ PR_LIST = [
 VIEW = ["gh", "pr", "view", "12", "--json", "number,state,baseRefName,headRefName,headRefOid,author"]
 LIST = ["gh", "pr", "list", "--state", "all", "--limit", "200", "--json", "number,baseRefName,headRefOid"]
 FETCH_MAIN = ["git", "fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"]
-FETCH_HEAD = ["git", "fetch", "--no-tags", "origin", "+refs/pull/12/head"]
+FETCH_PR = ["git", "fetch", "--no-tags", "origin", "+refs/pull/12/head"]
 ANCESTOR = ["git", "merge-base", "--is-ancestor", MAIN_COMMIT, HEAD]
 CHECKS = [
     "gh",
@@ -54,7 +54,7 @@ FIXED = {
     ("git", "rev-parse", "--verify", "--end-of-options", "refs/remotes/origin/main"): "origin main",
     tuple(VIEW): "view",
     tuple(LIST): "list",
-    tuple(FETCH_HEAD): "fetch head",
+    tuple(FETCH_PR): "fetch head",
     ("git", "rev-parse", "FETCH_HEAD"): "fetched",
     tuple(ANCESTOR): "ancestor",
     ("gh", "repo", "view", "--json", "owner"): "owner",
@@ -285,7 +285,7 @@ def test_head_is_fetched_without_tags_and_compared_with_main_by_commit(capsys):
     grade(fake, capsys)
     names = fake.names()
     assert names.index("fetch head") < names.index("fetched") < names.index("ancestor")
-    assert fake.call("fetch head")[0] == FETCH_HEAD
+    assert fake.call("fetch head")[0] == FETCH_PR
     assert fake.call("ancestor")[0] == ANCESTOR, "main's commit and the head commit, never a ref name"
 
 
