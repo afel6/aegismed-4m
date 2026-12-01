@@ -68,33 +68,44 @@ refuses because the merge needs the owner's ruleset bypass, add `--admin` and ke
 web merge button, never `--auto`.
 
 When grade_pr cannot run, check the same by hand, naming commits by full ref or commit id only, from a clean checkout
-of `main`:
+of `main`. A branch or base name that only looks right (a letter of another alphabet, a zero-width space) does not
+pass, so let jq compare names, as the commands below do, never your eye. First read the head commit and head branch:
+
+```bash
+gh pr view <number> --json headRefOid,headRefName \
+  --jq '.headRefOid, .headRefName, (.headRefName | test("^(m[1-7]|core)-[a-z0-9-]+$"))'
+```
+
+The first line is `<head sha>` and the second `<head branch>`. Go on only when the third line is `true`: the branch is
+`m<n>-<topic>` or `core-<topic>` in lowercase letters, digits and hyphens. The guard refuses any other name.
 
 1. The newest ci workflow run for a pull request from the head branch of this repository at the head commit
-   succeeded, `<head sha>` being the commit `gh pr view <number> --json headRefOid` names. Read workflow runs, never a
-   check run or commit status of the same name, which any workflow or collaborator can create:
+   succeeded. Read workflow runs, never a check run or commit status of the same name, which any workflow or
+   collaborator can create:
 
    ```bash
    gh api -X GET repos/{owner}/{repo}/actions/runs -f head_sha=<head sha> -f event=pull_request -f per_page=100 \
-     --jq '.total_count, (.workflow_runs[] | [.id, .path, .head_branch, .head_repository.full_name, .status, .conclusion] | @tsv)'
+     --jq '.total_count, ([.workflow_runs[] | select(.path == ".github/workflows/ci.yml"
+       and .head_branch == "<head branch>" and .head_repository.full_name == "afel6/aegismed-4m")]
+       | length, ([.[].id] | length - (unique | length)), (max_by(.id) | [.id, .status, .conclusion] | @tsv))'
    ```
 
-   Pass when `total_count` is 100 or less and, among the rows with path `.github/workflows/ci.yml`, the pull
-   request's head branch and head repository `afel6/aegismed-4m`, at least one exists, no two share an id, and the one
-   with the largest id is `completed` with `success`. The runs are read first because a pull request opened after
-   this read still shows in the list step 2 reads after it.
+   It prints `total_count`, the number of ci.yml runs from the head branch of this repository, how many of their ids
+   repeat, and the run with the largest id. Pass when these four lines are 100 or less, 1 or more, 0 and
+   `<id> completed success`. The runs are read first because a pull request opened after this read still shows in
+   the list step 2 reads after it.
 2. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or
    closed, none of them ever moved to another base. List them, then read each one's events:
 
    ```bash
    gh api -X GET --paginate repos/{owner}/{repo}/pulls -f head=afel6:<head branch> -f state=all \
-     --jq '.[] | [.number, .base.ref] | @tsv'
+     --jq '.[] | [.number, .base.ref, (.base.ref == "main")] | @tsv'
    gh api -X GET --paginate repos/{owner}/{repo}/issues/<each number>/events --jq '.[].event'
    ```
 
-   The list holds this pull request, every base is `main`, and no events list holds `base_ref_changed` or
-   `automatic_base_change_succeeded`. Otherwise the member pushes the work to a new branch and opens a new pull
-   request from it.
+   The list holds this pull request, the third column is `true` on every line, and no events list holds
+   `base_ref_changed` or `automatic_base_change_succeeded`. Otherwise the member pushes the work to a new branch and
+   opens a new pull request from it.
 3. Only the pull request's author or you pushed to the head branch, one of them the head commit (a commit's author
    name proves nothing about who pushed it):
 
