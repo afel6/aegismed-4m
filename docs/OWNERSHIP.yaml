@@ -1,0 +1,64 @@
+# The files each member may change, as globs over repository paths (matched case-sensitively; `*` also matches `/`).
+# CI runs scripts/check_ownership.py on every pull request: the branch m<n>-<topic> belongs to member M<n>, and the
+# check fails for each changed, added or deleted file that member's globs do not match.
+# M1 (branches core-<topic> and m1-<topic>) may change any file. Every file not listed below belongs to M1, among them
+# src/core/**, tests/acceptance/test_*.py, tests/acceptance/attack_cases.yaml, the shared files in tests/fixtures/,
+# tests/conftest.py, .github/**, this file and requirements*.txt.
+# Need a new dependency? Name it in your pull request description; M1 adds it.
+M2:
+  - src/data/load_ehr_data.py
+  - tests/acceptance/pending/M2
+  - tests/fixtures/M2/**
+  - docs/report/sections/01_problem_scope.md
+  - docs/report/sections/05_1_data.md
+  - docs/ai_usage/M2.md
+M3:
+  - src/rag/tenant_rag.py
+  - eval/baselines/vanilla_rag.py
+  - eval/run_ragas.py
+  - eval/data/rag_questions.jsonl
+  - eval/results/ragas_vanilla.json
+  - eval/results/ragas_aegismed.json
+  - tests/acceptance/pending/M3
+  - tests/fixtures/M3/**
+  - docs/report/sections/02a_lit_rag_eval.md
+  - docs/report/sections/05_2_ragas.md
+  - docs/ai_usage/M3.md
+M4:
+  - src/vision/vision_parser.py
+  - scripts/make_lab_images.py
+  - eval/data/lab_reports/**
+  - tests/acceptance/pending/M4
+  - tests/fixtures/M4/**
+  - docs/report/sections/03_alternative_methods.md
+  - docs/report/sections/05_3_vision.md
+  - docs/ai_usage/M4.md
+M5:
+  - src/kg/build_triples.py
+  - data/med_triples.parquet
+  - tests/acceptance/pending/M5
+  - tests/fixtures/M5/**
+  - docs/report/sections/02b_lit_rdl_atlaskv.md
+  - docs/report/sections/05_4_kg_vram.md
+  - docs/ai_usage/M5.md
+M6:
+  - src/sql/tenant_sql_charts.py
+  - eval/run_sql_accuracy.py
+  - eval/data/sql_questions.jsonl
+  - eval/results/sql_accuracy.json
+  - tests/acceptance/pending/M6
+  - tests/fixtures/M6/**
+  - docs/report/sections/05_5_sql.md
+  - docs/report/sections/06_gain_value.md
+  - docs/ai_usage/M6.md
+M7:
+  - ui/**
+  - scripts/security_audit.py
+  - tests/security/**
+  - docs/security_audit.md
+  - eval/results/security_junit.xml
+  - tests/acceptance/pending/M7
+  - tests/fixtures/M7/**
+  - docs/report/sections/08_team_roles.md
+  - docs/report/sections/09_references_ai_usage.md
+  - docs/ai_usage/M7.md
