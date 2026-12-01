@@ -1,7 +1,5 @@
 # AegisMed-4M Repo Foundation & Team Kit — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A public GitHub repo where a stranger's coding agent, told only "I am M<n>", can find its task, build it against frozen
 contracts, prove it with pre-written acceptance tests, and open a PR that CI and the owner can grade.
 
@@ -30,7 +28,7 @@ instructor-shared; public also enables free branch protection).
 - No API keys, `.env`, model weights, datasets > 5 MB, or real patient data in Git.
 - Teammate code PRs due **Thu 3 Dec 2026 23:59**; report sections due **Sat 5 Dec 12:00**; final submission Sun 6 Dec 23:59.
 - No metric is ever typed by hand into docs; numbers come from `eval/results/*.json`.
-- Shipped code, tests and docs never mention `.team/`, section-team or Claude-internal process names.
+- Shipped code, tests and docs never mention local scratch folders or internal tooling and process names.
 - Conventional commits (`feat|fix|test|docs|chore|ci: …`).
 
 ## Review Focus
@@ -60,7 +58,8 @@ aegismed-4m/
 ├── docker-compose.yml             # postgres + qdrant (Task 3)
 ├── infra/postgres/init.sh         # creates roles from env, runs schema.sql (Task 3)
 ├── .github/
-│   ├── workflows/ci.yml           # lint, tests, gitleaks, ownership (Task 9)
+│   ├── workflows/ci.yml           # lint, tests, gitleaks (Task 9)
+│   ├── workflows/ownership.yml    # ownership guard on pull_request_target (Task 9)
 │   ├── pull_request_template.md   (Task 9)
 │   └── CODEOWNERS                 (Task 9)
 ├── docs/
@@ -99,7 +98,7 @@ aegismed-4m/
 
 **Interfaces:** Produces: importable packages `src.core`, `src.data`, `src.rag`, `src.vision`, `src.kg`, `src.sql`, `eval`.
 
-- [ ] **Step 1:** `git init -b main` in repo root; add `.team/` and `CLAUDE.local.md` to `.git/info/exclude`.
+- [ ] **Step 1:** `git init -b main` in repo root; add the local scratch folders and `CLAUDE.local.md` to `.git/info/exclude`.
 - [ ] **Step 2: Failing test** `tests/unit/test_smoke.py::test_packages_import` — `importlib.import_module(p)` for each package above.
 - [ ] **Step 3:** Run `python -m pytest tests/unit/test_smoke.py -v` → FAIL (ModuleNotFoundError).
 - [ ] **Step 4:** Create files.
@@ -111,15 +110,16 @@ aegismed-4m/
   - `pyproject.toml`: ruff line-length 110, target py312, select E,F,I,B,UP; pytest `testpaths=["tests"]`,
     `markers = ["integration: needs POSTGRES_URL", "member(id): acceptance test owned by member id"]`, `addopts = "-ra"`,
     `pytester` enabled via `-p pytester` in `addopts`.
-  - `.gitignore`: `.env`, `*.pt`, `*.pkl`, `*.safetensors`, `*.gguf`, `data/raw/`, `data/generated/`, `eval/results/*.tmp`,
-    `__pycache__/`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`, `.coverage`, `.team/`.
+  - `.gitignore`: `.env`, `.env.*` (keeping `!.env.example`), `*.pt`, `*.pkl`, `*.safetensors`, `*.gguf`, `*.pth`, `*.ckpt`,
+    `*.onnx`, `*.bin`, `data/raw/`, `data/generated/`, `eval/results/*.tmp`, `__pycache__/`, `.venv/`, `.pytest_cache/`,
+    `.ruff_cache/`, `.coverage`.
   - `.gitattributes`: `* text=auto eol=lf`, `*.png binary`, `*.parquet binary`.
   - `.env.example`: `MODE=AIRGAPPED_LOCAL`, `NVIDIA_NIM_API_KEY=`, `NIM_BASE_URL=https://integrate.api.nvidia.com/v1`,
     `NIM_CHAT_MODEL=meta/llama-3.3-70b-instruct`, `NIM_VISION_MODEL=meta/llama-3.2-11b-vision-instruct`,
-    `OLLAMA_BASE_URL=http://localhost:11434/v1`, `OLLAMA_CHAT_MODEL=qwen2.5:3b`,
-    `POSTGRES_URL=postgresql://aegis_app:change-me@localhost:5432/aegismed`,
-    `POSTGRES_OWNER_URL=postgresql://aegis_owner:change-me@localhost:5432/aegismed`, `APP_DB_PASSWORD=change-me`,
-    `OWNER_DB_PASSWORD=change-me`, `QDRANT_URL=http://localhost:6333`, `API_URL=http://localhost:8000`.
+    `OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`, `OLLAMA_CHAT_MODEL=qwen2.5:3b`,
+    `POSTGRES_URL=postgresql://aegis_app:change-me@127.0.0.1:5432/aegismed`,
+    `POSTGRES_OWNER_URL=postgresql://aegis_owner:change-me@127.0.0.1:5432/aegismed`, `APP_DB_PASSWORD=change-me`,
+    `OWNER_DB_PASSWORD=change-me`, `QDRANT_URL=http://127.0.0.1:6333`, `API_URL=http://127.0.0.1:8000`.
 - [ ] **Step 5:** `pip install -r requirements-dev.txt` in a `.venv`; run test → PASS. `python -m ruff check .` → clean.
 - [ ] **Step 6:** Commit `chore: scaffold repo, tooling and design docs`.
 
@@ -410,9 +410,11 @@ Never listed for M2–M7: `src/core/**`, `tests/acceptance/test_*.py`, `tests/ac
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement.
 - [ ] **Step 4:** `ci.yml` on `pull_request` + `push` to main, Python 3.12, pip cache, jobs: `lint` (ruff check), `test`
   (postgres:16 service; run schema + roles via psql; env POSTGRES_URL/OWNER_URL; `pytest --cov=src --cov=eval --cov=scripts`),
-  `secrets` (gitleaks/gitleaks-action@v2, full history fetch), `ownership` (PR only, fetch-depth 0;
-  `python scripts/check_ownership.py --branch $GITHUB_HEAD_REF --base origin/$GITHUB_BASE_REF`).
-  Single required check name: `ci` (a final job `needs` all four; `if: always()`; fails if any needed job failed — skipped ownership on push is OK).
+  `secrets` (gitleaks/gitleaks-action@v2, full history fetch); a final job `ci` `needs` all three (`if: always()`; fails if
+  any needed job failed). The ownership guard runs in its own workflow `ownership.yml` on `pull_request_target`: it checks
+  out the base branch (fetch-depth 0), fetches `refs/pull/<n>/head`, never runs pull request code, and runs the base copy
+  `python scripts/check_ownership.py --branch --base <base sha> --head <head sha> --author --owner`, pull request values
+  through `env:` only. Required checks: `ci` and `ownership`.
 - [ ] **Step 5:** PR template: task id (M<n>), what changed, `pytest` output pasted, flag deleted (y/n), files touched outside
   ownership (must be none), new dependencies requested, AI usage row (Tool | What for | Part | Member | How checked).
   `REVIEW_RUBRIC.md`: pass only if CI green · contract signatures unchanged · acceptance tests pass with flag deleted ·
@@ -437,7 +439,7 @@ open an issue labelled `contract`; do not work around it". `CLAUDE.md` = `@AGENT
 lands with the core plan", team table link. `ROLES.md`: spec §8 table with `Name` and `GitHub` columns left `TBD`.
 
 - [ ] **Step 1:** Write the files.
-- [ ] **Step 2: Dry-run check** — dispatch a fresh subagent with only: "You are a teammate's coding agent in repo
+- [ ] **Step 2: Dry-run check** — give a fresh coding agent, in a new session, only: "You are a teammate's coding agent in repo
   `<path>`. Your human says: I am M3. Without editing anything, tell me exactly what you will build, which files you may touch,
   how you know you're done, and the deadline." Expected: names `src/rag/tenant_rag.py`, `eval/baselines/vanilla_rag.py`,
   `eval/run_ragas.py`, `eval/data/rag_questions.jsonl`, the 8 acceptance tests, deleting `pending/M3`, branch `m3-…`, Thu 3 Dec 23:59.
@@ -448,12 +450,12 @@ lands with the core plan", team table link. `ROLES.md`: spec §8 table with `Nam
 ### Task 11: Publish to GitHub (outward-facing — owner already asked for the repo)
 
 - [ ] **Step 1:** `gh repo create afel6/aegismed-4m --public --source . --push --description "Multi-tenant clinical LLM assistant (SWE015)"`.
-- [ ] **Step 2:** Branch protection on `main`: require PR, require status check `ci`, require 1 CODEOWNERS approval,
+- [ ] **Step 2:** Branch protection on `main`: require PR, require status checks `ci` and `ownership`, require 1 CODEOWNERS approval,
   dismiss stale approvals, no force-push; `enforce_admins=false` so M1 can merge own `core-*` PRs.
 - [ ] **Step 3:** Labels `M2…M7`, `contract`, `report`, `blocked`; milestones "Code freeze — Thu 3 Dec 23:59" and "Report — Sat 5 Dec 12:00".
 - [ ] **Step 4:** One issue per member: title `M<n>: <task title>`, body = task card summary + link to `docs/tasks/M<n>.md`,
   label `M<n>`, code milestone. Plus one issue per report-section owner (report milestone).
-- [ ] **Step 5:** Verify: open a throwaway PR from branch `m3-ci-check` that edits `tests/acceptance/test_m3_rag.py` → `ci`
-  fails on ownership; close it and delete the branch. `main` CI run → green.
+- [ ] **Step 5:** Verify: open a throwaway PR from branch `m3-ci-check` that edits `tests/acceptance/test_m3_rag.py` →
+  `ownership` fails; close it and delete the branch. `main` CI run → green.
 - [ ] **Step 6:** Report to owner: repo URL, how to add collaborators
   (`gh api -X PUT repos/afel6/aegismed-4m/collaborators/<user>`), and the message to paste to teammates.

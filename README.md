@@ -71,8 +71,13 @@ cp .env.example .env
 docker compose up -d postgres qdrant
 ```
 
-`CLOUD_NIM` mode and the RAGAS benchmarks need an NVIDIA NIM key (`NVIDIA_NIM_API_KEY` in `.env`);
-`AIRGAPPED_LOCAL` mode uses a local Ollama at `OLLAMA_BASE_URL`.
+The integration tests run once `POSTGRES_URL` is set and need `POSTGRES_OWNER_URL` as well (both values are in
+`.env`). Another Postgres on port 5432 or Qdrant on 6333 already running? Stop it, or publish ours on another host
+port with a compose override file and change the port in your `.env` URLs.
+
+`CLOUD_NIM` mode and the RAGAS benchmarks need an NVIDIA NIM key (`NVIDIA_NIM_API_KEY` in `.env`): each member gets
+their own free key at https://build.nvidia.com and puts it only in their local `.env`. `AIRGAPPED_LOCAL` mode uses a
+local Ollama at `OLLAMA_BASE_URL`.
 
 **Run the app:** the full app run command lands with the core plan.
 

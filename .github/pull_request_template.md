@@ -1,4 +1,5 @@
-<!-- Fill in every section. M1 grades this pull request with docs/REVIEW_RUBRIC.md and merges it at 8/10 or more. -->
+<!-- M1 grades this pull request with docs/REVIEW_RUBRIC.md and merges it at 8/10 or more with no item under 6.
+     Fill in every section. -->
 
 ## Task id
 
@@ -10,7 +11,8 @@ M<!-- your member number, e.g. M3; your branch is m<n>-<topic> -->
 
 ## pytest output
 
-<!-- Paste the end of `python -m pytest`, down to the line with the passed and failed totals. -->
+<!-- Paste the output of `python -m pytest tests/acceptance/test_m<n>_*.py -v` (every test PASSED), then the totals
+     line of the full `python -m pytest` run. -->
 
 ```text
 

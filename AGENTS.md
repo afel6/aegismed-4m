@@ -25,6 +25,8 @@ it reads `TBD`). M1 reads `CLAUDE.md` as well.
   CI's secret scan fails a pull request that carries a key, and all patient data here is synthetic.
 - No invented numbers or citations. Every measured number in docs or the report comes from a file in `eval/results/`
   written by a real run. Check every paper on arXiv or the ACL Anthology before citing it; drop any you cannot find.
+- Name things honestly: the knowledge step is "AtlasKV-inspired" (AtlasKV-lite), never "AtlasKV"; claim only the
+  hardware and numbers that actually ran; no invented citations.
 - Write tenant literals exactly, case-sensitive, never normalised: tenants `Clinic_A` and `Clinic_B`, shared corpus
   scope `SHARED`, modes `CLOUD_NIM` and `AIRGAPPED_LOCAL`. In code take them from `src/core/constants.py`
   (`TENANTS`, `SHARED`) and `src/core/schemas.py` (`TenantID`, `Mode`).
@@ -48,22 +50,34 @@ cp .env.example .env                  # local settings and keys; .env is never c
 docker compose up -d postgres qdrant
 ```
 
+- The integration tests run once `POSTGRES_URL` is set and need `POSTGRES_OWNER_URL` as well (both values are in
+  `.env`).
+- Another Postgres already on port 5432 or Qdrant on 6333? Stop it, or publish ours on another host port with a
+  compose override file and change the port in your `.env` URLs.
+- A model key: each member gets their own free NVIDIA NIM key at https://build.nvidia.com and puts it only in their
+  local `.env` (`NVIDIA_NIM_API_KEY`), never in a file Git tracks.
+
 ## Workflow
 
-1. Branch from `main` as `m<n>-<topic>`, all lowercase, for example `git checkout -b m3-rag`. The ownership check
-   reads your member number from the branch name and fails any other name (`M3-rag`, `patch-1`, `main`).
+1. Branch from `main` as `m<n>-<topic>`, the topic in lowercase letters, digits and hyphens, for example
+   `git checkout -b m3-rag`. The ownership check reads your member number from the branch name and fails any other
+   name (`M3-rag`, `m3_rag`, `patch-1`, `main`).
 2. Build test-first against your acceptance tests `tests/acceptance/test_m<n>_*.py`. While your flag file
-   `tests/acceptance/pending/M<n>` exists they show `XFAIL`; add `--runxfail` to see real failures and tracebacks.
+   `tests/acceptance/pending/M<n>` exists they show `XFAIL`, except a test your card says already passes; add
+   `--runxfail` to see real failures and tracebacks.
 3. When every one of them passes, delete your flag file. They must now show `PASSED`; a test that passes while the
    flag is still there fails the run as `XPASS(strict)`.
 4. `python -m ruff check .` is clean and `python -m pytest` is green.
 5. Push the branch and open a pull request to `main`. Fill every section of the template
    (`.github/pull_request_template.md`), including the pasted `pytest` output.
-6. Add one AI usage row per tool you used to `docs/ai_usage/M<n>.md`, the same rows as the pull request's AI usage
-   table.
+6. In the same pull request, add one AI usage row per tool you used to `docs/ai_usage/M<n>.md`, the same rows as
+   the pull request's AI usage table.
 
 M1 grades the pull request with `docs/REVIEW_RUBRIC.md` and merges it at 8/10 or more with no item under 6. Push
 fixes to the same branch.
+
+Your report sections come in a separate pull request from the same kind of branch, `m<n>-report`, by
+Sat 5 Dec 2026 12:00.
 
 ## Deadlines
 

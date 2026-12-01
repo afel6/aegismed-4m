@@ -113,3 +113,10 @@ Request: `application/json`, header `X-Tenant-ID` (required).
 `question` is a required string. Response `200`, `application/json`: a `SQLChartResponse`. `sql_executed` is
 the statement that actually ran, after the SQL guard; `rows` hold only the caller's tenant's rows (row-level
 security). `422` when the SQL guard refuses the generated statement.
+
+## In-process testing hook
+
+`src/api/app.py` exports `create_app(llm: LLMClient | None = None) -> fastapi.FastAPI`, `LLMClient` being the
+interface of `src/core/ports.py`. `None` means the configured model router; tests pass a `FakeLLM` from
+`src/core/testing.py` and send requests through `fastapi.testclient.TestClient(create_app(llm=fake))`, then read
+`fake.calls`. The module lands with the gateway.

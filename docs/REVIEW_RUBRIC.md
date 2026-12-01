@@ -4,8 +4,8 @@ M1 grades every pull request from a member branch (`m<n>-<topic>`) against the i
 
 ## Grade
 
-- Each item scores 0–10. An item that does not apply (item 7 when the pull request changes no report section) is
-  left out.
+- Each item scores 0–10. An item that does not apply is left out: item 3 when the pull request changes no code and
+  no pending flag (a report-section or docs-only pull request), item 7 when it changes no report section.
 - The grade of the pull request is the mean of the scored items, 0–10.
 - **Merge at a grade of 8 or more with no item under 6.** Otherwise M1 lists what to fix, and the member pushes the
   fixes to the same branch for another review.
@@ -17,7 +17,7 @@ its own.
 
 | # | Item | What M1 checks |
 |---|------|----------------|
-| 1 | CI green | The `ci` check passed on the last commit: lint, tests, secret scan and ownership check. |
+| 1 | CI green | The `ci` check (lint, tests, secret scan) and the `ownership` check passed on the last commit. |
 | 2 | Contract signatures unchanged | The functions and classes of the task card's Contract section keep their names, parameters, types and return types; `src/core/` is untouched. |
 | 3 | Acceptance tests pass with the flag deleted | The pull request deletes `tests/acceptance/pending/M<n>`, and the pasted `pytest` output shows the member's acceptance tests `PASSED`. |
 | 4 | No secrets, weights or large files | No API keys, `.env`, model weights, files over 5 MB or real patient data. |
