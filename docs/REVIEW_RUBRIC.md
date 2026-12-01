@@ -70,12 +70,14 @@ of `main`:
    closed, none of them ever moved to another base. List them, then read each one's events:
 
    ```bash
-   gh pr list --head <head branch> --state all --json number,baseRefName
+   gh api -X GET --paginate repos/{owner}/{repo}/pulls -f head=afel6:<head branch> -f state=all \
+     --jq '.[] | [.number, .base.ref] | @tsv'
    gh api -X GET --paginate repos/{owner}/{repo}/issues/<each number>/events --jq '.[].event'
    ```
 
-   Every base is `main`, and no events list holds `base_ref_changed` or `automatic_base_change_succeeded`. Otherwise
-   the member pushes the work to a new branch and opens a new pull request from it.
+   The list holds this pull request, every base is `main`, and no events list holds `base_ref_changed` or
+   `automatic_base_change_succeeded`. Otherwise the member pushes the work to a new branch and opens a new pull
+   request from it.
 2. Only the pull request's author or you pushed to the head branch, one of them the head commit (a commit's author
    name proves nothing about who pushed it):
 
@@ -107,7 +109,7 @@ of `main`:
    or collaborator can create:
 
    ```bash
-   gh run list --commit <head sha> --workflow ci.yml --event pull_request \
+   gh run list --commit <head sha> --workflow ci.yml --event pull_request --limit 100 \
      --json headSha,headBranch,status,conclusion
    ```
 
