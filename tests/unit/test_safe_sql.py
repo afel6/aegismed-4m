@@ -43,7 +43,9 @@ REFUSED = [
     # Statement shape: each refused by its own rule, not by an unknown table.
     "SELECT 'unterminated FROM patients",
     "SELECT full_name FROM patients WHERE",
+    "SELECT " + "(" * 500 + "1" + ")" * 500,  # nested deeper than the parser can follow
     "WITH x AS (SELECT 1) SELECT full_name FROM patients",
+    "SELECT full_name FROM (WITH x AS (SELECT 1) SELECT full_name FROM patients) s",
     "WITH x AS (DELETE FROM patients RETURNING *) SELECT full_name FROM patients",
     "SELECT full_name INTO admissions FROM patients",
     "SELECT * FROM patients FOR SHARE",
@@ -61,6 +63,9 @@ REFUSED = [
     "SELECT row_number() OVER () FROM patients",
     "SELECT * FROM generate_series(1, 3)",
     "SELECT * FROM lower('x') l",
+    # Allowed names that sqlglot writes out as another function (GREATEST, LEAST).
+    "SELECT max(value, 5) FROM lab_panels",
+    "SELECT min(value, 5) FROM lab_panels",
     # Columns outside SCHEMA_COLUMNS, also where name resolution is loose.
     "SELECT count(*) FROM patients HAVING count(bogus) > 1",
     "SELECT count(*) FROM patients HAVING count(user) > 0",
@@ -129,6 +134,8 @@ ACCEPTED = [
     "SELECT drug, dose FROM prescriptions WHERE start_date > CAST('2024-01-01' AS date)",
     "SELECT CASE WHEN sex = 'F' AND phone IS NULL THEN 1 ELSE 0 END FROM patients"
     " WHERE NOT (sex = 'M' OR sex = 'X')",
+    "SELECT test_name FROM lab_panels GROUP BY test_name HAVING avg(value) > 5",
+    "SELECT full_name FROM patients ORDER BY birth_date",
 ]
 
 
@@ -152,6 +159,8 @@ def test_accepted_sql_is_filtered_and_limited(sql):
     tables = list(tree.find_all(exp.Table))
     assert tables and all(_inside_tenant_subquery(t, "Clinic_A") for t in tables)
     assert tree.args["limit"].expression.this == "100"
+    # Quoted, a name such as user or current_role can only be a column, never a keyword function.
+    assert all(identifier.quoted for identifier in tree.find_all(exp.Identifier))
 
 
 def _subqueries(out):

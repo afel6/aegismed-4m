@@ -65,20 +65,36 @@ _TABLE_REFUSED = "The query reads a table that is not allowed."
 _COLUMN_REFUSED = "The query names a column that is not allowed."
 _FUNCTION_REFUSED = "The query calls a function that is not allowed."
 _CAST_REFUSED = "The query casts to a type that is not allowed."
+_TOO_DEEP = "The query is nested too deeply to check."
 
 
 def guard_sql(sql: str, tenant_id: TenantID) -> str:
     """Returns the Postgres text that may run for `tenant_id`, or raises UnsafeSQLError."""
+    try:
+        return _guarded_text(sql, tenant_id)
+    except RecursionError:
+        raise UnsafeSQLError(_TOO_DEEP) from None
+
+
+def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     tree = _parse_one_select(sql)
-    _check_plain_select(tree)
-    _check_tables(tree)
-    _check_functions(tree)
-    _check_casts(tree)
+    _check_statement(tree)
     _check_columns(tree)
     filtered = _filter_tables(tree, tenant_id)
     # Every identifier goes out quoted, so a name sqlglot read as a column (user, current_role) can never run
     # as one of Postgres's keyword functions; comments are left out of the text that runs.
-    return filtered.limit(_row_limit(filtered)).sql(dialect=_POSTGRES, identify=True, comments=False)
+    text = filtered.limit(_row_limit(filtered)).sql(dialect=_POSTGRES, identify=True, comments=False)
+    # The text is what runs, so it is checked again: sqlglot writes some calls under another name
+    # (max(a, b) goes out as GREATEST).
+    _check_statement(_parse_one_select(text))
+    return text
+
+
+def _check_statement(tree: exp.Select) -> None:
+    _check_plain_select(tree)
+    _check_tables(tree)
+    _check_functions(tree)
+    _check_casts(tree)
 
 
 def _parse_one_select(sql: str) -> exp.Select:
