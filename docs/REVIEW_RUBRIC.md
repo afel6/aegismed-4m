@@ -88,12 +88,13 @@ The first line is `<head sha>` and the second `<head branch>`. Go on only when t
    ```bash
    gh api -X GET repos/{owner}/{repo}/actions/runs -f head_sha=<head sha> -f event=pull_request -f per_page=100 \
      --jq '.total_count, ([.workflow_runs[] | select(.path == ".github/workflows/ci.yml"
+       and .event == "pull_request" and .head_sha == "<head sha>"
        and .head_branch == "<head branch>" and .head_repository.full_name == "afel6/aegismed-4m")]
        | length, ([.[].id] | length - (unique | length)), (max_by(.id) | [.id, .status, .conclusion] | @tsv))'
    ```
 
-   It prints `total_count`, the number of ci.yml runs from the head branch of this repository, how many of their ids
-   repeat, and the run with the largest id. Pass when these four lines are 100 or less, 1 or more, 0 and
+   It prints `total_count`, the number of ci.yml runs for a pull request from the head branch of this repository at
+   the head commit, how many of their ids repeat, and the run with the largest id. Pass when these four lines are 100 or less, 1 or more, 0 and
    `<id> completed success`. The runs are read first because a pull request opened after this read still shows in
    the list step 2 reads after it.
 2. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or

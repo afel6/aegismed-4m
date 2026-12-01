@@ -1,6 +1,6 @@
 """docs/REVIEW_RUBRIC.md's manual merge check: its jq filters compare branch and base names exactly, so a
 name that only looks right (another alphabet's letter, a zero-width space) does not pass. Each filter is taken
-from the rubric's text and run with jq, as gh --jq prints it."""
+from the rubric's text and run with jq -r."""
 
 import json
 import shutil
@@ -25,12 +25,14 @@ pytestmark = pytest.mark.skipif(JQ is None, reason="jq is not installed")
 
 
 def _jq(command, reply):
-    """The lines gh prints for `reply` with the --jq filter of the rubric's `command`."""
+    """The lines jq -r prints for `reply` with the --jq filter of the rubric's `command`."""
     text = RUBRIC.read_text(encoding="utf-8")
     start = text.find(command)
     assert start >= 0, command
     flag = text.index("--jq '", start) + len("--jq '")
-    query = text[flag : text.index("'", flag)].replace("<head branch>", HEAD_BRANCH)
+    query = (
+        text[flag : text.index("'", flag)].replace("<head branch>", HEAD_BRANCH).replace("<head sha>", HEAD)
+    )
     result = subprocess.run([JQ, "-r", query], input=reply.encode("utf-8"), capture_output=True, check=True)
     return result.stdout.decode("utf-8").splitlines()
 
@@ -44,6 +46,8 @@ def _jq(command, reply):
         (LOOKALIKE_BRANCH, False),
         (ZERO_WIDTH_BRANCH, False),
         ("M3-rag", False),
+        ("xm3-rag", False),
+        ("m3-Rag", False),
         ("m8-rag", False),
         ("m3-", False),
         ("m3_rag", False),
@@ -70,6 +74,13 @@ def test_the_run_read_keeps_only_runs_from_the_exact_head_branch_of_this_reposit
     assert _jq(RUNS_READ, reply) == ["6", "1", "0", "100\tcompleted\tfailure"]
 
 
+def test_the_run_read_keeps_only_pull_request_runs_at_the_head_commit():
+    reply = workflow_runs(
+        ci_run(100, conclusion="failure"), ci_run(305, head_sha="b" * 40), ci_run(306, event="push")
+    )
+    assert _jq(RUNS_READ, reply) == ["3", "1", "0", "100\tcompleted\tfailure"]
+
+
 def test_the_run_read_names_the_run_with_the_largest_id_and_counts_repeated_ids():
     reply = workflow_runs(
         ci_run(100, conclusion="failure"), ci_run(200), ci_run(150, conclusion="failure"), total=101
@@ -85,5 +96,5 @@ def test_the_run_read_shows_no_kept_run_when_only_a_lookalike_branch_ran():
 
 
 def test_the_pull_request_list_marks_a_base_that_only_looks_like_main():
-    reply = json.dumps([pull(7), pull(8, base=LOOKALIKE_MAIN)])
-    assert _jq(PULLS_READ, reply) == ["7\tmain\ttrue", f"8\t{LOOKALIKE_MAIN}\tfalse"]
+    reply = json.dumps([pull(7), pull(8, base=LOOKALIKE_MAIN), pull(9, base="main-2")])
+    assert _jq(PULLS_READ, reply) == ["7\tmain\ttrue", f"8\t{LOOKALIKE_MAIN}\tfalse", "9\tmain-2\tfalse"]
