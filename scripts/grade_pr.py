@@ -244,7 +244,8 @@ def _check_pushers(run, pr: dict[str, str], owner: str) -> None:
         login = actor.get("login") if isinstance(actor, dict) else None
         if not isinstance(login, str) or login.casefold() not in allowed:
             raise StepFailed(
-                f"{_shown(login)} pushed to {branch}, which only {author} may push to: {NEW_BRANCH}"
+                f"{_shown(login)} pushed to {branch}, which only {author} (the author) "
+                f"and {owner} (the owner) may push to: {NEW_BRANCH}"
             )
     if not any(push.get("after") == pr["headRefOid"] for push in pushes):
         raise StepFailed(f"GitHub lists no push of {pr['headRefOid'][:SHORT]} to {branch}: push a new commit")

@@ -222,7 +222,11 @@ def test_a_passing_ci_run_of_a_pull_request_into_another_base_is_not_accepted(ca
 @pytest.mark.parametrize(
     ("activity", "detail"),
     [
-        (pages([push(), push("mallory", after="d" * 40)]), "mallory pushed to m3-rag"),
+        (
+            pages([push(), push("mallory", after="d" * 40)]),
+            "mallory pushed to m3-rag, which only carol (the author) and afel6 (the owner) may push to: "
+            "push your work to a new branch and open a new pull request from it",
+        ),
         (pages([push()], [push("mallory", kind="force_push")]), "mallory pushed to m3-rag"),
         (pages([push("mallory", kind="pr_merge")]), "mallory pushed to m3-rag"),
         (pages([{**push(), "actor": None}]), "null pushed to m3-rag"),
