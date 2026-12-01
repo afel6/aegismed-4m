@@ -1,6 +1,6 @@
 """scripts/grade_pr.py: every step of the owner's merge check, driven through a stand-in for subprocess.run
-(no network, no gh and no Git remote). grade_pr reads the pull request's ci result and runs none of its
-code."""
+(no network, no gh and no Git remote). grade_pr reads the result of the ci workflow for the pull request's
+own branch and runs none of its code."""
 
 import json
 import os
@@ -12,12 +12,13 @@ from pathlib import Path
 import pytest
 from streams import CR, ESC, RLO, ClosedOutput, cp1252_output, written
 
-from scripts.grade_pr import duplicate_head_prs, main
+from scripts.grade_pr import main
 
 ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "scripts" / "check_ownership.py"
 HEAD = "a" * 40
 MAIN_COMMIT = "c" * 40
+OWNER, REPOSITORY = "afel6", "afel6/aegismed-4m"
 PR = {
     "number": 12,
     "state": "OPEN",
@@ -26,24 +27,34 @@ PR = {
     "headRefOid": HEAD,
     "author": {"id": "U_1", "is_bot": False, "login": "carol", "name": "Carol"},
 }
-PR_LIST = [
-    {"number": 12, "baseRefName": "main", "headRefOid": HEAD},
-    {"number": 9, "baseRefName": "main", "headRefOid": HEAD},
-    {"number": 5, "baseRefName": "m3-base", "headRefOid": "b" * 40},
-]
 VIEW = ["gh", "pr", "view", "12", "--json", "number,state,baseRefName,headRefName,headRefOid,author"]
-LIST = ["gh", "pr", "list", "--state", "all", "--limit", "200", "--json", "number,baseRefName,headRefOid"]
+REPO_VIEW = ["gh", "repo", "view", "--json", "owner,nameWithOwner"]
 FETCH_MAIN = ["git", "fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"]
 FETCH_PR = ["git", "fetch", "--no-tags", "origin", "+refs/pull/12/head"]
 ANCESTOR = ["git", "merge-base", "--is-ancestor", MAIN_COMMIT, HEAD]
-CHECKS = [
+LIST_READ = ["gh", "api", "-X", "GET", "--paginate", "--slurp"]
+PULLS = [
+    *LIST_READ,
+    "repos/{owner}/{repo}/pulls",
+    "-f",
+    "head=afel6:m3-rag",
+    "-f",
+    "state=all",
+    "-f",
+    "per_page=100",
+]
+EVENTS_OF_12 = [*LIST_READ, "repos/{owner}/{repo}/issues/12/events", "-f", "per_page=100"]
+ACTIVITY = [*LIST_READ, "repos/{owner}/{repo}/activity", "-f", "ref=refs/heads/m3-rag", "-f", "per_page=100"]
+RUNS = [
     "gh",
     "api",
     "-X",
     "GET",
-    f"repos/{{owner}}/{{repo}}/commits/{HEAD}/check-runs",
+    "repos/{owner}/{repo}/actions/runs",
     "-f",
-    "filter=latest",
+    f"head_sha={HEAD}",
+    "-f",
+    "event=pull_request",
     "-f",
     "per_page=100",
 ]
@@ -54,13 +65,14 @@ FIXED = {
     ("git", "rev-parse", "--verify", "--end-of-options", "refs/heads/main"): "main",
     ("git", "rev-parse", "--verify", "--end-of-options", "refs/remotes/origin/main"): "origin main",
     tuple(VIEW): "view",
-    tuple(LIST): "list",
+    tuple(REPO_VIEW): "repo",
     tuple(FETCH_PR): "fetch head",
     ("git", "rev-parse", "FETCH_HEAD"): "fetched",
     tuple(ANCESTOR): "ancestor",
-    ("gh", "repo", "view", "--json", "owner"): "owner",
-    tuple(CHECKS): "checks",
+    tuple(RUNS): "runs",
 }
+LISTS = {"repos/{owner}/{repo}/pulls": "pulls", "repos/{owner}/{repo}/activity": "activity"}
+EVENTS_PATH = re.compile(r"repos/\{owner\}/\{repo\}/issues/[0-9]+/events")
 ALL_CALLS = [
     "status",
     "branch",
@@ -68,30 +80,59 @@ ALL_CALLS = [
     "main",
     "origin main",
     "view",
-    "list",
+    "repo",
+    "pulls",
+    "events",
+    "activity",
     "fetch head",
     "fetched",
     "ancestor",
-    "owner",
     "guard",
-    "checks",
+    "runs",
     "flag",
 ]
 MERGE = f"merge with: gh pr merge 12 --squash --match-head-commit {HEAD}"
 NO_PROGRAM = FileNotFoundError(2, "The system cannot find the file specified")
-NO_FLAG = f"fatal: path 'tests/acceptance/pending/M3' does not exist in '{HEAD}'\n"
 
 
-def check_run(name, status="completed", conclusion="success", slug="github-actions"):
-    """One check run as the GitHub API lists it."""
-    return {"id": 1, "name": name, "status": status, "conclusion": conclusion, "app": {"slug": slug}}
+def pages(*pages):
+    """A list of the GitHub API as `gh api --paginate --slurp` prints it: one list per page."""
+    return json.dumps(list(pages))
 
 
-def check_runs(*runs, total=None):
-    return json.dumps({"total_count": len(runs) if total is None else total, "check_runs": list(runs)})
+def pull(number=12, base="main"):
+    """A pull request of the head branch as the pulls API lists it."""
+    return {"number": number, "state": "open", "base": {"ref": base}, "head": {"ref": "m3-rag"}}
 
 
-PASSING_CHECKS = [check_run("lint"), check_run("test"), check_run("ci"), check_run("ownership")]
+def events(*names):
+    """The issue events of a pull request, as one page."""
+    return pages([{"id": index, "event": name} for index, name in enumerate(names)])
+
+
+def push(login="carol", after=HEAD, kind="push"):
+    """One entry of the repository activity of the head branch."""
+    return {"activity_type": kind, "after": after, "ref": "refs/heads/m3-rag", "actor": {"login": login}}
+
+
+def ci_run(run_id=7, **fields):
+    """A run of the ci workflow for pull request #12 from m3-rag at the head commit, as the API lists it."""
+    return {
+        "id": run_id,
+        "name": "ci",
+        "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "head_sha": HEAD,
+        "head_branch": "m3-rag",
+        "head_repository": {"full_name": REPOSITORY},
+        "status": "completed",
+        "conclusion": "success",
+        **fields,
+    }
+
+
+def workflow_runs(*runs, total=None):
+    return json.dumps({"total_count": len(runs) if total is None else total, "workflow_runs": list(runs)})
 
 
 def done(out="", code=0, err=""):
@@ -105,11 +146,27 @@ def raising(error):
     return answer
 
 
+def events_by_number(by_number):
+    """Answers each pull request's events read with the events named for its number, none for the rest."""
+
+    def answer(cmd):
+        number = int(cmd[len(LIST_READ)].split("/")[4])
+        return subprocess.CompletedProcess(cmd, 0, events(*by_number.get(number, ())), "")
+
+    return answer
+
+
 def name_of(cmd):
     """The name of a command grade_pr runs; an unknown command fails the test."""
     if tuple(cmd) in FIXED:
         return FIXED[tuple(cmd)]
-    if cmd[:3] == ["git", "cat-file", "-e"] and len(cmd) == 4:
+    if cmd[: len(LIST_READ)] == LIST_READ:
+        path = cmd[len(LIST_READ)]
+        if path in LISTS:
+            return LISTS[path]
+        if EVENTS_PATH.fullmatch(path):
+            return "events"
+    if cmd[:3] == ["git", "ls-tree", "-z"] and len(cmd) == 6:
         return "flag"
     if cmd[:2] == [sys.executable, str(GUARD)]:
         return "guard"
@@ -120,7 +177,8 @@ class Fake:
     """Stands in for subprocess.run: answers each command as a healthy checkout and gh would, records every
     call, and fails the test on an unknown command, a command given as text or shell=True."""
 
-    def __init__(self, pr=None, prs=PR_LIST, answers=None):
+    def __init__(self, pr=None, answers=None):
+        branch = {**PR, **(pr or {})}["headRefName"]
         self.calls = []
         self.answers = {
             "status": done(""),
@@ -129,14 +187,16 @@ class Fake:
             "main": done(f"{MAIN_COMMIT}\n"),
             "origin main": done(f"{MAIN_COMMIT}\n"),
             "view": done(json.dumps({**PR, **(pr or {})})),
-            "list": done(json.dumps(prs)),
+            "repo": done(json.dumps({"owner": {"id": "U_0", "login": OWNER}, "nameWithOwner": REPOSITORY})),
+            "pulls": done(pages([pull()])),
+            "events": done(events("review_requested", "labeled")),
+            "activity": done(pages([push(kind="branch_creation", after="b" * 40), push()])),
             "fetch head": done(),
             "fetched": done(f"{HEAD}\n"),
             "ancestor": done(),
-            "owner": done(json.dumps({"owner": {"id": "U_0", "login": "afel6"}})),
             "guard": done(),
-            "checks": done(check_runs(*PASSING_CHECKS)),
-            "flag": done(code=128, err=NO_FLAG),
+            "runs": done(workflow_runs(ci_run(head_branch=branch))),
+            "flag": done(""),
             **(answers or {}),
         }
 
@@ -173,7 +233,11 @@ def test_all_steps_pass_prints_the_merge_command_for_the_graded_commit(capsys):
     code, lines = grade(fake, capsys)
     assert code == 0
     assert [line.split(" ", 2)[:2] for line in lines[:-1]] == [["PASS", f"{step}."] for step in range(1, 8)]
-    assert lines[5] == "PASS 6. ci: ci and ownership passed on aaaaaaaaaaaa"
+    assert lines[2] == (
+        "PASS 3. head branch: every pull request from m3-rag has base main and kept it, "
+        "and only carol or the owner pushed to it"
+    )
+    assert lines[5] == "PASS 6. ci: ci.yml run 7 passed on aaaaaaaaaaaa for m3-rag"
     assert lines[6] == "PASS 7. member flag: flag deleted: ci ran M3's acceptance tests as plain tests"
     assert lines[-1] == MERGE
     assert fake.names() == ALL_CALLS
@@ -185,6 +249,7 @@ def test_no_command_runs_code_of_the_pull_request_or_leaves_the_main_checkout(ca
     for _, cmd, kwargs in fake.calls:
         assert Path(kwargs["cwd"]) == ROOT, cmd
         assert not {"pytest", "ruff", "worktree", "checkout", "switch"} & set(cmd), cmd
+        assert not any("check-runs" in arg for arg in cmd), "a check run of any workflow can be named ci"
 
 
 def test_main_is_fetched_by_its_full_ref_without_tags_before_it_is_read(capsys):
@@ -239,7 +304,7 @@ def test_pull_request_must_be_open_into_main(capsys, pr, detail):
     assert_failed(code, lines, 2)
     assert lines[-1].startswith("FAIL 2. pull request: ")
     assert detail in lines[-1]
-    assert not {"fetch head", "guard"} & set(fake.names())
+    assert not {"repo", "fetch head", "guard"} & set(fake.names())
 
 
 @pytest.mark.parametrize(
@@ -257,28 +322,148 @@ def test_unreadable_pull_request_fails_step_2_in_one_line(capsys, answer):
     assert len(lines) == 2
 
 
-def test_other_pull_request_of_the_same_head_into_another_base_fails(capsys):
-    prs = [*PR_LIST, {"number": 7, "baseRefName": "m3-base", "headRefOid": HEAD}]
-    fake = Fake(prs=prs)
+def test_head_branch_is_read_whole_for_this_repositorys_branch(capsys):
+    """Every page of the branch's pull requests, open and closed, their events, and the pushes to it."""
+    fake = Fake()
+    grade(fake, capsys)
+    assert fake.call("pulls")[0] == PULLS
+    assert fake.call("events")[0] == EVENTS_OF_12
+    assert fake.call("activity")[0] == ACTIVITY
+    names = fake.names()
+    assert names.index("repo") < names.index("pulls") < names.index("activity") < names.index("fetch head")
+
+
+def test_events_of_every_pull_request_of_the_branch_are_read(capsys):
+    fake = Fake(answers={"pulls": done(pages([pull(5)], [pull(), pull(9)]))})
+    assert grade(fake, capsys)[0] == 0
+    paths = [cmd[len(LIST_READ)] for name, cmd, _ in fake.calls if name == "events"]
+    assert paths == [f"repos/{{owner}}/{{repo}}/issues/{number}/events" for number in (5, 12, 9)]
+
+
+@pytest.mark.parametrize(
+    ("answers", "detail"),
+    [
+        (
+            {"pulls": done(pages([pull()], [pull(7, base="m3-evil")]))},
+            "#7 from m3-rag has base m3-evil, not main",
+        ),
+        ({"events": events_by_number({12: ["labeled", "base_ref_changed"]})}, "#12 from m3-rag had its base"),
+        (
+            {"events": events_by_number({12: ["automatic_base_change_succeeded"]})},
+            "#12 from m3-rag had its base",
+        ),
+        (
+            {"pulls": done(pages([pull(), pull(9)])), "events": events_by_number({9: ["base_ref_changed"]})},
+            "#9 from m3-rag had its base",
+        ),
+        ({"pulls": done(pages([]))}, "lists no #12 among the pull requests of m3-rag"),
+        ({"pulls": done(pages([pull(9)]))}, "lists no #12"),
+        ({"pulls": done(pages([{**pull(), "base": None}]))}, "has base null"),
+        ({"pulls": done(pages([{**pull(), "number": True}, pull()]))}, "without a number"),
+        ({"pulls": done(pages([{**pull(), "number": "12"}]))}, "without a number"),
+        ({"pulls": done(json.dumps({"number": 12}))}, "unexpected list of the pull requests of m3-rag"),
+        ({"pulls": done(json.dumps([pull()]))}, "unexpected list"),
+        ({"pulls": done(pages(["#12"]))}, "unexpected list"),
+        ({"events": done(json.dumps({"event": "labeled"}))}, "unexpected list of the events of #12"),
+        ({"pulls": done("{no")}, "not JSON"),
+        ({"pulls": done(code=1, err="HTTP 403: rate limit\n")}, "cannot read the pull requests of m3-rag"),
+        ({"events": done(code=1, err="HTTP 502\n")}, "cannot read the events of #12: HTTP 502"),
+    ],
+    ids=[
+        "closed-pull-request-into-another-base-on-page-2",
+        "retargeted",
+        "retargeted-by-github",
+        "other-pull-request-retargeted",
+        "none-listed",
+        "own-not-listed",
+        "no-base",
+        "number-a-bool",
+        "number-text",
+        "pages-not-a-list",
+        "page-not-a-list",
+        "pull-request-not-an-object",
+        "events-not-pages",
+        "not-json",
+        "gh-fails",
+        "events-gh-fails",
+    ],
+)
+def test_every_pull_request_of_the_head_branch_must_go_into_main(capsys, answers, detail):
+    """A pull request from the branch into another base runs that base's copy of ci.yml on the same commit
+    and branch, whether it stays open, was closed or was moved to main later."""
+    fake = Fake(answers=answers)
     code, lines = grade(fake, capsys)
     assert_failed(code, lines, 3)
-    assert "#7" in lines[-1] and "m3-base" in lines[-1]
-    assert "#9" not in lines[-1], "a pull request of the same head into main is not the route"
-    assert "push a new commit to your branch (a rebase onto main does it) and re-run" in lines[-1]
+    assert lines[-1].startswith("FAIL 3. head branch: ")
+    assert detail in lines[-1]
+    assert not {"fetch head", "guard", "runs"} & set(fake.names())
+
+
+def test_a_passing_ci_run_of_a_pull_request_into_another_base_is_not_accepted(capsys):
+    """Its ci.yml came from the member's base branch; only the pull request read can tell the run apart."""
+    pulls = pages([pull(), pull(8, base="m3-evil")])
+    code, lines = grade(Fake(answers={"pulls": done(pulls)}), capsys)
+    assert_failed(code, lines, 3)
+    assert "push your work to a new branch and open a new pull request from it" in lines[-1]
+
+
+@pytest.mark.parametrize(
+    ("activity", "detail"),
+    [
+        (pages([push(), push("mallory", after="d" * 40)]), "mallory pushed to m3-rag"),
+        (pages([push()], [push("mallory", kind="force_push")]), "mallory pushed to m3-rag"),
+        (pages([push("mallory", kind="pr_merge")]), "mallory pushed to m3-rag"),
+        (pages([{**push(), "actor": None}]), "null pushed to m3-rag"),
+        (pages([{**push(), "actor": {"login": None}}]), "null pushed to m3-rag"),
+        (pages([]), "GitHub lists no push of aaaaaaaaaaaa to m3-rag"),
+        (pages([push(after="d" * 40)]), "GitHub lists no push of aaaaaaaaaaaa"),
+        (json.dumps({"activity_type": "push"}), "unexpected list of the pushes to m3-rag"),
+    ],
+    ids=[
+        "teammate-push",
+        "teammate-force-push-on-page-2",
+        "teammate-merge",
+        "no-actor",
+        "no-login",
+        "no-push-listed",
+        "head-not-pushed",
+        "not-pages",
+    ],
+)
+def test_only_the_author_and_the_owner_may_have_pushed_to_the_head_branch(capsys, activity, detail):
+    """Another collaborator's push changes the member's pull request; a commit's author proves nothing."""
+    fake = Fake(answers={"activity": done(activity)})
+    code, lines = grade(fake, capsys)
+    assert_failed(code, lines, 3)
+    assert detail in lines[-1]
     assert "fetch head" not in fake.names()
 
 
-@pytest.mark.parametrize("prs", [{"number": 7}, [{"number": 7}]], ids=["not-a-list", "missing-fields"])
-def test_unexpected_pull_request_list_fails_step_3(capsys, prs):
-    code, lines = grade(Fake(prs=prs), capsys)
+@pytest.mark.parametrize(
+    "activity",
+    [
+        pages([push("Carol")]),
+        pages([push("AFEL6", after="d" * 40), push()]),
+        pages([push(kind="force_push")]),
+    ],
+    ids=["author-in-other-case", "owner", "force-push-by-author"],
+)
+def test_pushes_by_the_author_or_the_owner_pass(capsys, activity):
+    code, lines = grade(Fake(answers={"activity": done(activity)}), capsys)
+    assert code == 0
+    assert lines[2].startswith("PASS 3. ")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [done('{"owner": {}, "nameWithOwner": "afel6/aegismed-4m"}'), done('{"owner": {"login": "afel6"}}')],
+    ids=["no-owner", "no-name"],
+)
+def test_unreadable_repository_fails_step_3(capsys, answer):
+    fake = Fake(answers={"repo": answer})
+    code, lines = grade(fake, capsys)
     assert_failed(code, lines, 3)
-
-
-def test_duplicate_head_prs_names_only_other_pull_requests_into_another_base():
-    prs = [*PR_LIST, {"number": 7, "baseRefName": "m3-base", "headRefOid": HEAD}]
-    assert duplicate_head_prs(prs, 12, HEAD) == [7]
-    assert duplicate_head_prs(prs, 7, HEAD) == []
-    assert duplicate_head_prs(prs, 12, "b" * 40) == [5]
+    assert not {"pulls", "guard"} & set(fake.names())
 
 
 def test_head_is_fetched_without_tags_and_compared_with_main_by_commit(capsys):
@@ -346,7 +531,7 @@ def test_failing_guard_fails_step_5(capsys):
     assert lines[-1].startswith("FAIL 5. ownership: ")
     assert "branch m3-rag belongs to someuser" in lines[-1]
     assert "tests/acceptance/test_m3_rag.py" in lines[-1]
-    assert "checks" not in fake.names()
+    assert "runs" not in fake.names()
 
 
 def test_branch_name_reaches_the_guard_as_one_argument(capsys):
@@ -356,59 +541,67 @@ def test_branch_name_reaches_the_guard_as_one_argument(capsys):
     assert "--branch=m3-rag; echo owned" in fake.call("guard")[0]
 
 
-def test_unreadable_owner_fails_step_5(capsys):
-    fake = Fake(answers={"owner": done('{"owner": {}}')})
-    code, lines = grade(fake, capsys)
-    assert_failed(code, lines, 5)
-    assert "guard" not in fake.names()
-
-
-def test_check_runs_are_read_for_the_head_commit_latest_only(capsys):
+def test_workflow_runs_are_read_for_the_head_commit_and_the_pull_request_event(capsys):
     fake = Fake()
     grade(fake, capsys)
-    assert fake.call("checks")[0] == CHECKS
-
-
-OWNERSHIP = check_run("ownership")
+    assert fake.call("runs")[0] == RUNS
 
 
 @pytest.mark.parametrize(
     ("reply", "detail"),
     [
-        (check_runs(OWNERSHIP), "ci has not run on aaaaaaaaaaaa"),
-        (check_runs(check_run("ci")), "ownership has not run on aaaaaaaaaaaa"),
-        (check_runs(check_run("ci", status="in_progress", conclusion=None), OWNERSHIP), "ci still running"),
-        (check_runs(check_run("ci", status="queued", conclusion=None), OWNERSHIP), "ci still running"),
-        (check_runs(check_run("ci", conclusion="neutral"), OWNERSHIP), "ci neutral"),
-        (check_runs(check_run("ci", conclusion="skipped"), OWNERSHIP), "ci skipped"),
-        (check_runs(check_run("ci", conclusion="cancelled"), OWNERSHIP), "ci cancelled"),
-        (check_runs(check_run("ci", conclusion="failure"), OWNERSHIP), "ci failure"),
-        (check_runs(check_run("ci", conclusion=None), OWNERSHIP), "ci null"),
-        (check_runs(check_run("ci"), check_run("ci", conclusion="failure"), OWNERSHIP), "ci failure"),
-        (check_runs(check_run("ci"), check_run("ownership", slug="other-app")), "other-app"),
-        (check_runs(check_run("ci"), check_run("ci", slug="other-app"), OWNERSHIP), "other-app"),
-        (check_runs({**check_run("ci"), "app": None}, OWNERSHIP), "not github-actions"),
-        (check_runs(*PASSING_CHECKS, total=101), "too many check runs to read"),
-        (json.dumps({"total_count": True, "check_runs": PASSING_CHECKS}), "unexpected"),
-        (json.dumps({"total_count": 4, "check_runs": {}}), "unexpected"),
-        (json.dumps({"total_count": 1, "check_runs": ["ci"]}), "unexpected"),
-        (json.dumps(PASSING_CHECKS), "unexpected"),
+        (workflow_runs(), "ci has not run on aaaaaaaaaaaa for a pull request from m3-rag"),
+        (workflow_runs(ci_run(path=".github/workflows/lint.yml", name="lint")), "ci has not run"),
+        (workflow_runs(ci_run(path=".github/workflows/evil.yml")), "ci has not run"),
+        (workflow_runs(ci_run(head_branch="m3-other")), "ci has not run"),
+        (workflow_runs(ci_run(head_repository={"full_name": "mallory/aegismed-4m"})), "ci has not run"),
+        (workflow_runs(ci_run(head_repository=None)), "ci has not run"),
+        (workflow_runs(ci_run(head_sha="b" * 40)), "ci has not run"),
+        (workflow_runs(ci_run(event="push")), "ci has not run"),
+        (workflow_runs(ci_run(status="in_progress", conclusion=None)), "ci is in_progress, not completed"),
+        (workflow_runs(ci_run(status="queued", conclusion=None)), "ci is queued, not completed"),
+        (workflow_runs(ci_run(conclusion="failure")), "ci failure"),
+        (workflow_runs(ci_run(conclusion="cancelled")), "ci cancelled"),
+        (workflow_runs(ci_run(conclusion="skipped")), "ci skipped"),
+        (workflow_runs(ci_run(conclusion="neutral")), "ci neutral"),
+        (workflow_runs(ci_run(conclusion="timed_out")), "ci timed_out"),
+        (workflow_runs(ci_run(conclusion="action_required")), "ci action_required"),
+        (workflow_runs(ci_run(conclusion="stale")), "ci stale"),
+        (workflow_runs(ci_run(conclusion=None)), "ci null"),
+        (workflow_runs(ci_run(7), ci_run(9, conclusion="failure")), "ci failure"),
+        (workflow_runs(ci_run(9, conclusion="failure"), ci_run(7)), "ci failure"),
+        (workflow_runs(ci_run("7")), "without an id"),
+        (workflow_runs(ci_run(True)), "without an id"),
+        (workflow_runs(ci_run(), total=101), "too many workflow runs to read (101)"),
+        (json.dumps({"total_count": True, "workflow_runs": [ci_run()]}), "unexpected"),
+        (json.dumps({"total_count": 1, "workflow_runs": {}}), "unexpected"),
+        (json.dumps({"total_count": 1, "workflow_runs": ["ci"]}), "unexpected"),
+        (json.dumps([ci_run()]), "unexpected"),
         ("{no", "not JSON"),
     ],
     ids=[
-        "no-ci",
-        "no-ownership",
+        "skip-ci-no-run",
+        "other-workflow",
+        "workflow-named-ci-in-another-file",
+        "other-head-branch",
+        "fork",
+        "no-head-repository",
+        "other-commit",
+        "other-event",
         "in-progress",
         "queued",
-        "neutral",
-        "skipped",
-        "cancelled",
         "failure",
+        "cancelled",
+        "skipped",
+        "neutral",
+        "timed-out",
+        "action-required",
+        "stale",
         "null",
-        "success-beside-failure",
-        "ownership-of-another-app",
-        "ci-of-another-app-beside-github-actions",
-        "no-app",
+        "newest-failed",
+        "newest-failed-listed-first",
+        "id-text",
+        "id-bool",
         "over-100",
         "count-not-a-number",
         "runs-not-a-list",
@@ -417,8 +610,10 @@ OWNERSHIP = check_run("ownership")
         "not-json",
     ],
 )
-def test_ci_and_ownership_must_both_have_succeeded_on_the_head_commit(capsys, reply, detail):
-    fake = Fake(answers={"checks": done(reply)})
+def test_newest_ci_run_for_the_head_branch_must_have_succeeded(capsys, reply, detail):
+    """Only a run of ci.yml for a pull request from this repository's head branch at the head commit counts:
+    a check run, a run of another workflow file, branch, fork, commit or event proves nothing."""
+    fake = Fake(answers={"runs": done(reply)})
     code, lines = grade(fake, capsys)
     assert_failed(code, lines, 6)
     assert lines[-1].startswith("FAIL 6. ci: ")
@@ -426,14 +621,23 @@ def test_ci_and_ownership_must_both_have_succeeded_on_the_head_commit(capsys, re
     assert "flag" not in fake.names()
 
 
-def test_a_full_page_of_check_runs_is_read(capsys):
-    code, lines = grade(Fake(answers={"checks": done(check_runs(*PASSING_CHECKS, total=100))}), capsys)
+@pytest.mark.parametrize(
+    "reply",
+    [
+        workflow_runs(ci_run(7, conclusion="failure"), ci_run(9)),
+        workflow_runs(ci_run(9), ci_run(11, path=".github/workflows/lint.yml", conclusion="failure")),
+        workflow_runs(ci_run(9), *[ci_run(20 + n, head_branch="m3-other") for n in range(98)], total=100),
+    ],
+    ids=["newest-passed", "other-workflow-failed", "full-page"],
+)
+def test_newest_passing_ci_run_passes_step_6(capsys, reply):
+    code, lines = grade(Fake(answers={"runs": done(reply)}), capsys)
     assert code == 0
-    assert lines[5].startswith("PASS 6. ")
+    assert lines[5] == "PASS 6. ci: ci.yml run 9 passed on aaaaaaaaaaaa for m3-rag"
 
 
-def test_check_runs_gh_cannot_read_fail_step_6(capsys):
-    fake = Fake(answers={"checks": done(code=1, err="HTTP 404: Not Found\n")})
+def test_workflow_runs_gh_cannot_read_fail_step_6(capsys):
+    fake = Fake(answers={"runs": done(code=1, err="HTTP 404: Not Found\n")})
     code, lines = grade(fake, capsys)
     assert_failed(code, lines, 6)
     assert "HTTP 404" in lines[-1]
@@ -443,17 +647,35 @@ def test_check_runs_gh_cannot_read_fail_step_6(capsys):
 def test_flag_is_read_from_the_head_commit_without_a_checkout(capsys, branch, member):
     fake = Fake(pr={"headRefName": branch})
     grade(fake, capsys)
-    assert fake.call("flag")[0] == ["git", "cat-file", "-e", f"{HEAD}:tests/acceptance/pending/{member}"]
+    assert fake.call("flag")[0] == ["git", "ls-tree", "-z", HEAD, "--", f"tests/acceptance/pending/{member}"]
 
 
-def test_flag_present_makes_step_7_not_applicable(capsys):
-    fake = Fake(answers={"flag": done()})
+@pytest.mark.parametrize(
+    "entry",
+    [
+        f"100644 blob {'e' * 40}\ttests/acceptance/pending/M3\0",
+        f"160000 commit {'1' * 40}\ttests/acceptance/pending/M3\0",
+        f"040000 tree {'e' * 40}\ttests/acceptance/pending/M3\0",
+        f"120000 blob {'e' * 40}\ttests/acceptance/pending/M3\0",
+    ],
+    ids=["file", "submodule", "folder", "link"],
+)
+def test_any_entry_at_the_flag_path_makes_step_7_not_applicable(capsys, entry):
+    """A checkout leaves a path there whatever the entry is, so the member's tests still xfail in ci."""
+    fake = Fake(answers={"flag": done(entry)})
     code, lines = grade(fake, capsys)
     assert code == 0
     assert lines[6] == (
         "N-A 7. member flag: flag present: the member's acceptance tests still xfail (no task claimed)"
     )
     assert lines[-1] == MERGE
+
+
+def test_flag_git_cannot_read_fails_step_7(capsys):
+    fake = Fake(answers={"flag": done(code=128, err="fatal: not a tree object\n")})
+    code, lines = grade(fake, capsys)
+    assert_failed(code, lines, 7)
+    assert "not a tree object" in lines[-1]
 
 
 @pytest.mark.parametrize("branch", ["core-gateway", "m1-x"])
@@ -531,7 +753,9 @@ def test_output_that_cannot_be_written_fails_in_one_stderr_line(capsys, monkeypa
     assert line.startswith("cannot write the output: ")
 
 
-@pytest.mark.parametrize("argument", ["0", "-1", "12a", "١٢", ""])
+@pytest.mark.parametrize(
+    "argument", ["0", "-1", "12a", "\N{ARABIC-INDIC DIGIT ONE}\N{ARABIC-INDIC DIGIT TWO}", ""]
+)
 def test_pull_request_number_must_be_a_positive_number(argument):
     with pytest.raises(SystemExit) as exit_info:
         main([argument], run=Fake())

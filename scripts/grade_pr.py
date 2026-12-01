@@ -4,7 +4,7 @@
 
 It needs git and a signed-in gh. grade_pr runs no code from the pull request: it never checks the head
 commit out, imports from it or runs a command inside it. The member's tests run only in GitHub Actions, where
-`ci` runs the full suite against Postgres with a read-only token, and grade_pr reads that result for the
+ci.yml runs the full suite against Postgres with a read-only token, and grade_pr reads that result for the
 exact head commit. Each step prints one line, PASS, FAIL or N-A; the steps stop at the first FAIL, and the
 exit code is 0 only when no step fails:
 
@@ -13,20 +13,24 @@ exit code is 0 only when no step fails:
    refs/remotes/origin/main name the same commit. Later steps use that commit, never a ref name a tag could
    shadow.
 2. The pull request is open and its base is main.
-3. No other pull request has the same head commit and a base other than main.
+3. Every pull request from the head branch of this repository, open or closed, has base main and never had
+   its base changed, and only the pull request's author and the repository owner pushed to the branch, one
+   of them the head commit. A pull request into another base runs that base's copy of the workflows for the
+   same branch and commit, and another collaborator's push changes the member's pull request unseen.
 4. `git fetch --no-tags origin +refs/pull/<number>/head` fetches the head commit gh names, and main's
    commit is an ancestor of it: a branch behind main must be rebased first.
 5. main's scripts/check_ownership.py passes the head commit against main's commit for the pull request's
    branch and author and the repository owner.
-6. The latest `ci` and `ownership` check runs of the head commit come from GitHub Actions and completed
-   with success.
-7. On a member branch m2-m7 the head commit no longer has the tests/acceptance/pending/M<n> flag, so ci ran
-   the member's acceptance tests as plain tests. N-A while the flag is there, and on core-* and m1-*
-   branches.
+6. The newest run of .github/workflows/ci.yml for a pull request from the head branch of this repository
+   at the head commit completed with success. grade_pr reads workflow runs, never check runs: a workflow
+   on any branch can create a check run named ci on any commit.
+7. On a member branch m2-m7 the head commit has no entry at tests/acceptance/pending/M<n>, so ci ran the
+   member's acceptance tests as plain tests. N-A while any entry is there (a file, folder, link or
+   submodule all leave the path in a checkout), and on core-* and m1-* branches.
 
 After exit 0 it prints the one command that merges the pull request, pinned to the graded head commit. Text
 from the pull request reaches a command only as one argument, and every printed line shows each character
-that is not printable as its escape.
+that is not printable as its escape, and one its output's encoding lacks as its backslash escape.
 """
 
 import argparse
@@ -55,9 +59,7 @@ ORIGIN_MAIN_REF = "refs/remotes/origin/main"
 OWNER_MEMBER = "M1"
 OPEN = "OPEN"
 PR_FIELDS = "number,state,baseRefName,headRefName,headRefOid,author"
-PR_LIST_FIELDS = "number,baseRefName,headRefOid"
-PR_LIST_KEYS = frozenset(PR_LIST_FIELDS.split(","))
-PR_LIST_LIMIT = "200"
+REPOSITORY_FIELDS = "owner,nameWithOwner"
 GUARD = ROOT / "scripts" / "check_ownership.py"
 # The guard writes UTF-8, which grade_pr reads, whatever a pipe's default encoding is.
 GUARD_ENCODING = {"PYTHONIOENCODING": "utf-8"}
@@ -65,17 +67,20 @@ COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 PR_NUMBER = re.compile(r"[1-9][0-9]*")
 SHORT = 12  # characters of a commit id in a step line
 NOT_ANCESTOR = 1  # the exit code of `git merge-base --is-ancestor` when the first commit is not an ancestor
-REQUIRED_CHECKS = ("ci", "ownership")
-CHECK_APP = "github-actions"
+PAGE = 100  # the most items one page of the GitHub API holds
+# Reads every page of a GitHub API list and prints them as one JSON list of pages.
+LIST_READ = ("gh", "api", "-X", "GET", "--paginate", "--slurp")
+CI_WORKFLOW = ".github/workflows/ci.yml"
+PULL_REQUEST_EVENT = "pull_request"
+BASE_CHANGES = frozenset({"base_ref_changed", "automatic_base_change_succeeded"})
 COMPLETED = "completed"
 SUCCESS = "success"
-CHECK_RUNS_PAGE = 100  # the most check runs one page of the API holds
-RECOVER = "push a new commit to your branch (a rebase onto main does it) and re-run"
+NEW_BRANCH = "push your work to a new branch and open a new pull request from it"
 PASS, FAIL, NOT_APPLICABLE = "PASS", "FAIL", "N-A"
 STEPS = {
     1: "main",
     2: "pull request",
-    3: "same head",
+    3: "head branch",
     4: "head commit",
     5: "ownership",
     6: "ci",
@@ -176,28 +181,83 @@ def read_pull_request(run, number: int) -> dict[str, str]:
     return fields
 
 
-def duplicate_head_prs(prs: list[dict], number: int, head: str) -> list[int]:
-    """The other pull requests of this head commit whose base is not main: a workflow of their base branch can
-    put a passing check on the commit."""
-    return [
-        pr["number"]
-        for pr in prs
-        if pr["number"] != number and pr["headRefOid"] == head and pr["baseRefName"] != MAIN
-    ]
+def read_repository(run) -> tuple[str, str]:
+    """The repository owner's login and the repository's owner/name."""
+    cmd = ["gh", "repo", "view", "--json", REPOSITORY_FIELDS]
+    reply = _json(_output(run, cmd, "cannot read the repository"))
+    reply = reply if isinstance(reply, dict) else {}
+    owner = reply.get("owner")
+    login = owner.get("login") if isinstance(owner, dict) else None
+    name = reply.get("nameWithOwner")
+    for value, what in ((login, "repository owner"), (name, "repository name")):
+        if not isinstance(value, str) or not value:
+            raise StepFailed(f"gh gave no {what}")
+    return login, name
 
 
-def check_same_head(run, number: int, head: str) -> str:
-    """Step 3: no other pull request has this head commit and another base than main."""
-    cmd = ["gh", "pr", "list", "--state", "all", "--limit", PR_LIST_LIMIT, "--json", PR_LIST_FIELDS]
-    prs = _json(_output(run, cmd, "cannot list the pull requests"))
-    if not isinstance(prs, list) or not all(isinstance(pr, dict) and PR_LIST_KEYS <= pr.keys() for pr in prs):
-        raise StepFailed("gh gave an unexpected list of pull requests")
-    others = duplicate_head_prs(prs, number, head)
-    if others:
-        bases = {pr["number"]: pr["baseRefName"] for pr in prs}
-        named = ", ".join(f"#{other} into {bases[other]}" for other in others)
-        raise StepFailed(f"{named} has the same head commit: close it; {RECOVER}")
-    return f"no other pull request of {head[:SHORT]} has another base than main"
+def _read_list(run, path: str, fields: list[str], what: str) -> list[dict]:
+    """Every item of a GitHub API list, all pages read; StepFailed naming `what` on any other reply."""
+    cmd = [*LIST_READ, path]
+    for field in [*fields, f"per_page={PAGE}"]:
+        cmd += ["-f", field]
+    pages = _json(_output(run, cmd, f"cannot read {what}"))
+    if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+        raise StepFailed(f"gh gave an unexpected list of {what}")
+    items = [item for page in pages for item in page]
+    if not all(isinstance(item, dict) for item in items):
+        raise StepFailed(f"gh gave an unexpected list of {what}")
+    return items
+
+
+def _check_branch_pull_requests(run, number: int, branch: str, owner: str) -> None:
+    """Every pull request from this repository's branch, this one among them, has base main and never had its
+    base changed: one into another base runs that base's copy of ci.yml for the same branch and commit."""
+    what = f"the pull requests of {branch}"
+    prs = _read_list(run, "repos/{owner}/{repo}/pulls", [f"head={owner}:{branch}", "state=all"], what)
+    numbers = [pr.get("number") for pr in prs]
+    if not all(type(other) is int for other in numbers):  # a bool is an int to isinstance
+        raise StepFailed(f"gh gave a pull request of {branch} without a number")
+    if number not in numbers:
+        raise StepFailed(f"gh lists no #{number} among {what}")
+    for pr, other in zip(prs, numbers, strict=True):
+        base = pr.get("base")
+        ref = base.get("ref") if isinstance(base, dict) else None
+        if ref != MAIN:
+            raise StepFailed(f"#{other} from {branch} has base {_shown(ref)}, not main: {NEW_BRANCH}")
+        path = f"repos/{{owner}}/{{repo}}/issues/{other}/events"
+        events = _read_list(run, path, [], f"the events of #{other}")
+        if any(event.get("event") in BASE_CHANGES for event in events):
+            raise StepFailed(f"#{other} from {branch} had its base changed: {NEW_BRANCH}")
+
+
+def _check_pushers(run, pr: dict[str, str], owner: str) -> None:
+    """Only the pull request's author and the repository owner pushed to the head branch, one of them the head
+    commit: a commit's author name proves nothing about who pushed it."""
+    branch, author = pr["headRefName"], pr["login"]
+    pushes = _read_list(
+        run, "repos/{owner}/{repo}/activity", [f"ref=refs/heads/{branch}"], f"the pushes to {branch}"
+    )
+    allowed = {author.casefold(), owner.casefold()}
+    for push in pushes:
+        actor = push.get("actor")
+        login = actor.get("login") if isinstance(actor, dict) else None
+        if not isinstance(login, str) or login.casefold() not in allowed:
+            raise StepFailed(
+                f"{_shown(login)} pushed to {branch}, which only {author} may push to: {NEW_BRANCH}"
+            )
+    if not any(push.get("after") == pr["headRefOid"] for push in pushes):
+        raise StepFailed(f"GitHub lists no push of {pr['headRefOid'][:SHORT]} to {branch}: push a new commit")
+
+
+def check_head_branch(run, number: int, pr: dict[str, str], owner: str) -> str:
+    """Step 3: every pull request from the head branch went into main and kept that base, and only the author
+    and the owner pushed to the branch."""
+    _check_branch_pull_requests(run, number, pr["headRefName"], owner)
+    _check_pushers(run, pr, owner)
+    return (
+        f"every pull request from {pr['headRefName']} has base main and kept it, "
+        f"and only {pr['login']} or the owner pushed to it"
+    )
 
 
 def check_head(run, number: int, head: str, main_commit: str) -> str:
@@ -214,14 +274,9 @@ def check_head(run, number: int, head: str, main_commit: str) -> str:
     return f"fetched {head[:SHORT]}, which contains main's {main_commit[:SHORT]}"
 
 
-def run_guard(run, pr: dict[str, str], main_commit: str) -> str:
+def run_guard(run, pr: dict[str, str], main_commit: str, owner: str) -> str:
     """Step 5: main's ownership guard passes the head commit against main's commit for its branch and author
     and the repository owner."""
-    reply = _json(_output(run, ["gh", "repo", "view", "--json", "owner"], "cannot read the repository owner"))
-    owner = reply.get("owner") if isinstance(reply, dict) else None
-    login = owner.get("login") if isinstance(owner, dict) else None
-    if not isinstance(login, str) or not login:
-        raise StepFailed("gh gave no repository owner")
     cmd = [
         sys.executable,
         str(GUARD),
@@ -229,7 +284,7 @@ def run_guard(run, pr: dict[str, str], main_commit: str) -> str:
         f"--base={main_commit}",
         f"--head={pr['headRefOid']}",
         f"--author={pr['login']}",
-        f"--owner={login}",
+        f"--owner={owner}",
     ]
     result = _call(run, cmd, env={**os.environ, **GUARD_ENCODING})
     if result.returncode != 0:
@@ -238,63 +293,73 @@ def run_guard(run, pr: dict[str, str], main_commit: str) -> str:
     return f"main's check_ownership.py passes {pr['headRefName']} by {pr['login']}"
 
 
-def _check_runs(run, head: str) -> list[dict]:
-    """The latest check runs of the head commit; StepFailed when gh's reply has another shape or more runs
-    than one page holds."""
-    path = f"repos/{{owner}}/{{repo}}/commits/{head}/check-runs"
-    cmd = ["gh", "api", "-X", "GET", path, "-f", "filter=latest", "-f", f"per_page={CHECK_RUNS_PAGE}"]
-    reply = _json(_output(run, cmd, "cannot read the check runs"))
+def _workflow_runs(run, head: str) -> list[dict]:
+    """The pull request workflow runs of the head commit; StepFailed when gh's reply has another shape or more
+    runs than one page holds."""
+    cmd = [
+        "gh",
+        "api",
+        "-X",
+        "GET",
+        "repos/{owner}/{repo}/actions/runs",
+        "-f",
+        f"head_sha={head}",
+        "-f",
+        f"event={PULL_REQUEST_EVENT}",
+        "-f",
+        f"per_page={PAGE}",
+    ]
+    reply = _json(_output(run, cmd, "cannot read the workflow runs"))
     total = reply.get("total_count") if isinstance(reply, dict) else None
-    runs = reply.get("check_runs") if isinstance(reply, dict) else None
+    runs = reply.get("workflow_runs") if isinstance(reply, dict) else None
     listed = isinstance(runs, list) and all(isinstance(item, dict) for item in runs)
     if type(total) is not int or not listed:  # a bool is an int to isinstance
-        raise StepFailed("gh gave an unexpected list of check runs")
-    if total > CHECK_RUNS_PAGE:
-        raise StepFailed(f"too many check runs to read ({total})")
+        raise StepFailed("gh gave an unexpected list of workflow runs")
+    if total > PAGE:
+        raise StepFailed(f"too many workflow runs to read ({total})")
     return runs
 
 
-def _app_of(check: dict) -> object:
-    app = check.get("app")
-    return app.get("slug") if isinstance(app, dict) else None
+def _is_ci_run(item: dict, pr: dict[str, str], repository: str) -> bool:
+    """True for a run of ci.yml for a pull request from the head branch of this repository at the head
+    commit."""
+    head_repository = item.get("head_repository")
+    return (
+        item.get("path") == CI_WORKFLOW
+        and item.get("event") == PULL_REQUEST_EVENT
+        and item.get("head_sha") == pr["headRefOid"]
+        and item.get("head_branch") == pr["headRefName"]
+        and isinstance(head_repository, dict)
+        and head_repository.get("full_name") == repository
+    )
 
 
-def _check_problem(name: str, runs: list[dict], head: str) -> str | None:
-    """Why the check runs of this name do not show a pass from GitHub Actions; None when they do."""
-    named = [check for check in runs if check.get("name") == name]
-    if not named:
-        return f"{name} has not run on {head[:SHORT]}"
-    for app in (_app_of(check) for check in named):
-        if app != CHECK_APP:
-            return f"{name} comes from {_shown(app)}, not {CHECK_APP}"
-    if any(check.get("status") != COMPLETED for check in named):
-        return f"{name} still running"
-    for conclusion in (check.get("conclusion") for check in named):
-        if conclusion != SUCCESS:
-            return f"{name} {_shown(conclusion)}"
-    return None
-
-
-def check_ci(run, head: str) -> str:
-    """Step 6: the latest ci and ownership check runs of the head commit passed in GitHub Actions."""
-    runs = _check_runs(run, head)
-    for name in REQUIRED_CHECKS:
-        problem = _check_problem(name, runs, head)
-        if problem:
-            raise StepFailed(problem)
-    return f"{' and '.join(REQUIRED_CHECKS)} passed on {head[:SHORT]}"
+def check_ci(run, pr: dict[str, str], repository: str) -> str:
+    """Step 6: the newest ci.yml run for a pull request from the head branch at the head commit succeeded."""
+    head, branch = pr["headRefOid"], pr["headRefName"]
+    runs = [item for item in _workflow_runs(run, head) if _is_ci_run(item, pr, repository)]
+    if not runs:
+        raise StepFailed(f"ci has not run on {head[:SHORT]} for a pull request from {branch}")
+    if not all(type(item.get("id")) is int for item in runs):
+        raise StepFailed("gh gave a workflow run without an id")
+    newest = max(runs, key=lambda item: item["id"])
+    if newest.get("status") != COMPLETED:
+        raise StepFailed(f"ci is {_shown(newest.get('status'))}, not completed: re-run once it completes")
+    if newest.get("conclusion") != SUCCESS:
+        raise StepFailed(f"ci {_shown(newest.get('conclusion'))}")
+    return f"ci.yml run {newest['id']} passed on {head[:SHORT]} for {branch}"
 
 
 def check_member_flag(run, branch: str, head: str) -> tuple[str, str]:
-    """Step 7's status and detail: whether the member's pending flag is gone at the head commit, read from the
-    commit without a checkout."""
+    """Step 7's status and detail: whether the head commit has no entry at the member's pending flag, read
+    from the commit without a checkout. Any entry (a file, folder, link or submodule) leaves the path in a
+    checkout, where conftest still sees the flag."""
     member = member_from_branch(branch)
     if member is None:
         raise StepFailed(f"{branch} is not a member or owner branch")
     if member == OWNER_MEMBER:
         return NOT_APPLICABLE, "owner branch: no member acceptance tests"
-    # git exits 128 both for a missing path and a missing commit; step 4 fetched the commit, so it is the path
-    if _call(run, ["git", "cat-file", "-e", f"{head}:{PENDING_DIR}{member}"]).returncode == 0:
+    if _output(run, ["git", "ls-tree", "-z", head, "--", f"{PENDING_DIR}{member}"], "cannot read the flag"):
         return NOT_APPLICABLE, "flag present: the member's acceptance tests still xfail (no task claimed)"
     return PASS, f"flag deleted: ci ran {member}'s acceptance tests as plain tests"
 
@@ -310,13 +375,14 @@ def grade(run, number: int) -> str | None:
         head = pr["headRefOid"]
         _report(PASS, step, f"#{number} is open, base main")
         step = 3
-        _report(PASS, step, check_same_head(run, number, head))
+        owner, repository = read_repository(run)
+        _report(PASS, step, check_head_branch(run, number, pr, owner))
         step = 4
         _report(PASS, step, check_head(run, number, head, main_commit))
         step = 5
-        _report(PASS, step, run_guard(run, pr, main_commit))
+        _report(PASS, step, run_guard(run, pr, main_commit, owner))
         step = 6
-        _report(PASS, step, check_ci(run, head))
+        _report(PASS, step, check_ci(run, pr, repository))
         step = 7
         status, detail = check_member_flag(run, pr["headRefName"], head)
         _report(status, step, detail)
