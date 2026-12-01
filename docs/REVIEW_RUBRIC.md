@@ -39,6 +39,9 @@ run named `ci` or `ownership` on any commit: the checks GitHub shows do not prov
 passed. M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last
 commit (a new push starts them over).
 
+Before inviting anyone, M1 fills every member's GitHub login in the `logins` map of `docs/OWNERSHIP.yaml` on `main`: a
+member branch whose member has no login there fails the ownership step.
+
 Never run a member's pull request code on your machine while signed in to GitHub; CI runs it with a read-only token,
 and `scripts/grade_pr.py` reads that result.
 
@@ -53,6 +56,7 @@ prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the fir
 4. head commit: the fetched head is the commit gh names, and `main`'s commit is an ancestor of it (rebase it otherwise).
 5. ownership: `main`'s `scripts/check_ownership.py` passes the head commit against `main`'s commit.
 6. ci: the newest `ci.yml` workflow run for a pull request from the head branch at the head commit succeeded.
+   grade_pr then reads the head branch's pull requests and their events again, so one opened during grading is seen.
 7. member flag: on an M2–M7 branch, PASS once the head commit has nothing at `tests/acceptance/pending/M<n>`, N-A while
    it has (a file, folder, link or submodule there all keep the member's tests expected failures: no task claimed yet)
    and on `core-*` and `m1-*` branches.
@@ -66,7 +70,20 @@ web merge button, never `--auto`.
 When grade_pr cannot run, check the same by hand, naming commits by full ref or commit id only, from a clean checkout
 of `main`:
 
-1. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or
+1. The newest ci workflow run for a pull request from the head branch of this repository at the head commit
+   succeeded, `<head sha>` being the commit `gh pr view <number> --json headRefOid` names. Read workflow runs, never a
+   check run or commit status of the same name, which any workflow or collaborator can create:
+
+   ```bash
+   gh api -X GET repos/{owner}/{repo}/actions/runs -f head_sha=<head sha> -f event=pull_request -f per_page=100 \
+     --jq '.total_count, (.workflow_runs[] | [.id, .path, .head_branch, .head_repository.full_name, .status, .conclusion] | @tsv)'
+   ```
+
+   Pass when `total_count` is 100 or less and, among the rows with path `.github/workflows/ci.yml`, the pull
+   request's head branch and head repository `afel6/aegismed-4m`, at least one exists, no two share an id, and the one
+   with the largest id is `completed` with `success`. The runs are read first because a pull request opened after
+   this read still shows in the list step 2 reads after it.
+2. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or
    closed, none of them ever moved to another base. List them, then read each one's events:
 
    ```bash
@@ -78,7 +95,7 @@ of `main`:
    The list holds this pull request, every base is `main`, and no events list holds `base_ref_changed` or
    `automatic_base_change_succeeded`. Otherwise the member pushes the work to a new branch and opens a new pull
    request from it.
-2. Only the pull request's author or you pushed to the head branch, one of them the head commit (a commit's author
+3. Only the pull request's author or you pushed to the head branch, one of them the head commit (a commit's author
    name proves nothing about who pushed it):
 
    ```bash
@@ -86,7 +103,7 @@ of `main`:
      --jq '.[] | [.actor.login, .activity_type, .after] | @tsv'
    ```
 
-3. Fetch `main` and the pull request's head without tags, bring `main` up to `origin/main`, and check that the fetched
+4. Fetch `main` and the pull request's head without tags, bring `main` up to `origin/main`, and check that the fetched
    head is the head commit `gh pr view <number> --json headRefOid` names:
 
    ```bash
@@ -96,25 +113,15 @@ of `main`:
      git rev-parse --verify --end-of-options refs/grade/pr-<number>
    ```
 
-4. `git merge-base --is-ancestor refs/remotes/origin/main refs/grade/pr-<number>` exits 0; otherwise the member
+5. `git merge-base --is-ancestor refs/remotes/origin/main refs/grade/pr-<number>` exits 0; otherwise the member
    rebases the branch onto `main` and pushes.
-5. `main`'s copy of `scripts/check_ownership.py` exits 0:
+6. `main`'s copy of `scripts/check_ownership.py` exits 0:
 
    ```bash
    python scripts/check_ownership.py --branch <head branch> --base refs/remotes/origin/main \
      --head refs/grade/pr-<number> --author <author login> --owner afel6
    ```
 
-6. The ci workflow ran for the head commit, never a check run or commit status of the same name, which any workflow
-   or collaborator can create:
-
-   ```bash
-   gh run list --commit <head sha> --workflow ci.yml --event pull_request --limit 100 \
-     --json headSha,headBranch,status,conclusion
-   ```
-
-   It lists at least one run, and every run is `completed` with conclusion `success` on that head sha and the pull
-   request's head branch.
 7. `git ls-tree refs/grade/pr-<number> -- tests/acceptance/pending/M<n>` prints nothing once the member claims the
    task. Then read the commit list (`git log --format='%h %s' refs/remotes/origin/main..refs/grade/pr-<number>`): it
    holds only the member's own work on their own files, as above. Merge with the command above, `<sha>` being the head
