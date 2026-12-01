@@ -36,14 +36,20 @@ def pytest_collection_modifyitems(config, items):
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_make_collect_report(collector):
     """A skipped collection under tests/acceptance/, or a test module there that collects no test, becomes a
-    collection error naming it."""
+    collection error naming it. Under ``--lf`` pytest reports each module it passes over as collected with no
+    test, so that run keeps them."""
     report = yield
     if not collector.path.is_relative_to(ACCEPTANCE):
         return report
     if report.skipped:
         reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
         problem = f"its collection was skipped ({reason})"
-    elif report.passed and isinstance(collector, pytest.Module) and not report.result:
+    elif (
+        report.passed
+        and isinstance(collector, pytest.Module)
+        and not report.result
+        and not collector.config.getoption("lf", False)
+    ):
         problem = "it collected no test"
     else:
         return report

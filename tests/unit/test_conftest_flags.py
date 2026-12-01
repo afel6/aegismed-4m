@@ -122,6 +122,18 @@ def test_acceptance_module_that_collects_no_test_fails_naming_it(harness):
     result.stdout.fnmatch_lines(["*acceptance/test_m3_task.py*collected no test*"])
 
 
+def test_last_failed_run_passes_over_acceptance_modules_without_failing(harness):
+    """`pytest --lf` reports each file with no earlier failure as collected with no test; that hides
+    nothing."""
+    _write(harness, "acceptance/test_m3_task.py", "def test_answer():\n    pass\n")
+    _write(harness, "unit/test_broken.py", "def test_broken():\n    assert False\n")
+    harness.runpytest().assert_outcomes(passed=1, failed=1)
+
+    result = harness.runpytest("--lf")
+
+    result.assert_outcomes(failed=1)
+
+
 @pytest.mark.parametrize(
     ("marker", "body", "postgres_url", "outcome"),
     [
