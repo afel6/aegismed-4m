@@ -1,0 +1,43 @@
+# The ownership check, the second required check on main beside `ci`.
+# It runs on pull_request_target, so GitHub takes this workflow from the default branch, and the checkout below
+# gets the base branch: scripts/check_ownership.py and docs/OWNERSHIP.yaml are always the base copies, and a pull
+# request cannot change the rules it is checked against. Nothing from the pull request is checked out, installed,
+# imported or run; its commits are only fetched and compared with `git diff`. Pull request values reach the
+# shell through env only, never through an expression inside `run`.
+name: ownership
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  ownership:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history of the base branch: the three-dot diff needs the merge base.
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install pyyaml (the version pinned in the base branch's requirements.txt)
+        run: python -m pip install "$(grep -E '^pyyaml' requirements.txt)"
+      - name: Fetch the pull request's commits (refs/pull/<n>/head also holds commits from forks)
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+      - name: Check the changed files against docs/OWNERSHIP.yaml
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          OWNER: ${{ github.repository_owner }}
+        # Base: the checked-out tip of main (GITHUB_SHA). Head: the commit this event names, so a later push
+        # gets its own run; if that commit is gone, git fails and so does the check.
+        run: >-
+          python scripts/check_ownership.py --branch="$BRANCH" --base="$GITHUB_SHA" --head="$HEAD_SHA"
+          --author="$AUTHOR" --owner="$OWNER"
