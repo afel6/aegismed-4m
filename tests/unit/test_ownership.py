@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from streams import CR, ESC, RLO, ClosedOutput
 
 from scripts.check_ownership import GuardError, main, member_from_branch, violations
 
 ROOT = Path(__file__).resolve().parents[2]
-ESC, CR, RLO = "\N{ESCAPE}", "\N{CARRIAGE RETURN}", "\N{RIGHT-TO-LEFT OVERRIDE}"
 MEMBERS = ["M2", "M3", "M4", "M5", "M6", "M7"]
 SECTIONS = "docs/report/sections"
 # The Owned files of each task card (docs/tasks/M<n>.md), plus a file in the member's own fixtures folder.
@@ -369,10 +369,17 @@ def _changes(monkeypatch, *paths):
 
 @pytest.mark.parametrize(
     ("name", "reason"),
-    [("Conftest.py", "inside the test module"), ("PYTEST.INI", "settings"), ("PyProject.toml", "settings")],
+    [
+        ("Conftest.py", "inside the test module"),
+        ("PYTEST.INI", "settings"),
+        ("PyProject.toml", "settings"),
+        ("confte\N{LATIN SMALL LETTER LONG S}t.py", "inside the test module"),
+    ],
+    ids=["title-case", "upper-case", "mixed-case", "long-s"],
 )
 def test_test_config_file_in_another_letter_case_is_violation(name, reason, ownership, monkeypatch, capsys):
-    """Windows and macOS ignore letter case, so pytest there loads a Conftest.py as a conftest.py."""
+    """Windows and macOS ignore letter case, so pytest there loads a Conftest.py as a conftest.py. Names are
+    compared case-folded, which also maps a long s (U+017F) in the name to an s, as lower() does not."""
     path = f"tests/security/{name}"
     assert violations("M7", [path], ownership) == [path]
     _changes(monkeypatch, path)
@@ -545,20 +552,10 @@ def test_main_fails_in_one_line_when_git_cannot_start(monkeypatch, capsys):
     assert line.startswith("cannot run git: ")
 
 
-class ClosedOutput:
-    """A standard output whose reader has gone, as a pipe into a program that already exited."""
-
-    def write(self, text):
-        return len(text)
-
-    def flush(self):
-        raise BrokenPipeError(32, "Broken pipe")
-
-
 def test_violations_that_cannot_be_written_fail_in_one_stderr_line(monkeypatch, capsys):
     """Written to a pipe, the lines wait in a buffer: the error shows when they are flushed."""
     _changes(monkeypatch, "src/core/schemas.py")
-    monkeypatch.setattr("sys.stdout", ClosedOutput())
+    monkeypatch.setattr("sys.stdout", ClosedOutput(BrokenPipeError(32, "Broken pipe"), buffered=True))
     assert main(["--branch", "m7-x", "--base", "HEAD"]) == 1
     [line] = capsys.readouterr().err.splitlines()
     assert line.startswith("cannot write the output: ")

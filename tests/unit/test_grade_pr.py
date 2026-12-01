@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from streams import CR, ESC, RLO, ClosedOutput
 
 from scripts.grade_pr import duplicate_head_prs, main
 
@@ -16,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "scripts" / "check_ownership.py"
 HEAD = "a" * 40
 MAIN_COMMIT = "c" * 40
-ESC, CR, RLO = "\N{ESCAPE}", "\N{CARRIAGE RETURN}", "\N{RIGHT-TO-LEFT OVERRIDE}"
 PR = {
     "number": 12,
     "state": "OPEN",
@@ -491,19 +491,6 @@ def test_control_characters_print_as_escapes(capsys, answers, pr, shown):
     assert code == 1
     assert shown in out
     assert all(ch.isprintable() for ch in out.replace("\n", "")), "no control character reaches the terminal"
-
-
-class ClosedOutput:
-    """A standard output whose reader has gone, as a pipe into a program that already exited."""
-
-    def __init__(self, error):
-        self.error = error
-
-    def write(self, text):
-        raise self.error
-
-    def flush(self):
-        raise self.error
 
 
 @pytest.mark.parametrize(
