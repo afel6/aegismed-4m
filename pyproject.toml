@@ -7,6 +7,8 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# pytest's defaults, plus the fixture folders (never test code, never a conftest.py) and the virtualenv.
+norecursedirs = [".*", "*.egg", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "fixtures", ".venv"]
 pythonpath = ["."]
 markers = [
     "integration: needs POSTGRES_URL",

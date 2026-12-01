@@ -72,3 +72,20 @@ def test_integration_skipped_without_postgres_url(harness, monkeypatch):
 
     result.assert_outcomes(skipped=1)
     result.stdout.fnmatch_lines(["*set POSTGRES_URL to run*"])
+
+
+def test_fixture_and_build_folders_are_never_collected(pytester):
+    """The repository's pytest settings skip tests/fixtures/ and pytest's default folders: a conftest.py there
+    cannot deselect tests, and a test file there never runs."""
+    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    pytester.makepyprojecttoml(pyproject.read_text(encoding="utf-8"))
+    hide_all = "def pytest_collection_modifyitems(items):\n    items.clear()\n"
+    for folder in ("tests/fixtures/M3", "tests/venv", "tests/build", "tests/.venv"):
+        (pytester.path / folder).mkdir(parents=True)
+        (pytester.path / folder / "conftest.py").write_text(hide_all)
+        (pytester.path / folder / "test_hidden.py").write_text("def test_hidden():\n    assert False\n")
+    (pytester.path / "tests" / "test_visible.py").write_text("def test_visible():\n    pass\n")
+
+    result = pytester.runpytest()
+
+    result.assert_outcomes(passed=1)

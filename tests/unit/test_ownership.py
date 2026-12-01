@@ -118,8 +118,13 @@ NEVER_OWNED = [
     "scripts/check_ownership.py",
     "requirements.txt",
     "requirements-dev.txt",
+    "pyproject.toml",
+    "setup.cfg",
+    "pytest.ini",
+    "tox.ini",
 ]
-BRANCH_RULE = "branch must be named m<n>-<topic>, e.g. m3-rag"
+BRANCH_RULE = "branch must be named m<n>-<topic>, topic in lowercase letters, digits and hyphens, e.g. m3-rag"
+RESERVED_RULE = "branch core-<topic> / m1-<topic> is reserved for the repository owner"
 
 
 @pytest.fixture(scope="module")
@@ -177,6 +182,28 @@ def test_member_may_not_edit_shared_files(member, ownership):
     assert violations(member, NEVER_OWNED, ownership) == NEVER_OWNED
 
 
+@pytest.mark.parametrize("member", MEMBERS)
+def test_member_conftest_is_violation_even_inside_own_globs(member, ownership):
+    """A conftest.py loads into every run and can hide tests, so no member M2-M7 may add or change one."""
+    own = f"tests/fixtures/{member}/conftest.py"
+    nested = f"tests/fixtures/{member}/cases/conftest.py"
+    assert violations(member, [OWNED[member][0], own, nested], ownership) == [own, nested]
+
+
+def test_m7_conftest_beside_security_tests_is_violation(ownership):
+    changed = ["tests/security/test_tenant_isolation.py", "tests/security/conftest.py", "ui/conftest.py"]
+    assert violations("M7", changed, ownership) == ["tests/security/conftest.py", "ui/conftest.py"]
+
+
+def test_only_a_file_named_conftest_py_is_refused(ownership):
+    changed = [f"tests/fixtures/M3/{name}" for name in ("my_conftest.py", "conftest.json", "conftest.py.txt")]
+    assert violations("M3", changed, ownership) == []
+
+
+def test_m1_may_change_any_conftest(ownership):
+    assert violations("M1", ["tests/conftest.py", "tests/fixtures/M3/conftest.py"], ownership) == []
+
+
 @pytest.mark.parametrize("branch", ["main", "patch-1", "M3-rag"])
 def test_unknown_branch_fails_closed(branch, capsys):
     assert main(["--branch", branch, "--base", "HEAD"]) == 1
@@ -189,12 +216,24 @@ def test_m1_unrestricted(ownership):
 
 
 def _git(repo, *args):
-    subprocess.run(
-        ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+    return subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "tag.gpgsign=false",
+            *args,
+        ],
         cwd=repo,
         check=True,
         capture_output=True,
-    )
+        text=True,
+    ).stdout.strip()
 
 
 @pytest.fixture
@@ -230,6 +269,70 @@ def test_main_prints_one_line_per_violation(repo, capsys):
     assert len(lines) == 2
     assert any(ACCEPTANCE_TEST["M3"] in line for line in lines)
     assert any("tests/acceptance/pending/M4" in line for line in lines)
+
+
+def _commit_acceptance_test_edit(repo):
+    (repo / ACCEPTANCE_TEST["M3"]).write_text("edited\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-a", "-m", "edit the acceptance test")
+
+
+def test_main_names_member_conftest_and_where_fixtures_go(repo, capsys):
+    path = "tests/fixtures/M3/conftest.py"
+    (repo / path).parent.mkdir(parents=True)
+    hook = "def pytest_collection_modifyitems(items):\n    items.clear()\n"
+    (repo / path).write_text(hook, encoding="utf-8")
+    _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", "m3 fixtures")
+    assert main(["--branch", "m3-rag", "--base", "HEAD~1"]) == 1
+    [line] = capsys.readouterr().out.splitlines()
+    assert path in line
+    assert "inside the test module" in line
+
+
+def test_main_lists_changes_up_to_the_head_argument(repo, capsys):
+    """--head names the commit to check, so a run checked out at the base still sees the branch's changes."""
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit_acceptance_test_edit(repo)
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "--detach", base)
+    assert main(["--branch", "m3-rag", "--base", base, "--head", head]) == 1
+    assert ACCEPTANCE_TEST["M3"] in capsys.readouterr().out
+    assert main(["--branch", "m3-rag", "--base", base]) == 0, "without --head, HEAD is the commit checked"
+
+
+@pytest.mark.parametrize("branch", ["core-gateway", "m1-x"])
+def test_owner_branch_opened_by_repository_owner_may_change_any_file(repo, branch, capsys):
+    _commit_acceptance_test_edit(repo)
+    assert main(["--branch", branch, "--base", "HEAD~1", "--author", "owner", "--owner", "owner"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("branch", ["core-gateway", "m1-x"])
+def test_owner_branch_opened_by_anyone_else_fails_in_one_line(repo, branch, capsys):
+    """Refused whatever it changes: even a pull request that changes nothing fails."""
+    assert main(["--branch", branch, "--base", "HEAD", "--author", "member3", "--owner", "owner"]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.strip() == RESERVED_RULE
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize(
+    "names", [[], ["--author", "member3"], ["--owner", "owner"]], ids=["none", "author-only", "owner-only"]
+)
+def test_owner_branch_without_both_names_may_change_any_file(repo, names, capsys):
+    """A local run that does not name both the author and the owner keeps the M1 exemption."""
+    _commit_acceptance_test_edit(repo)
+    assert main(["--branch", "core-gateway", "--base", "HEAD~1", *names]) == 0
+
+
+def test_member_branch_is_checked_by_its_globs_whoever_opens_it(repo, capsys):
+    (repo / OWNED["M3"][0]).write_text("built\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-a", "-m", "m3 work")
+    names = ["--author", "member3", "--owner", "owner"]
+    assert main(["--branch", "m3-rag", "--base", "HEAD~1", *names]) == 0
+    _commit_acceptance_test_edit(repo)
+    assert main(["--branch", "m3-rag", "--base", "HEAD~2", "--author", "owner", "--owner", "owner"]) == 1
+    assert ACCEPTANCE_TEST["M3"] in capsys.readouterr().out
 
 
 def test_main_fails_closed_when_git_fails(repo, capsys):
