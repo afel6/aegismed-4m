@@ -1,0 +1,83 @@
+# AegisMed-4M agent guide
+
+AegisMed-4M is a multi-tenant clinical assistant for two clinics, `Clinic_A` (İstinye University Hospital) and
+`Clinic_B` (Ankara Research Clinic), built as a SWE015 Introduction to LLMs team project. One clinic's data never
+reaches the other clinic's answers. It combines a graph model for 30-day readmission risk, AtlasKV-inspired
+knowledge-graph context, a lab-report parser, and tenant-filtered retrieval plus guarded text-to-SQL behind a
+LangGraph supervisor, with a Streamlit UI. M1 builds the core; members M2–M7 each build one part their tests define.
+
+## First: find your task
+
+**First: ask your human which member you are (M2–M7) and read `docs/tasks/M<n>.md`.** If they already told you
+("I am M3"), read that card now. The card is your whole task: goal, owned files, contract, acceptance tests, how to
+run, done checklist, report section outline and deadlines. `docs/ROLES.md` maps names to member numbers (ask M1 while
+it reads `TBD`). M1 reads `CLAUDE.md` as well.
+
+## Hard rules
+
+- Change only the files `docs/OWNERSHIP.yaml` lists under your member number. The ownership check in CI fails the
+  pull request for every other file it adds, changes or deletes.
+- Never edit `src/core/` (the frozen contracts), the acceptance tests (`tests/acceptance/test_*.py` and
+  `tests/acceptance/attack_cases.yaml`), `tests/conftest.py`, or CI (`.github/`). Your one change under
+  `tests/acceptance/` is deleting your own flag file `tests/acceptance/pending/M<n>`.
+- Need a new package? Name it, its version and why in your pull request description; M1 adds it to `requirements.txt`.
+- Keep API keys, `.env`, model weights, files over 5 MB and real patient data out of Git. `.env` is ignored by Git,
+  CI's secret scan fails a pull request that carries a key, and all patient data here is synthetic.
+- No invented numbers or citations. Every measured number in docs or the report comes from a file in `eval/results/`
+  written by a real run. Check every paper on arXiv or the ACL Anthology before citing it; drop any you cannot find.
+- Write tenant literals exactly, case-sensitive, never normalised: tenants `Clinic_A` and `Clinic_B`, shared corpus
+  scope `SHARED`, modes `CLOUD_NIM` and `AIRGAPPED_LOCAL`. In code take them from `src/core/constants.py`
+  (`TENANTS`, `SHARED`) and `src/core/schemas.py` (`TenantID`, `Mode`).
+
+## Setup
+
+Python 3.12, the version CI uses. On macOS or Linux create the venv with `python3.12 -m venv .venv` and run
+`.venv/bin/python` wherever these commands say `.venv/Scripts/python`.
+
+```bash
+py -3.12 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt
+.venv/Scripts/python -m pytest
+```
+
+Without `POSTGRES_URL` set, the integration tests show `SKIPPED`; that is expected. Optional, only when your task card asks for
+Postgres, Qdrant or a model key (the card says which tests need them and how to point them at Postgres):
+
+```bash
+cp .env.example .env                  # local settings and keys; .env is never committed
+docker compose up -d postgres qdrant
+```
+
+## Workflow
+
+1. Branch from `main` as `m<n>-<topic>`, all lowercase, for example `git checkout -b m3-rag`. The ownership check
+   reads your member number from the branch name and fails any other name (`M3-rag`, `patch-1`, `main`).
+2. Build test-first against your acceptance tests `tests/acceptance/test_m<n>_*.py`. While your flag file
+   `tests/acceptance/pending/M<n>` exists they show `XFAIL`; add `--runxfail` to see real failures and tracebacks.
+3. When every one of them passes, delete your flag file. They must now show `PASSED`; a test that passes while the
+   flag is still there fails the run as `XPASS(strict)`.
+4. `python -m ruff check .` is clean and `python -m pytest` is green.
+5. Push the branch and open a pull request to `main`. Fill every section of the template
+   (`.github/pull_request_template.md`), including the pasted `pytest` output.
+6. Add one AI usage row per tool you used to `docs/ai_usage/M<n>.md`, the same rows as the pull request's AI usage
+   table.
+
+M1 grades the pull request with `docs/REVIEW_RUBRIC.md` and merges it at 8/10 or more with no item under 6. Push
+fixes to the same branch.
+
+## Deadlines
+
+- Code pull requests: **Thu 3 Dec 2026 23:59**
+- Report sections: **Sat 5 Dec 2026 12:00**
+- Final submission (every student submits): **Sun 6 Dec 2026 23:59**
+
+A task not merged by its due date is built by M1 instead.
+
+## Contracts
+
+- `src/core/schemas.py`: the frozen data models and literal types every part builds against. Beside it in
+  `src/core/`: `constants.py`, `ports.py` (interfaces), `errors.py` and `testing.py` (fakes the tests use).
+- `docs/contracts/api.md`: the HTTP and SSE contract between the UI and the gateway.
+- Your task card's Contract section copies the signatures you implement; keep them exactly as written.
+
+**If a contract seems wrong, stop and open an issue labelled `contract`; do not work around it.**
