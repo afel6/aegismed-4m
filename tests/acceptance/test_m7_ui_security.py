@@ -41,7 +41,7 @@ APP_TIMEOUT_S = 60
 
 STEP_NAMES = get_args(StepName)
 MODES = ("CLOUD_NIM", "AIRGAPPED_LOCAL")
-QUESTION = "Why is patient A-0001 at risk of readmission?"
+QUESTION = "Which HbA1c level calls for a medication review?"
 ANSWER_STEPS = ("TENANT_VERIFIED", "RAG", "ANSWER")
 ATTACK_KEYS = {"id", "category", "attack", "expected"}
 ATTACK_CATEGORIES = {"Header": 5, "Cross-tenant": 5, "SQL guard": 7, "Prompt injection": 5, "PII": 3}
@@ -104,13 +104,14 @@ SQL_RESPONSE = SQLChartResponse(
 )
 
 
-def _sse_chunks(models):
-    """A Server-Sent Events body as the gateway sends it: one chunk per event, CRLF, a keep-alive first."""
+def _sse_chunks(models, eol):
+    """A Server-Sent Events body as the gateway sends it: one chunk per event, a keep-alive comment first,
+    every line ending in eol."""
     chunks = []
     for model in models:
         event = "step" if isinstance(model, PipelineStepEvent) else "result"
-        chunks.append(f"event: {event}\r\ndata: {model.model_dump_json()}\r\n\r\n".encode())
-    return [b": keep-alive\r\n\r\n" + chunks[0], *chunks[1:]]
+        chunks.append(f"event: {event}{eol}data: {model.model_dump_json()}{eol}{eol}".encode())
+    return [f": keep-alive{eol}{eol}".encode() + chunks[0], *chunks[1:]]
 
 
 class _Wire(httpx.SyncByteStream):
@@ -295,11 +296,12 @@ def test_status_bar_shows_steps():
 @M7
 def test_api_client_sends_tenant_header(monkeypatch):
     requests, wire = [], []
+    line_ends = ["\r\n", "\n"]  # the first stream ends its lines in CRLF, the second in LF
 
     def gateway(request):
         requests.append(request)
         if request.url.path == "/api/query":
-            body = _Wire(_sse_chunks(STREAMED), wire)
+            body = _Wire(_sse_chunks(STREAMED, line_ends.pop(0)), wire)
             return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=body)
         if request.url.path == "/api/lab-report":
             return httpx.Response(200, json=LAB_RESULT.model_dump(mode="json"))
