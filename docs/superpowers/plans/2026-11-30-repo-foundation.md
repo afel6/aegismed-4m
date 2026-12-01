@@ -409,8 +409,8 @@ def main(argv: list[str]) -> int
 `ui/**`, `scripts/security_audit.py` for M7, `scripts/make_lab_images.py` + `eval/data/lab_reports/**` for M4.
 Never listed for M2–M7: `src/core/**`, `tests/acceptance/test_*.py`, `tests/acceptance/attack_cases.yaml`, `tests/conftest.py`,
 `.github/**`, `docs/OWNERSHIP.yaml`, `pyproject.toml`, `requirements*.txt` (dependency requests go in the PR description).
-Refused for M2–M7 even inside their globs: a `conftest.py`, `pytest.ini`, `tox.ini`, `setup.cfg` or `pyproject.toml` at
-any path, and adding (status A) any `tests/acceptance/pending/M<n>` flag back; deleting their own flag is allowed.
+Refused for M2–M7 even inside their globs: a `conftest.py`, `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`,
+`tox.ini`, `setup.cfg` or `pyproject.toml` at any path and in any letter case, and adding (status A) any `tests/acceptance/pending/M<n>` flag back; deleting their own flag is allowed.
 
 - [ ] **Step 1: Failing tests:** `test_branch_names` (`m3-rag`→M3, `core-x`→M1, `main`/`patch-1`/`M3-rag`/`m8-x`→None) ·
   `test_member_may_edit_own_files` → [] · `test_member_editing_acceptance_test_is_violation` *(Review Focus 1)* ·

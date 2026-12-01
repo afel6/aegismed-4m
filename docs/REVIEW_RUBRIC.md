@@ -38,26 +38,54 @@ check on the same commit as the member's pull request into `main`: the checks al
 M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last commit (a
 new push starts them over).
 
-First, from a clean checkout of `main`, with Postgres up and `POSTGRES_URL` and `POSTGRES_OWNER_URL` set, run
-`python scripts/grade_pr.py <number>`. It runs steps 1–3 below and prints PASS, FAIL or N-A for each of its checks; it
-exits 0 only when none fails, and it runs no code of the pull request before `main`'s ownership check passes. Step 4
-stays a read of the commit list. The manual steps below are the fallback when the script cannot run.
+Never run a member's pull request code on your machine while signed in to GitHub; CI runs it with a read-only token,
+and `scripts/grade_pr.py` reads that result.
+
+From a clean checkout of `main`, run `python scripts/grade_pr.py <number>`. It runs no code of the pull request and
+prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the first FAIL:
+
+1. main: `main` is checked out with a clean working tree and, fetched by full ref without tags, equals `origin/main`.
+2. pull request: the pull request is open and its base is `main`.
+3. same head: no other pull request has the same head commit and a base other than `main`.
+4. head commit: the fetched head is the commit gh names, and `main`'s commit is an ancestor of it (rebase it otherwise).
+5. ownership: `main`'s `scripts/check_ownership.py` passes the head commit against `main`'s commit.
+6. ci: the latest `ci` and `ownership` check runs of the head commit come from GitHub Actions and succeeded.
+7. member flag: on an M2–M7 branch, PASS once the head commit has no `tests/acceptance/pending/M<n>` flag left, N-A
+   while it has (no task claimed yet) and on `core-*` and `m1-*` branches.
+
+It exits 0 only when no step fails. Then read the commit list,
+`git log --format='%h %an %s' refs/remotes/origin/main..<head sha>`: it holds only the member's own work on their own
+files, and a commit another collaborator pushed to the branch needs a reason in the pull request. Merge only with the
+command grade_pr printed last, `gh pr merge <number> --squash --match-head-commit <sha>`. If gh refuses because the
+merge needs the owner's ruleset bypass, add `--admin` and keep `--match-head-commit`. Never use the web merge button,
+never `--auto`.
+
+When grade_pr cannot run, check the same by hand, naming commits by full ref or commit id only, from a clean checkout
+of `main`:
 
 1. The pull request's base branch is `main`. Close any pull request whose base is another branch, and look for other
-   open pull requests with the same head commit.
-2. In a clean checkout of current `main` (`git switch main && git pull --ff-only`), fetch the pull request's head and
-   run `main`'s copy of `scripts/check_ownership.py` on it with the pull request's number, head branch and author
-   login. It must exit 0:
+   pull requests with the same head commit.
+2. Fetch `main` and the pull request's head without tags, bring `main` up to `origin/main`, and check that the fetched
+   head is the head commit `gh pr view <number> --json headRefOid` names:
 
    ```bash
-   git fetch origin pull/<number>/head &&
-     python scripts/check_ownership.py --branch <head branch> --base origin/main --head FETCH_HEAD \
-       --author <author login> --owner afel6
+   git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main \
+     +refs/pull/<number>/head:refs/grade/pr-<number> &&
+     git merge --ff-only refs/remotes/origin/main &&
+     git rev-parse --verify --end-of-options refs/grade/pr-<number>
    ```
 
-3. In a separate worktree of that commit (`git worktree add --detach ../pr-<number> FETCH_HEAD`), with Postgres up and
-   `POSTGRES_URL` and `POSTGRES_OWNER_URL` set as in CI, `python -m pytest tests/acceptance/test_m<n>_*.py -v` shows
-   every test `PASSED`, none `SKIPPED` or `XFAIL`, and `python -m pytest --ignore=tests/security` is green.
-4. The commit list (`git log --format='%h %an %s' origin/main..FETCH_HEAD`, in the `main` checkout) holds only the
-   member's own work on their own files; a commit another collaborator pushed to the branch needs a reason in the
-   pull request.
+3. `git merge-base --is-ancestor refs/remotes/origin/main refs/grade/pr-<number>` exits 0; otherwise the member
+   rebases the branch onto `main` and pushes.
+4. `main`'s copy of `scripts/check_ownership.py` exits 0:
+
+   ```bash
+   python scripts/check_ownership.py --branch <head branch> --base refs/remotes/origin/main \
+     --head refs/grade/pr-<number> --author <author login> --owner afel6
+   ```
+
+5. `gh pr checks <number>`, or the check runs read
+   `gh api -X GET repos/{owner}/{repo}/commits/<head sha>/check-runs -f filter=latest`, shows `ci` and `ownership`
+   passed on the head commit, both from GitHub Actions.
+6. The commit list (`git log --format='%h %an %s' refs/remotes/origin/main..refs/grade/pr-<number>`) holds only the
+   member's own work on their own files, as above. Then merge with the command above, `<sha>` being the head commit.
