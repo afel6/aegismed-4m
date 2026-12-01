@@ -369,8 +369,9 @@ def check_member_flag(run, branch: str, head: str) -> tuple[str, str]:
 
 
 def grade(run, number: int) -> str | None:
-    """Steps 1-7 up to the first FAIL; the graded head commit, or None after a FAIL. Step 6 reads the head
-    branch's pull requests again after the workflow runs, and a FAIL of that read is step 6's."""
+    """Steps 1-7 up to the first FAIL; the command that merges the graded head commit, or None after a FAIL.
+    Step 6 reads the head branch's pull requests again after the workflow runs, and a FAIL of that read is
+    step 6's."""
     step = 1
     try:
         main_commit = check_main(run)
@@ -394,7 +395,7 @@ def grade(run, number: int) -> str | None:
     except StepFailed as error:
         _report(FAIL, step, str(error))
         return None
-    return head
+    return f"gh api -X PUT repos/{repository}/pulls/{number}/merge -f merge_method=squash -f sha={head}"
 
 
 def _pr_number(text: str) -> int:
@@ -410,10 +411,10 @@ def main(argv: list[str], run=subprocess.run) -> int:
     parser.add_argument("number", type=_pr_number, help="the pull request's number, e.g. 12")
     number = parser.parse_args(argv).number
     try:
-        head = grade(run, number)
-        if head is None:
+        command = grade(run, number)
+        if command is None:
             return 1
-        _say(f"merge with: gh pr merge {number} --squash --match-head-commit {head}")
+        _say(f"merge with: {command}")
     except OSError as error:  # standard output is closed: each program call turns its own OSError into a FAIL
         print(printable(f"cannot write the output: {error}"), file=sys.stderr)
         return 1

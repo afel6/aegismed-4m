@@ -88,7 +88,7 @@ ALL_CALLS = [
     "events",
     "flag",
 ]
-MERGE = f"merge with: gh pr merge 12 --squash --match-head-commit {HEAD}"
+MERGE = f"merge with: gh api -X PUT repos/{REPOSITORY}/pulls/12/merge -f merge_method=squash -f sha={HEAD}"
 NO_PROGRAM = FileNotFoundError(2, "The system cannot find the file specified")
 
 
@@ -232,4 +232,4 @@ def assert_failed(code, lines, step):
     """The run failed at this step: its FAIL line is the last line and no merge command is printed."""
     assert code == 1
     assert lines[-1].startswith(f"FAIL {step}. ")
-    assert not any("gh pr merge" in line for line in lines)
+    assert not any(line.startswith("merge with") for line in lines)

@@ -77,7 +77,7 @@ docker compose up -d postgres qdrant
 Rules for your branch and pull request:
 
 - Before asking for review, rebase onto the latest `main` and push: `git fetch origin`, `git rebase origin/main`,
-  `git push --force-with-lease`.
+  `git push --force-with-lease --force-if-includes`.
 - Push only to your own branch, and open one pull request from it, into `main`, never another base.
 - If the pull request's base was ever changed, someone other than you or M1 pushed to your branch, or a second pull
   request was opened from it into another base, the grading fails for good: push the work to a new branch

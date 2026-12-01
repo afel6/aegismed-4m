@@ -26,6 +26,7 @@ from grade_pr_fake import (
     ROOT,
     Fake,
     assert_failed,
+    ci_run,
     done,
     events_by_number,
     grade,
@@ -33,6 +34,7 @@ from grade_pr_fake import (
     pull,
     push,
     raising,
+    workflow_runs,
 )
 from streams import CR, ESC, RLO, ClosedOutput, cp1252_output, written
 
@@ -280,6 +282,22 @@ def test_unreadable_repository_fails_step_3(capsys, answer):
     code, lines = grade(fake, capsys)
     assert_failed(code, lines, 3)
     assert not {"pulls", "guard"} & set(fake.names())
+
+
+def test_merge_command_names_the_repository_gh_reads(capsys):
+    """The merge command carries the repository `gh repo view` names, not a fixed or placeholder name."""
+    repository = "afel6/aegismed-4m-2"
+    fake = Fake(
+        answers={
+            "repo": done(json.dumps({"owner": {"login": "afel6"}, "nameWithOwner": repository})),
+            "runs": done(workflow_runs(ci_run(head_repository={"full_name": repository}))),
+        }
+    )
+    code, lines = grade(fake, capsys)
+    assert code == 0
+    assert lines[-1] == (
+        f"merge with: gh api -X PUT repos/{repository}/pulls/12/merge -f merge_method=squash -f sha={HEAD}"
+    )
 
 
 def test_head_is_fetched_without_tags_and_compared_with_main_by_commit(capsys):

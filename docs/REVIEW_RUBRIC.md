@@ -63,9 +63,11 @@ prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the fir
 
 It exits 0 only when no step fails. Then read the commit list,
 `git log --format='%h %s' refs/remotes/origin/main..<head sha>`: it holds only the member's own work on their own files.
-Merge only with the command grade_pr printed last, `gh pr merge <number> --squash --match-head-commit <sha>`. If gh
-refuses because the merge needs the owner's ruleset bypass, add `--admin` and keep `--match-head-commit`. Never use the
-web merge button, never `--auto`.
+Merge only with the command grade_pr printed last,
+`gh api -X PUT repos/afel6/aegismed-4m/pulls/<number>/merge -f merge_method=squash -f sha=<sha>`, `<sha>` being the
+full head commit id. GitHub refuses that merge unless the pull request's head is still `<sha>`, so only the graded
+commit is merged. `gh pr merge` is refused under this repository's rulesets. Never use the web merge button, never
+auto-merge.
 
 When grade_pr cannot run, check the same by hand, naming commits by full ref or commit id only, from a clean checkout
 of `main`. A branch or base name that only looks right (a letter of another alphabet, a zero-width space) does not
@@ -86,14 +88,15 @@ The first line is `<head sha>` and the second `<head branch>`. Go on only when t
    ```bash
    gh api -X GET repos/{owner}/{repo}/actions/runs -f head_sha=<head sha> -f event=pull_request -f per_page=100 \
      --jq '.total_count, ([.workflow_runs[] | select(.path == ".github/workflows/ci.yml"
+       and .event == "pull_request" and .head_sha == "<head sha>"
        and .head_branch == "<head branch>" and .head_repository.full_name == "afel6/aegismed-4m")]
        | length, ([.[].id] | length - (unique | length)), (max_by(.id) | [.id, .status, .conclusion] | @tsv))'
    ```
 
-   It prints `total_count`, the number of ci.yml runs from the head branch of this repository, how many of their ids
-   repeat, and the run with the largest id. Pass when these four lines are 100 or less, 1 or more, 0 and
-   `<id> completed success`. The runs are read first because a pull request opened after this read still shows in
-   the list step 2 reads after it.
+   It prints `total_count`, the number of ci.yml runs for a pull request from the head branch of this repository at
+   the head commit, how many of their ids repeat, and the run with the largest id. Pass when these four lines are
+   100 or less, 1 or more, 0 and `<id> completed success`. The runs are read first because a pull request opened
+   after this read still shows in the list step 2 reads after it.
 2. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or
    closed, none of them ever moved to another base. List them, then read each one's events:
 
@@ -135,5 +138,5 @@ The first line is `<head sha>` and the second `<head branch>`. Go on only when t
 
 7. `git ls-tree refs/grade/pr-<number> -- tests/acceptance/pending/M<n>` prints nothing once the member claims the
    task. Then read the commit list (`git log --format='%h %s' refs/remotes/origin/main..refs/grade/pr-<number>`): it
-   holds only the member's own work on their own files, as above. Merge with the command above, `<sha>` being the head
-   commit.
+   holds only the member's own work on their own files, as above. Merge with the command above, `<sha>` being
+   `<head sha>`.
