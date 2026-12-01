@@ -198,15 +198,15 @@ def test_member_may_not_edit_shared_files(member, ownership):
 
 
 @pytest.mark.parametrize("member", MEMBERS)
-def test_member_may_not_add_back_any_pending_flag(member, ownership):
-    """A flag added back turns the member's failing tests into expected failures, so it is refused."""
+def test_member_may_not_add_back_or_change_any_pending_flag(member, ownership):
+    """A flag added back, or kept in another form, turns the member's failing tests into expected failures."""
     flags = [f"tests/acceptance/pending/{m}" for m in MEMBERS]
-    assert violations(member, flags, ownership, added=set(flags)) == flags
+    assert violations(member, flags, ownership, kept=set(flags)) == flags
 
 
 def test_m1_may_add_pending_flags(ownership):
     flags = [f"tests/acceptance/pending/{m}" for m in MEMBERS]
-    assert violations("M1", flags, ownership, added=set(flags)) == []
+    assert violations("M1", flags, ownership, kept=set(flags)) == []
 
 
 @pytest.mark.parametrize("name", TEST_CONFIG_FILES)
@@ -344,6 +344,32 @@ def test_main_refuses_a_pending_flag_added_back(repo, capsys):
     (repo / flag).write_text("", encoding="utf-8")
     _git(repo, "add", flag)
     _git(repo, "commit", "-q", "-m", "m3 flag back")
+    assert main(["--branch", "m3-rag", "--base", "HEAD~1"]) == 1
+    [line] = capsys.readouterr().out.splitlines()
+    assert flag in line
+    assert "pending flags can only be deleted" in line
+
+
+def _replace_flag_with_a_submodule(repo, flag):
+    """The flag's path becomes a submodule entry (a gitlink), which a checkout leaves as an empty folder; the
+    repository's own settings hide submodule changes from `git diff`."""
+    _git(repo, "config", "diff.ignoreSubmodules", "all")
+    _git(repo, "update-index", "--cacheinfo", f"160000,{'1' * 40},{flag}")
+
+
+def _change_flag_text(repo, flag):
+    (repo / flag).write_text("still pending\n", encoding="utf-8")
+    _git(repo, "add", flag)
+
+
+@pytest.mark.parametrize(
+    "change", [_replace_flag_with_a_submodule, _change_flag_text], ids=["submodule", "text"]
+)
+def test_main_refuses_an_own_pending_flag_kept_in_another_form(repo, change, capsys):
+    """Only deleting the flag claims the task: any other change keeps a path that conftest sees as present."""
+    flag = "tests/acceptance/pending/M3"
+    change(repo, flag)
+    _git(repo, "commit", "-q", "-m", "m3 flag")
     assert main(["--branch", "m3-rag", "--base", "HEAD~1"]) == 1
     [line] = capsys.readouterr().out.splitlines()
     assert flag in line

@@ -3,12 +3,14 @@
 The branch name gives the member: m<n>-<topic> is M<n>, core-<topic> is M1. M1 may change any file; every
 other member only the files docs/OWNERSHIP.yaml lists for them, never a test settings file (conftest.py,
 pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) in any folder and
-in any letter case, and may delete a pending flag but never add one. When the pull request's author and the
-repository owner are both given, a core-<topic> or m1-<topic> branch passes only for the owner. When the
-author is given and the `logins` map of docs/OWNERSHIP.yaml names a login for the branch's member, the author
-must be that login. A head with more than one merge base with the base is refused, because the three-dot diff
-then compares against one of them only. Every printed line shows each character that is not printable (ESC,
-CR, U+202E, ...) as its escape. The ownership workflow runs the base branch's copy on every pull request:
+in any letter case, and may delete a pending flag but never add or change one (a submodule or link in its
+place included). When the pull request's author and the repository owner are both given, a core-<topic> or
+m1-<topic> branch passes only for the owner. When the author is given and the `logins` map of
+docs/OWNERSHIP.yaml names a login for the branch's member, the author must be that login. A head with more
+than one merge base with the base is refused, because the three-dot diff then compares against one of them
+only. Every printed line shows each character that is not printable (ESC, CR, U+202E, ...) as its escape, and
+one its output's encoding lacks as its backslash escape. The ownership workflow runs the base branch's copy on
+every pull request:
 
     python scripts/check_ownership.py --branch m3-rag --base <base sha> --head <head sha>
         --author <pull request author> --owner <repository owner>
@@ -48,7 +50,7 @@ TEST_CONFIG_FILES = frozenset(
     }
 )
 PENDING_DIR = "tests/acceptance/pending/"
-ADDED = "A"
+DELETED = "D"
 LOGINS = "logins"
 BRANCH_RULE = "branch must be named m<n>-<topic>, topic in lowercase letters, digits and hyphens, e.g. m3-rag"
 RESERVED_RULE = "branch core-<topic> / m1-<topic> is reserved for the repository owner"
@@ -112,14 +114,15 @@ def violations(
     member: str,
     changed: list[str],
     ownership: dict[str, list[str]],
-    added: frozenset[str] | set[str] = frozenset(),
+    kept: frozenset[str] | set[str] = frozenset(),
 ) -> list[str]:
     """The changed paths the member may not change, in their order; M1 owns every file.
 
     A path is refused when no glob of the member matches it, when it is a test settings file, even inside a
-    glob, or when the branch adds it (it is in `added`) under tests/acceptance/pending/: flags can only be
-    deleted. Globs match case-sensitively on every platform, and `*` also matches `/`; settings file names
-    match in any letter case.
+    glob, or when the branch adds or changes it without deleting it (it is in `kept`) under
+    tests/acceptance/pending/: flags can only be deleted, and a flag turned into a submodule or a link still
+    leaves a path behind. Globs match case-sensitively on every platform, and `*` also matches `/`; settings
+    file names match in any letter case.
     """
     if member == "M1":
         return []
@@ -128,7 +131,7 @@ def violations(
         path
         for path in changed
         if _is_test_config(path)
-        or (path in added and _is_pending_flag(path))
+        or (path in kept and _is_pending_flag(path))
         or not any(fnmatchcase(path, glob) for glob in globs)
     ]
 
@@ -147,7 +150,7 @@ def _git(args: list[str], failure: str) -> str:
 
 
 def changed_files(base: str, head: str = "HEAD") -> list[tuple[str, str]]:
-    """(status, path) of each path changed on head since it left base; status A marks an added path.
+    """(status, path) of each path changed on head since it left base; status D marks a deleted path.
 
     A moved file counts as its old path (deleted) and its new path (added). Fails when the two commits have
     more than one merge base.
@@ -156,7 +159,7 @@ def changed_files(base: str, head: str = "HEAD") -> list[tuple[str, str]]:
     if len(bases.split()) > 1:
         raise GuardError(f"{base} and {head} have more than one merge base: rebase the branch onto {base}")
     listing = _git(
-        ["diff", "--name-status", "--no-renames", "-z", f"{base}...{head}"],
+        ["diff", "--name-status", "--no-renames", "--ignore-submodules=none", "-z", f"{base}...{head}"],
         f"cannot list the files changed between {base} and {head}",
     )
     fields = listing.split("\0")[:-1]
@@ -185,14 +188,14 @@ def _load_ownership(path: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
     return globs, logins
 
 
-def _violation_line(member: str, path: str, added: set[str]) -> str:
+def _violation_line(member: str, path: str, kept: set[str]) -> str:
     name = PurePosixPath(path).name
     if name.casefold() == CONFTEST:
         return f"{member} may not change {path}: keep fixtures inside the test module, never in a {CONFTEST}"
     if name.casefold() in TEST_CONFIG_FILES:
         return f"{member} may not change {path}: pytest can read its settings from a {name} in any folder"
-    if path in added and _is_pending_flag(path):
-        return f"{member} may not add {path}: pending flags can only be deleted"
+    if path in kept and _is_pending_flag(path):
+        return f"{member} may not add or change {path}: pending flags can only be deleted"
     return f"{member} may not change {path} (see docs/OWNERSHIP.yaml)"
 
 
@@ -227,9 +230,9 @@ def _check(args: argparse.Namespace) -> list[str]:
     if args.author is not None and login is not None and login.casefold() != args.author.casefold():
         raise GuardError(f"branch {args.branch} belongs to {login}")
     changes = changed_files(args.base, args.head)
-    added = {path for status, path in changes if status == ADDED}
-    found = violations(member, [path for _, path in changes], ownership, added)
-    return [_violation_line(member, path, added) for path in found]
+    kept = {path for status, path in changes if status != DELETED}
+    found = violations(member, [path for _, path in changes], ownership, kept)
+    return [_violation_line(member, path, kept) for path in found]
 
 
 def main(argv: list[str]) -> int:
