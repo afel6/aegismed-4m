@@ -248,3 +248,5 @@ def test_rag_questions_file_has_30_valid_rows():
             assert isinstance(row[key], str) and row[key].strip(), (key, row)
     ids = [row["id"] for row in rows]
     assert len(set(ids)) == len(ids), "question ids must be unique"
+
+# ownership probe: this pull request is closed, never merged
