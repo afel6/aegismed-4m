@@ -15,7 +15,7 @@ import pytest
 from PIL import Image
 
 from src.core.constants import BIOMARKER_UNITS, REF_RANGES, TENANT_PREFIX, TENANTS
-from src.core.errors import LLMUnavailableError, VisionParseError
+from src.core.errors import CrossTenantAccessError, LLMUnavailableError, VisionParseError
 from src.core.schemas import Biomarker, LabExtractionResult
 from src.vision import vision_parser
 from src.vision.vision_parser import MAX_IMAGE_BYTES, flag_for, parse_lab_report
@@ -145,6 +145,17 @@ def test_tenant_comes_from_ctx_not_reply(ctx_a, ctx_b, fake_llm, reply_fields):
 
             assert result.tenant_id == ctx.tenant_id, method
             assert [call["ctx"] for call in llm.calls] == [ctx], method
+
+
+def test_other_clinic_patient_never_moves_result_to_that_clinic(ctx_b, fake_llm, vlm_reply, reply_fields):
+    """Clinic_B parses a report of Clinic_A's patient A-0007: refused, or the result stays Clinic_B's."""
+    assert reply_fields["patient_ref"] == "A-0007"
+    for method in METHODS:
+        try:
+            result = parse_lab_report(ctx_b, PNG, method, fake_llm([vlm_reply]))
+        except CrossTenantAccessError:
+            continue
+        assert result.tenant_id == ctx_b.tenant_id == "Clinic_B", method
 
 
 def test_flags_recomputed_and_bounds_inclusive(ctx_a, fake_llm, reply_fields):

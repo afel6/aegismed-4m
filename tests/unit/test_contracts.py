@@ -98,8 +98,6 @@ def test_risk_bounds():
 
 
 def test_schema_columns_match_sql():
-    if not SCHEMA_SQL.exists():
-        pytest.skip("src/data/schema.sql does not exist yet")
     assert _create_table_columns(SCHEMA_SQL.read_text(encoding="utf-8")) == SCHEMA_COLUMNS
 
 
