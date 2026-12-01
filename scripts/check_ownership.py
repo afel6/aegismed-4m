@@ -99,11 +99,10 @@ def printable(text: str) -> str:
 
 
 def escape_unencodable_output() -> None:
-    """Make standard output and error write a character their encoding lacks as its backslash escape: on
-    Windows a pipe encodes cp1252, and a path or branch name can hold any character."""
-    for stream in (sys.stdout, sys.stderr):
-        if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="backslashreplace")
+    """Make standard output write a character its encoding lacks as its backslash escape, as standard error
+    already does: on Windows a pipe encodes cp1252, and a path or branch name can hold any character."""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
 
 
 def _is_pending_flag(path: str) -> bool:

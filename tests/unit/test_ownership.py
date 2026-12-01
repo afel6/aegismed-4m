@@ -351,10 +351,17 @@ def test_main_refuses_a_pending_flag_added_back(repo, capsys):
 
 
 def _replace_flag_with_a_submodule(repo, flag):
-    """The flag's path becomes a submodule entry (a gitlink), which a checkout leaves as an empty folder; the
-    repository's own settings hide submodule changes from `git diff`."""
-    _git(repo, "config", "diff.ignoreSubmodules", "all")
+    """The flag's path becomes a submodule entry (a gitlink), which a checkout leaves as an empty folder."""
     _git(repo, "update-index", "--cacheinfo", f"160000,{'1' * 40},{flag}")
+
+
+def _add_flag_back_as_a_hidden_submodule(repo, flag):
+    """A commit deletes the flag and the next adds a submodule entry there, which the repository's own
+    settings would hide from `git diff`."""
+    _git(repo, "rm", "-q", flag)
+    _git(repo, "commit", "-q", "-m", "m3 done")
+    _git(repo, "config", "diff.ignoreSubmodules", "all")
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},{flag}")
 
 
 def _change_flag_text(repo, flag):
@@ -363,7 +370,9 @@ def _change_flag_text(repo, flag):
 
 
 @pytest.mark.parametrize(
-    "change", [_replace_flag_with_a_submodule, _change_flag_text], ids=["submodule", "text"]
+    "change",
+    [_replace_flag_with_a_submodule, _add_flag_back_as_a_hidden_submodule, _change_flag_text],
+    ids=["submodule", "submodule-added-back-hidden-by-settings", "text"],
 )
 def test_main_refuses_an_own_pending_flag_kept_in_another_form(repo, change, capsys):
     """Only deleting the flag claims the task: any other change keeps a path that conftest sees as present."""
