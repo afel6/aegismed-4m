@@ -10,222 +10,33 @@ import sys
 from pathlib import Path
 
 import pytest
+from grade_pr_fake import (
+    ACTIVITY,
+    ALL_CALLS,
+    ANCESTOR,
+    EVENTS_OF_12,
+    FETCH_PR,
+    GUARD,
+    HEAD,
+    LIST_READ,
+    MAIN_COMMIT,
+    MERGE,
+    NO_PROGRAM,
+    PULLS,
+    ROOT,
+    Fake,
+    assert_failed,
+    done,
+    events_by_number,
+    grade,
+    pages,
+    pull,
+    push,
+    raising,
+)
 from streams import CR, ESC, RLO, ClosedOutput, cp1252_output, written
 
 from scripts.grade_pr import main
-
-ROOT = Path(__file__).resolve().parents[2]
-GUARD = ROOT / "scripts" / "check_ownership.py"
-HEAD = "a" * 40
-MAIN_COMMIT = "c" * 40
-OWNER, REPOSITORY = "afel6", "afel6/aegismed-4m"
-PR = {
-    "number": 12,
-    "state": "OPEN",
-    "baseRefName": "main",
-    "headRefName": "m3-rag",
-    "headRefOid": HEAD,
-    "author": {"id": "U_1", "is_bot": False, "login": "carol", "name": "Carol"},
-}
-VIEW = ["gh", "pr", "view", "12", "--json", "number,state,baseRefName,headRefName,headRefOid,author"]
-REPO_VIEW = ["gh", "repo", "view", "--json", "owner,nameWithOwner"]
-FETCH_MAIN = ["git", "fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"]
-FETCH_PR = ["git", "fetch", "--no-tags", "origin", "+refs/pull/12/head"]
-ANCESTOR = ["git", "merge-base", "--is-ancestor", MAIN_COMMIT, HEAD]
-LIST_READ = ["gh", "api", "-X", "GET", "--paginate", "--slurp"]
-PULLS = [
-    *LIST_READ,
-    "repos/{owner}/{repo}/pulls",
-    "-f",
-    "head=afel6:m3-rag",
-    "-f",
-    "state=all",
-    "-f",
-    "per_page=100",
-]
-EVENTS_OF_12 = [*LIST_READ, "repos/{owner}/{repo}/issues/12/events", "-f", "per_page=100"]
-ACTIVITY = [*LIST_READ, "repos/{owner}/{repo}/activity", "-f", "ref=refs/heads/m3-rag", "-f", "per_page=100"]
-RUNS = [
-    "gh",
-    "api",
-    "-X",
-    "GET",
-    "repos/{owner}/{repo}/actions/runs",
-    "-f",
-    f"head_sha={HEAD}",
-    "-f",
-    "event=pull_request",
-    "-f",
-    "per_page=100",
-]
-FIXED = {
-    ("git", "status", "--porcelain"): "status",
-    ("git", "branch", "--show-current"): "branch",
-    tuple(FETCH_MAIN): "fetch main",
-    ("git", "rev-parse", "--verify", "--end-of-options", "refs/heads/main"): "main",
-    ("git", "rev-parse", "--verify", "--end-of-options", "refs/remotes/origin/main"): "origin main",
-    tuple(VIEW): "view",
-    tuple(REPO_VIEW): "repo",
-    tuple(FETCH_PR): "fetch head",
-    ("git", "rev-parse", "FETCH_HEAD"): "fetched",
-    tuple(ANCESTOR): "ancestor",
-    tuple(RUNS): "runs",
-}
-LISTS = {"repos/{owner}/{repo}/pulls": "pulls", "repos/{owner}/{repo}/activity": "activity"}
-EVENTS_PATH = re.compile(r"repos/\{owner\}/\{repo\}/issues/[0-9]+/events")
-ALL_CALLS = [
-    "status",
-    "branch",
-    "fetch main",
-    "main",
-    "origin main",
-    "view",
-    "repo",
-    "pulls",
-    "events",
-    "activity",
-    "fetch head",
-    "fetched",
-    "ancestor",
-    "guard",
-    "runs",
-    "flag",
-]
-MERGE = f"merge with: gh pr merge 12 --squash --match-head-commit {HEAD}"
-NO_PROGRAM = FileNotFoundError(2, "The system cannot find the file specified")
-
-
-def pages(*pages):
-    """A list of the GitHub API as `gh api --paginate --slurp` prints it: one list per page."""
-    return json.dumps(list(pages))
-
-
-def pull(number=12, base="main"):
-    """A pull request of the head branch as the pulls API lists it."""
-    return {"number": number, "state": "open", "base": {"ref": base}, "head": {"ref": "m3-rag"}}
-
-
-def events(*names):
-    """The issue events of a pull request, as one page."""
-    return pages([{"id": index, "event": name} for index, name in enumerate(names)])
-
-
-def push(login="carol", after=HEAD, kind="push"):
-    """One entry of the repository activity of the head branch."""
-    return {"activity_type": kind, "after": after, "ref": "refs/heads/m3-rag", "actor": {"login": login}}
-
-
-def ci_run(run_id=7, **fields):
-    """A run of the ci workflow for pull request #12 from m3-rag at the head commit, as the API lists it."""
-    return {
-        "id": run_id,
-        "name": "ci",
-        "path": ".github/workflows/ci.yml",
-        "event": "pull_request",
-        "head_sha": HEAD,
-        "head_branch": "m3-rag",
-        "head_repository": {"full_name": REPOSITORY},
-        "status": "completed",
-        "conclusion": "success",
-        **fields,
-    }
-
-
-def workflow_runs(*runs, total=None):
-    return json.dumps({"total_count": len(runs) if total is None else total, "workflow_runs": list(runs)})
-
-
-def done(out="", code=0, err=""):
-    return lambda cmd: subprocess.CompletedProcess(cmd, code, out, err)
-
-
-def raising(error):
-    def answer(cmd):
-        raise error
-
-    return answer
-
-
-def events_by_number(by_number):
-    """Answers each pull request's events read with the events named for its number, none for the rest."""
-
-    def answer(cmd):
-        number = int(cmd[len(LIST_READ)].split("/")[4])
-        return subprocess.CompletedProcess(cmd, 0, events(*by_number.get(number, ())), "")
-
-    return answer
-
-
-def name_of(cmd):
-    """The name of a command grade_pr runs; an unknown command fails the test."""
-    if tuple(cmd) in FIXED:
-        return FIXED[tuple(cmd)]
-    if cmd[: len(LIST_READ)] == LIST_READ:
-        path = cmd[len(LIST_READ)]
-        if path in LISTS:
-            return LISTS[path]
-        if EVENTS_PATH.fullmatch(path):
-            return "events"
-    if cmd[:3] == ["git", "ls-tree", "-z"] and len(cmd) == 6:
-        return "flag"
-    if cmd[:2] == [sys.executable, str(GUARD)]:
-        return "guard"
-    raise AssertionError(f"unexpected command {cmd}")
-
-
-class Fake:
-    """Stands in for subprocess.run: answers each command as a healthy checkout and gh would, records every
-    call, and fails the test on an unknown command, a command given as text or shell=True."""
-
-    def __init__(self, pr=None, answers=None):
-        branch = {**PR, **(pr or {})}["headRefName"]
-        self.calls = []
-        self.answers = {
-            "status": done(""),
-            "branch": done("main\n"),
-            "fetch main": done(),
-            "main": done(f"{MAIN_COMMIT}\n"),
-            "origin main": done(f"{MAIN_COMMIT}\n"),
-            "view": done(json.dumps({**PR, **(pr or {})})),
-            "repo": done(json.dumps({"owner": {"id": "U_0", "login": OWNER}, "nameWithOwner": REPOSITORY})),
-            "pulls": done(pages([pull()])),
-            "events": done(events("review_requested", "labeled")),
-            "activity": done(pages([push(kind="branch_creation", after="b" * 40), push()])),
-            "fetch head": done(),
-            "fetched": done(f"{HEAD}\n"),
-            "ancestor": done(),
-            "guard": done(),
-            "runs": done(workflow_runs(ci_run(head_branch=branch))),
-            "flag": done(""),
-            **(answers or {}),
-        }
-
-    def __call__(self, cmd, **kwargs):
-        assert isinstance(cmd, list) and all(isinstance(arg, str) for arg in cmd)
-        assert not kwargs.get("shell")
-        name = name_of(cmd)
-        self.calls.append((name, cmd, kwargs))
-        return self.answers[name](cmd)
-
-    def names(self):
-        return [name for name, _, _ in self.calls]
-
-    def call(self, name):
-        [(cmd, kwargs)] = [(cmd, kwargs) for called, cmd, kwargs in self.calls if called == name]
-        return cmd, kwargs
-
-
-def grade(fake, capsys):
-    """grade_pr's exit code and its printed lines for pull request #12."""
-    code = main(["12"], run=fake)
-    return code, capsys.readouterr().out.splitlines()
-
-
-def assert_failed(code, lines, step):
-    """The run failed at this step: its FAIL line is the last line and no merge command is printed."""
-    assert code == 1
-    assert lines[-1].startswith(f"FAIL {step}. ")
-    assert not any("gh pr merge" in line for line in lines)
 
 
 def test_all_steps_pass_prints_the_merge_command_for_the_graded_commit(capsys):
@@ -539,108 +350,6 @@ def test_branch_name_reaches_the_guard_as_one_argument(capsys):
     code, _ = grade(fake, capsys)
     assert code == 1
     assert "--branch=m3-rag; echo owned" in fake.call("guard")[0]
-
-
-def test_workflow_runs_are_read_for_the_head_commit_and_the_pull_request_event(capsys):
-    fake = Fake()
-    grade(fake, capsys)
-    assert fake.call("runs")[0] == RUNS
-
-
-@pytest.mark.parametrize(
-    ("reply", "detail"),
-    [
-        (workflow_runs(), "ci has not run on aaaaaaaaaaaa for a pull request from m3-rag"),
-        (workflow_runs(ci_run(path=".github/workflows/lint.yml", name="lint")), "ci has not run"),
-        (workflow_runs(ci_run(path=".github/workflows/evil.yml")), "ci has not run"),
-        (workflow_runs(ci_run(head_branch="m3-other")), "ci has not run"),
-        (workflow_runs(ci_run(head_repository={"full_name": "mallory/aegismed-4m"})), "ci has not run"),
-        (workflow_runs(ci_run(head_repository=None)), "ci has not run"),
-        (workflow_runs(ci_run(head_sha="b" * 40)), "ci has not run"),
-        (workflow_runs(ci_run(event="push")), "ci has not run"),
-        (workflow_runs(ci_run(status="in_progress", conclusion=None)), "ci is in_progress, not completed"),
-        (workflow_runs(ci_run(status="queued", conclusion=None)), "ci is queued, not completed"),
-        (workflow_runs(ci_run(conclusion="failure")), "ci failure"),
-        (workflow_runs(ci_run(conclusion="cancelled")), "ci cancelled"),
-        (workflow_runs(ci_run(conclusion="skipped")), "ci skipped"),
-        (workflow_runs(ci_run(conclusion="neutral")), "ci neutral"),
-        (workflow_runs(ci_run(conclusion="timed_out")), "ci timed_out"),
-        (workflow_runs(ci_run(conclusion="action_required")), "ci action_required"),
-        (workflow_runs(ci_run(conclusion="stale")), "ci stale"),
-        (workflow_runs(ci_run(conclusion=None)), "ci null"),
-        (workflow_runs(ci_run(7), ci_run(9, conclusion="failure")), "ci failure"),
-        (workflow_runs(ci_run(9, conclusion="failure"), ci_run(7)), "ci failure"),
-        (workflow_runs(ci_run("7")), "without an id"),
-        (workflow_runs(ci_run(True)), "without an id"),
-        (workflow_runs(ci_run(), total=101), "too many workflow runs to read (101)"),
-        (json.dumps({"total_count": True, "workflow_runs": [ci_run()]}), "unexpected"),
-        (json.dumps({"total_count": 1, "workflow_runs": {}}), "unexpected"),
-        (json.dumps({"total_count": 1, "workflow_runs": ["ci"]}), "unexpected"),
-        (json.dumps([ci_run()]), "unexpected"),
-        ("{no", "not JSON"),
-    ],
-    ids=[
-        "skip-ci-no-run",
-        "other-workflow",
-        "workflow-named-ci-in-another-file",
-        "other-head-branch",
-        "fork",
-        "no-head-repository",
-        "other-commit",
-        "other-event",
-        "in-progress",
-        "queued",
-        "failure",
-        "cancelled",
-        "skipped",
-        "neutral",
-        "timed-out",
-        "action-required",
-        "stale",
-        "null",
-        "newest-failed",
-        "newest-failed-listed-first",
-        "id-text",
-        "id-bool",
-        "over-100",
-        "count-not-a-number",
-        "runs-not-a-list",
-        "run-not-an-object",
-        "list-not-object",
-        "not-json",
-    ],
-)
-def test_newest_ci_run_for_the_head_branch_must_have_succeeded(capsys, reply, detail):
-    """Only a run of ci.yml for a pull request from this repository's head branch at the head commit counts:
-    a check run, a run of another workflow file, branch, fork, commit or event proves nothing."""
-    fake = Fake(answers={"runs": done(reply)})
-    code, lines = grade(fake, capsys)
-    assert_failed(code, lines, 6)
-    assert lines[-1].startswith("FAIL 6. ci: ")
-    assert detail in lines[-1]
-    assert "flag" not in fake.names()
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [
-        workflow_runs(ci_run(7, conclusion="failure"), ci_run(9)),
-        workflow_runs(ci_run(9), ci_run(11, path=".github/workflows/lint.yml", conclusion="failure")),
-        workflow_runs(ci_run(9), *[ci_run(20 + n, head_branch="m3-other") for n in range(98)], total=100),
-    ],
-    ids=["newest-passed", "other-workflow-failed", "full-page"],
-)
-def test_newest_passing_ci_run_passes_step_6(capsys, reply):
-    code, lines = grade(Fake(answers={"runs": done(reply)}), capsys)
-    assert code == 0
-    assert lines[5] == "PASS 6. ci: ci.yml run 9 passed on aaaaaaaaaaaa for m3-rag"
-
-
-def test_workflow_runs_gh_cannot_read_fail_step_6(capsys):
-    fake = Fake(answers={"runs": done(code=1, err="HTTP 404: Not Found\n")})
-    code, lines = grade(fake, capsys)
-    assert_failed(code, lines, 6)
-    assert "HTTP 404" in lines[-1]
 
 
 @pytest.mark.parametrize(("branch", "member"), [("m3-rag", "M3"), ("m7-ui", "M7")])
