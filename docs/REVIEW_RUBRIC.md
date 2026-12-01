@@ -94,9 +94,9 @@ The first line is `<head sha>` and the second `<head branch>`. Go on only when t
    ```
 
    It prints `total_count`, the number of ci.yml runs for a pull request from the head branch of this repository at
-   the head commit, how many of their ids repeat, and the run with the largest id. Pass when these four lines are 100 or less, 1 or more, 0 and
-   `<id> completed success`. The runs are read first because a pull request opened after this read still shows in
-   the list step 2 reads after it.
+   the head commit, how many of their ids repeat, and the run with the largest id. Pass when these four lines are
+   100 or less, 1 or more, 0 and `<id> completed success`. The runs are read first because a pull request opened
+   after this read still shows in the list step 2 reads after it.
 2. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or
    closed, none of them ever moved to another base. List them, then read each one's events:
 
