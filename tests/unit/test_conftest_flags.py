@@ -74,6 +74,94 @@ def test_integration_skipped_without_postgres_url(harness, monkeypatch):
     result.stdout.fnmatch_lines(["*set POSTGRES_URL to run*"])
 
 
+SKIP_AT_IMPORT = 'import pytest\n\npytest.skip("later", allow_module_level=True)\n'
+
+ACCEPTANCE_TEST = """
+import pytest
+
+@pytest.mark.member("M3")
+{marker}
+def test_member_task():
+    {body}
+"""
+
+
+def _write(pytester, path, text):
+    (pytester.path / path).parent.mkdir(parents=True, exist_ok=True)
+    (pytester.path / path).write_text(text, encoding="utf-8")
+
+
+def test_skipped_collection_of_an_acceptance_module_fails_naming_it(harness):
+    """A member's module that skips while the acceptance test imports it cannot hide that test module; a
+    module elsewhere may still skip at import."""
+    test_module = "import m3_stub  # noqa: F401\n\n\ndef test_answer():\n    pass\n"
+    _write(harness, "acceptance/m3_stub.py", SKIP_AT_IMPORT)
+    _write(harness, "acceptance/test_m3_task.py", test_module)
+    _write(harness, "unit/test_optional.py", SKIP_AT_IMPORT)
+
+    result = harness.runpytest()
+
+    assert result.ret != 0
+    result.assert_outcomes(errors=1, skipped=1)
+    result.stdout.fnmatch_lines(["*acceptance/test_m3_task.py*collection was skipped*later*"])
+
+
+@pytest.mark.parametrize(
+    ("marker", "body", "postgres_url", "outcome"),
+    [
+        ("", 'pytest.skip("later")', None, "failed"),
+        ("", 'pytest.skip("set POSTGRES_URL to run")', None, "failed"),
+        ("@pytest.mark.integration", 'pytest.skip("set POSTGRES_URL to run")', "postgresql://db", "failed"),
+        ("", 'pytest.xfail("later")', None, "failed"),
+        ('@pytest.mark.skip(reason="later")', "pass", None, "errors"),
+    ],
+    ids=[
+        "skip",
+        "integration-reason-on-plain-test",
+        "integration-reason-with-postgres",
+        "xfail",
+        "skip-marker",
+    ],
+)
+def test_member_test_skipped_without_its_flag_fails(
+    harness, monkeypatch, marker, body, postgres_url, outcome
+):
+    """Once the member's flag is deleted, a skip of their acceptance test would hide a failure: it fails."""
+    if postgres_url is None:
+        monkeypatch.delenv("POSTGRES_URL", raising=False)
+    else:
+        monkeypatch.setenv("POSTGRES_URL", postgres_url)
+    _add_flag(harness, "M2")
+    _write(harness, "acceptance/test_m3_task.py", ACCEPTANCE_TEST.format(marker=marker, body=body))
+
+    result = harness.runpytest()
+
+    assert result.ret != 0
+    result.assert_outcomes(**{outcome: 1})
+    result.stdout.fnmatch_lines(["*test_member_task was *ed (*) with no tests/acceptance/pending/M3*"])
+
+
+@pytest.mark.parametrize(
+    ("folder", "flag", "marker", "body"),
+    [
+        ("acceptance", None, "@pytest.mark.integration", "pass"),
+        ("acceptance", "M3", "", 'pytest.skip("later")'),
+        ("unit", None, "", 'pytest.skip("later")'),
+    ],
+    ids=["integration-without-postgres", "flag-present", "outside-acceptance"],
+)
+def test_member_test_may_still_skip(harness, monkeypatch, folder, flag, marker, body):
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    if flag:
+        _add_flag(harness, flag)
+    _write(harness, f"{folder}/test_m3_task.py", ACCEPTANCE_TEST.format(marker=marker, body=body))
+
+    result = harness.runpytest()
+
+    assert result.ret == 0
+    result.assert_outcomes(skipped=1)
+
+
 def test_fixture_and_build_folders_are_never_collected(pytester):
     """The repository's pytest settings skip tests/fixtures/ and pytest's default folders: a conftest.py there
     cannot deselect tests, and a test file there never runs."""

@@ -3,6 +3,10 @@
 A test marked ``member("M<n>")`` is a strict xfail while the file ``tests/acceptance/pending/M<n>`` exists:
 it must fail until that member's task is done, and once it passes the run fails (XPASS strict) until the
 member deletes the flag. A test marked ``integration`` is skipped unless POSTGRES_URL is set.
+
+Nothing may hide an acceptance test: a module under ``tests/acceptance/`` whose collection is skipped (say a
+module it imports calls ``pytest.skip`` at import) fails the run, and so does a member test there whose flag
+is gone and that is skipped or xfailed for any reason but the integration switch above.
 """
 
 import os
@@ -12,15 +16,74 @@ import pytest
 
 from src.core.testing import FakeLLM, HashEmbedder, make_ctx
 
+ACCEPTANCE = Path(__file__).parent / "acceptance"
+PENDING = ACCEPTANCE / "pending"
+INTEGRATION_SKIP = "set POSTGRES_URL to run"
+
 
 def pytest_collection_modifyitems(config, items):
-    pending = Path(__file__).parent / "acceptance" / "pending"
     for item in items:
         m = item.get_closest_marker("member")
-        if m and (pending / m.args[0]).exists():
+        if m and (PENDING / m.args[0]).exists():
             item.add_marker(pytest.mark.xfail(strict=True, reason=f"{m.args[0]} task pending"))
         if item.get_closest_marker("integration") and not os.environ.get("POSTGRES_URL"):
-            item.add_marker(pytest.mark.skip(reason="set POSTGRES_URL to run"))
+            item.add_marker(pytest.mark.skip(reason=INTEGRATION_SKIP))
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_make_collect_report(collector):
+    """A skipped collection under tests/acceptance/ becomes a collection error naming the module."""
+    report = yield
+    if not (report.skipped and collector.path.is_relative_to(ACCEPTANCE)):
+        return report
+    reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+    message = (
+        f"{report.nodeid}: its collection was skipped ({reason}); an acceptance module must be collected"
+    )
+    return pytest.CollectReport(report.nodeid, "failed", message, [])
+
+
+def _is_integration_skip(item, call):
+    """True for the skip this file adds to an integration test while POSTGRES_URL is not set."""
+    error = call.excinfo.value if call.excinfo else None
+    return (
+        isinstance(error, pytest.skip.Exception)
+        and error.msg == INTEGRATION_SKIP
+        and item.get_closest_marker("integration") is not None
+        and not os.environ.get("POSTGRES_URL")
+    )
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item, call):
+    """A skipped or xfailed member test under tests/acceptance/ whose flag is gone fails, except for the
+    integration skip."""
+    report = yield
+    member = item.get_closest_marker("member")
+    if not (report.skipped and member and item.path.is_relative_to(ACCEPTANCE)):
+        return report
+    flag = PENDING / member.args[0]
+    if flag.exists() or _is_integration_skip(item, call):
+        return report
+    outcome = "xfailed" if hasattr(report, "wasxfail") else "skipped"
+    reason = getattr(call.excinfo.value, "msg", None) if call.excinfo else None
+    message = (
+        f"{item.nodeid} was {outcome} ({reason or 'no reason given'}) with no tests/acceptance/pending/"
+        f"{member.args[0]}: an acceptance test of a finished task must pass or fail"
+    )
+    return pytest.TestReport(
+        report.nodeid,
+        report.location,
+        report.keywords,
+        "failed",
+        message,
+        report.when,
+        report.sections,
+        report.duration,
+        report.start,
+        report.stop,
+        report.user_properties,
+    )
 
 
 @pytest.fixture
