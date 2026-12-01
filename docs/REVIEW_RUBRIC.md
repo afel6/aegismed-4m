@@ -33,10 +33,11 @@ its own.
 
 ## Owner's merge checklist
 
-A pull request into a member's own branch runs that branch's copy of the workflows, so it can put a passing `ownership`
-check on the same commit as the member's pull request into `main`: the checks alone do not show that the guard passed.
-M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last commit (a
-new push starts them over).
+A member's branch can carry its own workflows, and any collaborator can push to it. A pull request into a member's own
+branch runs that branch's copy of ci.yml for the same branch and commit, and a workflow on any branch can create a check
+run named `ci` or `ownership` on any commit: the checks GitHub shows do not prove that the tests ran or that the guard
+passed. M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last
+commit (a new push starts them over).
 
 Never run a member's pull request code on your machine while signed in to GitHub; CI runs it with a read-only token,
 and `scripts/grade_pr.py` reads that result.
@@ -46,26 +47,44 @@ prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the fir
 
 1. main: `main` is checked out with a clean working tree and, fetched by full ref without tags, equals `origin/main`.
 2. pull request: the pull request is open and its base is `main`.
-3. same head: no other pull request has the same head commit and a base other than `main`.
+3. head branch: every pull request from the head branch, open or closed, has base `main` and never had its base
+   changed, and only the pull request's author or the owner pushed to the branch, one of them the head commit.
+   Otherwise the member pushes the work to a new branch and opens a new pull request from it.
 4. head commit: the fetched head is the commit gh names, and `main`'s commit is an ancestor of it (rebase it otherwise).
 5. ownership: `main`'s `scripts/check_ownership.py` passes the head commit against `main`'s commit.
-6. ci: the latest `ci` and `ownership` check runs of the head commit come from GitHub Actions and succeeded.
-7. member flag: on an M2–M7 branch, PASS once the head commit has no `tests/acceptance/pending/M<n>` flag left, N-A
-   while it has (no task claimed yet) and on `core-*` and `m1-*` branches.
+6. ci: the newest `ci.yml` workflow run for a pull request from the head branch at the head commit succeeded.
+7. member flag: on an M2–M7 branch, PASS once the head commit has nothing at `tests/acceptance/pending/M<n>`, N-A while
+   it has (a file, folder, link or submodule there all keep the member's tests expected failures: no task claimed yet)
+   and on `core-*` and `m1-*` branches.
 
 It exits 0 only when no step fails. Then read the commit list,
-`git log --format='%h %an %s' refs/remotes/origin/main..<head sha>`: it holds only the member's own work on their own
-files, and a commit another collaborator pushed to the branch needs a reason in the pull request. Merge only with the
-command grade_pr printed last, `gh pr merge <number> --squash --match-head-commit <sha>`. If gh refuses because the
-merge needs the owner's ruleset bypass, add `--admin` and keep `--match-head-commit`. Never use the web merge button,
-never `--auto`.
+`git log --format='%h %s' refs/remotes/origin/main..<head sha>`: it holds only the member's own work on their own files.
+Merge only with the command grade_pr printed last, `gh pr merge <number> --squash --match-head-commit <sha>`. If gh
+refuses because the merge needs the owner's ruleset bypass, add `--admin` and keep `--match-head-commit`. Never use the
+web merge button, never `--auto`.
 
 When grade_pr cannot run, check the same by hand, naming commits by full ref or commit id only, from a clean checkout
 of `main`:
 
-1. The pull request's base branch is `main`. Close any pull request whose base is another branch, and look for other
-   pull requests with the same head commit.
-2. Fetch `main` and the pull request's head without tags, bring `main` up to `origin/main`, and check that the fetched
+1. The pull request's base branch is `main`, and so is the base of every pull request from its head branch, open or
+   closed, none of them ever moved to another base. List them, then read each one's events:
+
+   ```bash
+   gh pr list --head <head branch> --state all --json number,baseRefName
+   gh api -X GET --paginate repos/{owner}/{repo}/issues/<each number>/events --jq '.[].event'
+   ```
+
+   Every base is `main`, and no events list holds `base_ref_changed` or `automatic_base_change_succeeded`. Otherwise
+   the member pushes the work to a new branch and opens a new pull request from it.
+2. Only the pull request's author or you pushed to the head branch, one of them the head commit (a commit's author
+   name proves nothing about who pushed it):
+
+   ```bash
+   gh api -X GET --paginate repos/{owner}/{repo}/activity -f ref=refs/heads/<head branch> \
+     --jq '.[] | [.actor.login, .activity_type, .after] | @tsv'
+   ```
+
+3. Fetch `main` and the pull request's head without tags, bring `main` up to `origin/main`, and check that the fetched
    head is the head commit `gh pr view <number> --json headRefOid` names:
 
    ```bash
@@ -75,17 +94,26 @@ of `main`:
      git rev-parse --verify --end-of-options refs/grade/pr-<number>
    ```
 
-3. `git merge-base --is-ancestor refs/remotes/origin/main refs/grade/pr-<number>` exits 0; otherwise the member
+4. `git merge-base --is-ancestor refs/remotes/origin/main refs/grade/pr-<number>` exits 0; otherwise the member
    rebases the branch onto `main` and pushes.
-4. `main`'s copy of `scripts/check_ownership.py` exits 0:
+5. `main`'s copy of `scripts/check_ownership.py` exits 0:
 
    ```bash
    python scripts/check_ownership.py --branch <head branch> --base refs/remotes/origin/main \
      --head refs/grade/pr-<number> --author <author login> --owner afel6
    ```
 
-5. `gh pr checks <number>`, or the check runs read
-   `gh api -X GET repos/{owner}/{repo}/commits/<head sha>/check-runs -f filter=latest`, shows `ci` and `ownership`
-   passed on the head commit, both from GitHub Actions.
-6. The commit list (`git log --format='%h %an %s' refs/remotes/origin/main..refs/grade/pr-<number>`) holds only the
-   member's own work on their own files, as above. Then merge with the command above, `<sha>` being the head commit.
+6. The ci workflow ran for the head commit, never a check run or commit status of the same name, which any workflow
+   or collaborator can create:
+
+   ```bash
+   gh run list --commit <head sha> --workflow ci.yml --event pull_request \
+     --json headSha,headBranch,status,conclusion
+   ```
+
+   It lists at least one run, and every run is `completed` with conclusion `success` on that head sha and the pull
+   request's head branch.
+7. `git ls-tree refs/grade/pr-<number> -- tests/acceptance/pending/M<n>` prints nothing once the member claims the
+   task. Then read the commit list (`git log --format='%h %s' refs/remotes/origin/main..refs/grade/pr-<number>`): it
+   holds only the member's own work on their own files, as above. Merge with the command above, `<sha>` being the head
+   commit.

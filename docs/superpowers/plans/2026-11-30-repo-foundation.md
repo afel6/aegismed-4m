@@ -397,8 +397,8 @@ GitHub login, empty until M1 fills it), `.github/workflows/ci.yml`, `.github/wor
 **Interfaces:**
 ```python
 def member_from_branch(branch: str) -> str | None        # r"^m([1-7])-[a-z0-9-]+$" → "M<n>"; r"^core-[a-z0-9-]+$" → "M1"; else None
-def violations(member: str, changed: list[str], ownership: dict[str, list[str]], added: set[str] = frozenset()) -> list[str]
-    # fnmatchcase; M1 → []; also refuses test settings files anywhere and pending flags in `added`
+def violations(member: str, changed: list[str], ownership: dict[str, list[str]], kept: set[str] = frozenset()) -> list[str]
+    # fnmatchcase; M1 → []; also refuses test settings files anywhere and pending flags in `kept` (any status but D)
 def main(argv: list[str]) -> int
     # --branch, --base, --head (default HEAD), --author, --owner; refuses an empty --base/--head, a core-*/m1-* branch whose
     # author is not the owner, an author other than the member's login in `logins`, and several merge bases;
