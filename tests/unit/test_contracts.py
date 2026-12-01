@@ -135,8 +135,7 @@ def test_hash_embedder_deterministic_normalised():
 
     # str hashes differ between processes; the embedding must not.
     code = (
-        "from src.core.testing import HashEmbedder; "
-        "print(HashEmbedder(dim=32).embed(['low hemoglobin'])[0])"
+        "from src.core.testing import HashEmbedder; print(HashEmbedder(dim=32).embed(['low hemoglobin'])[0])"
     )
     child = subprocess.run(
         [sys.executable, "-c", code],
