@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.check_ownership import main, member_from_branch, violations
+from scripts.check_ownership import GuardError, main, member_from_branch, violations
 
 ROOT = Path(__file__).resolve().parents[2]
+ESC, CR, RLO = "\N{ESCAPE}", "\N{CARRIAGE RETURN}", "\N{RIGHT-TO-LEFT OVERRIDE}"
 MEMBERS = ["M2", "M3", "M4", "M5", "M6", "M7"]
 SECTIONS = "docs/report/sections"
 # The Owned files of each task card (docs/tasks/M<n>.md), plus a file in the member's own fixtures folder.
@@ -357,6 +358,43 @@ def test_main_names_a_test_config_file_of_a_member(repo, capsys):
     [line] = capsys.readouterr().out.splitlines()
     assert path in line
     assert "settings" in line
+
+
+def _changes(monkeypatch, *paths):
+    """main sees these paths as added on the branch, without a Git repository."""
+    monkeypatch.setattr("scripts.check_ownership.changed_files", lambda base, head: [("A", p) for p in paths])
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [("Conftest.py", "inside the test module"), ("PYTEST.INI", "settings"), ("PyProject.toml", "settings")],
+)
+def test_test_config_file_in_another_letter_case_is_violation(name, reason, ownership, monkeypatch, capsys):
+    """Windows and macOS ignore letter case, so pytest there loads a Conftest.py as a conftest.py."""
+    path = f"tests/security/{name}"
+    assert violations("M7", [path], ownership) == [path]
+    _changes(monkeypatch, path)
+    assert main(["--branch", "m7-x", "--base", "HEAD"]) == 1
+    [line] = capsys.readouterr().out.splitlines()
+    assert path in line
+    assert reason in line
+
+
+def test_main_prints_the_control_characters_of_a_path_as_escapes(monkeypatch, capsys):
+    """A path can carry terminal controls that would redraw the line, say as a passing one."""
+    _changes(monkeypatch, f"src/core/a{ESC}[2K{CR}{RLO}PASS.py")
+    assert main(["--branch", "m7-x", "--base", "HEAD"]) == 1
+    out = capsys.readouterr().out
+    assert out == "M7 may not change src/core/a\\x1b[2K\\r\\u202ePASS.py (see docs/OWNERSHIP.yaml)\n"
+
+
+def test_main_prints_the_control_characters_of_an_error_as_escapes(monkeypatch, capsys):
+    def fail(base, head):
+        raise GuardError(f"cannot list the files changed between {ESC}[8m{RLO}x and y")
+
+    monkeypatch.setattr("scripts.check_ownership.changed_files", fail)
+    assert main(["--branch", "m7-x", "--base", "HEAD"]) == 1
+    assert capsys.readouterr().err == "cannot list the files changed between \\x1b[8m\\u202ex and y\n"
 
 
 def test_main_fails_closed_on_several_merge_bases(repo, capsys):

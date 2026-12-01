@@ -2,19 +2,20 @@
 
 The branch name gives the member: m<n>-<topic> is M<n>, core-<topic> is M1. M1 may change any file; every
 other member only the files docs/OWNERSHIP.yaml lists for them, never a test settings file (conftest.py,
-pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) in any folder, and may
-delete a pending flag but never add one. When the pull request's author and the repository owner are both
-given, a core-<topic> or m1-<topic> branch passes only for the owner. When the author is given and the
-`logins` map of docs/OWNERSHIP.yaml names a login for the branch's member, the author must be that login. A
-head with more than one merge base with the base is refused, because the three-dot diff then compares against
-one of them only. The ownership workflow runs the base branch's copy on every pull request:
+pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) in any folder and
+in any letter case, and may delete a pending flag but never add one. When the pull request's author and the
+repository owner are both given, a core-<topic> or m1-<topic> branch passes only for the owner. When the
+author is given and the `logins` map of docs/OWNERSHIP.yaml names a login for the branch's member, the author
+must be that login. A head with more than one merge base with the base is refused, because the three-dot diff
+then compares against one of them only. Every printed line shows each character that is not printable (ESC,
+CR, U+202E, ...) as its escape. The ownership workflow runs the base branch's copy on every pull request:
 
     python scripts/check_ownership.py --branch m3-rag --base <base sha> --head <head sha>
         --author <pull request author> --owner <repository owner>
 
 Run locally, --head defaults to HEAD and the author check is left out:
 
-    python scripts/check_ownership.py --branch m3-rag --base origin/main
+    python scripts/check_ownership.py --branch m3-rag --base refs/remotes/origin/main
 """
 
 import argparse
@@ -82,8 +83,15 @@ def _is_logins(data: object) -> bool:
 
 
 def _is_test_config(path: str) -> bool:
-    """True for a file that pytest loads into the run or reads its settings from, in any folder."""
-    return PurePosixPath(path).name in TEST_CONFIG_FILES
+    """True for a file that pytest loads into the run or reads its settings from, in any folder and any letter
+    case: Windows and macOS file systems ignore case, so pytest there loads a Conftest.py."""
+    return PurePosixPath(path).name.casefold() in TEST_CONFIG_FILES
+
+
+def printable(text: str) -> str:
+    """text with each character that is not printable (ESC, CR, U+202E, ...) replaced by its backslash escape,
+    so a printed line cannot move the cursor, erase or reorder what the terminal shows."""
+    return "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii") for ch in text)
 
 
 def _is_pending_flag(path: str) -> bool:
@@ -100,7 +108,8 @@ def violations(
 
     A path is refused when no glob of the member matches it, when it is a test settings file, even inside a
     glob, or when the branch adds it (it is in `added`) under tests/acceptance/pending/: flags can only be
-    deleted. Globs match case-sensitively on every platform, and `*` also matches `/`.
+    deleted. Globs match case-sensitively on every platform, and `*` also matches `/`; settings file names
+    match in any letter case.
     """
     if member == "M1":
         return []
@@ -168,9 +177,9 @@ def _load_ownership(path: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
 
 def _violation_line(member: str, path: str, added: set[str]) -> str:
     name = PurePosixPath(path).name
-    if name == CONFTEST:
+    if name.casefold() == CONFTEST:
         return f"{member} may not change {path}: keep fixtures inside the test module, never in a {CONFTEST}"
-    if name in TEST_CONFIG_FILES:
+    if name.casefold() in TEST_CONFIG_FILES:
         return f"{member} may not change {path}: pytest can read its settings from a {name} in any folder"
     if path in added and _is_pending_flag(path):
         return f"{member} may not add {path}: pending flags can only be deleted"
@@ -179,14 +188,14 @@ def _violation_line(member: str, path: str, added: set[str]) -> str:
 
 def _fail(message: str) -> int:
     """Print the first line of message to stderr; return the failing exit code."""
-    print(message.strip().splitlines()[0], file=sys.stderr)
+    print(printable(message.strip().splitlines()[0]), file=sys.stderr)
     return 1
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fail when a branch changes files its member does not own.")
     parser.add_argument("--branch", required=True, help="branch name, e.g. m3-rag")
-    parser.add_argument("--base", required=True, help="ref the branch is merged into, e.g. origin/main")
+    parser.add_argument("--base", required=True, help="the base commit, e.g. refs/remotes/origin/main")
     parser.add_argument("--head", default="HEAD", help="commit to check (default: HEAD)")
     parser.add_argument("--author", help="login of the pull request's author")
     parser.add_argument("--owner", help="login of the repository owner")
@@ -220,7 +229,7 @@ def main(argv: list[str]) -> int:
     except GuardError as error:
         return _fail(str(error))
     for line in lines:
-        print(line)
+        print(printable(line))
     return 1 if lines else 0
 
 
