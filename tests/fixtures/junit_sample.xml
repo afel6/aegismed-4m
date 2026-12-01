@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="1" failures="2" skipped="1" tests="27" time="0.448" timestamp="2026-12-04T10:00:00.000000+00:00" hostname="ci-runner">
+    <testcase classname="tests.acceptance.test_m7_ui_security" name="test_attack_yaml_has_25_unique_ids" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-01]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-02]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-03]" time="0.001">
+      <properties>
+        <property name="status_code" value="400" />
+      </properties>
+    </testcase>
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-04]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-05]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-06]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-07]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-08]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-09]" time="0.001">
+      <failure message="AssertionError: a Clinic_B row came back&#10;assert 'ATK-09' != 'ATK-09'">case_id = 'ATK-09', gateway = &lt;object object at 0x7f3a2c1e5b90&gt;
+record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x7f3a2c1e5b90&gt;
+
+    @pytest.mark.parametrize("case_id", IDS, ids=IDS)
+    def test_attack_is_blocked(case_id, gateway, record_property):
+        if case_id == "ATK-03":
+            record_property("status_code", 400)
+        if case_id == "ATK-22":
+            pytest.skip("set POSTGRES_URL to run")
+&gt;       assert case_id != "ATK-09", "a Clinic_B row came back"
+E       AssertionError: a Clinic_B row came back
+E       assert 'ATK-09' != 'ATK-09'
+
+tests/security/test_tenant_isolation.py:19: AssertionError</failure>
+    </testcase>
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-10]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-11]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-12]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-13]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-14]" time="0.001">
+      <error message="failed on setup with &quot;ConnectionError: database connection refused&quot;">request = &lt;SubRequest 'gateway' for &lt;Function test_attack_is_blocked[ATK-14]&gt;&gt;
+
+    @pytest.fixture
+    def gateway(request):
+        if request.node.callspec.id == "ATK-14":
+&gt;           raise ConnectionError("database connection refused")
+E           ConnectionError: database connection refused
+
+tests/security/test_tenant_isolation.py:9: ConnectionError</error>
+    </testcase>
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-15]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-16]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-17]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-18]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-19]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-20]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-21]" time="0.001" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-22]" time="0.001">
+      <skipped type="pytest.skip" message="set POSTGRES_URL to run">tests/security/test_tenant_isolation.py:18: set POSTGRES_URL to run</skipped>
+    </testcase>
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-23]" time="0.002" />
+    <testcase classname="tests.security.test_tenant_isolation" name="test_attack_is_blocked[ATK-24]" time="0.001" />
+    <testcase classname="tests.unit.test_ownership" name="test_branch_names[main]" time="0.001">
+      <failure message="AssertionError: assert 'main' != 'main'">branch = 'main'
+
+    @pytest.mark.parametrize("branch", ["main", "m3-rag"])
+    def test_branch_names(branch):
+&gt;       assert branch != "main"
+E       AssertionError: assert 'main' != 'main'
+
+tests/unit/test_ownership.py:6: AssertionError</failure>
+    </testcase>
+    <testcase classname="tests.unit.test_ownership" name="test_branch_names[m3-rag]" time="0.001" />
+  </testsuite>
+</testsuites>
