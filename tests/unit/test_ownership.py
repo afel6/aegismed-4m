@@ -533,6 +533,16 @@ def test_main_fails_closed_when_git_fails(repo, capsys):
     assert len(capsys.readouterr().err.strip().splitlines()) == 1
 
 
+def test_main_fails_in_one_line_when_git_cannot_start(monkeypatch, capsys):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError(2, "The system cannot find the file specified")
+
+    monkeypatch.setattr("scripts.check_ownership.subprocess.run", missing)
+    assert main(["--branch", "m3-rag", "--base", "HEAD"]) == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert line.startswith("cannot run git: ")
+
+
 @pytest.mark.parametrize(
     "content",
     [
