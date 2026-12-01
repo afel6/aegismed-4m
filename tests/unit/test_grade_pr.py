@@ -134,11 +134,12 @@ def test_unreadable_pull_request_fails_step_2_in_one_line(capsys, answer):
 
 
 def test_head_branch_is_read_whole_for_this_repositorys_branch(capsys):
-    """Every page of the branch's pull requests, open and closed, their events, and the pushes to it."""
+    """Every page of the branch's pull requests, open and closed, their events, and the pushes to it; step 6
+    reads the pull requests and their events again."""
     fake = Fake()
     grade(fake, capsys)
-    assert fake.call("pulls")[0] == PULLS
-    assert fake.call("events")[0] == EVENTS_OF_12
+    assert fake.commands("pulls") == [PULLS, PULLS]
+    assert fake.commands("events") == [EVENTS_OF_12, EVENTS_OF_12]
     assert fake.call("activity")[0] == ACTIVITY
     names = fake.names()
     assert names.index("repo") < names.index("pulls") < names.index("activity") < names.index("fetch head")
@@ -147,8 +148,8 @@ def test_head_branch_is_read_whole_for_this_repositorys_branch(capsys):
 def test_events_of_every_pull_request_of_the_branch_are_read(capsys):
     fake = Fake(answers={"pulls": done(pages([pull(5)], [pull(), pull(9)]))})
     assert grade(fake, capsys)[0] == 0
-    paths = [cmd[len(LIST_READ)] for name, cmd, _ in fake.calls if name == "events"]
-    assert paths == [f"repos/{{owner}}/{{repo}}/issues/{number}/events" for number in (5, 12, 9)]
+    paths = [cmd[len(LIST_READ)] for cmd in fake.commands("events")]
+    assert paths == [f"repos/{{owner}}/{{repo}}/issues/{number}/events" for number in (5, 12, 9)] * 2
 
 
 @pytest.mark.parametrize(

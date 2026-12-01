@@ -23,7 +23,8 @@ exit code is 0 only when no step fails:
    branch and author and the repository owner.
 6. The newest run of .github/workflows/ci.yml for a pull request from the head branch of this repository
    at the head commit completed with success. grade_pr reads workflow runs, never check runs: a workflow
-   on any branch can create a check run named ci on any commit.
+   on any branch can create a check run named ci on any commit. It then reads the head branch's pull
+   requests and their events again, so one opened or moved to another base during grading is seen.
 7. On a member branch m2-m7 the head commit has no entry at tests/acceptance/pending/M<n>, so ci ran the
    member's acceptance tests as plain tests. N-A while any entry is there (a file, folder, link or
    submodule all leave the path in a checkout), and on core-* and m1-* branches.
@@ -334,19 +335,27 @@ def _is_ci_run(item: dict, pr: dict[str, str], repository: str) -> bool:
     )
 
 
-def check_ci(run, pr: dict[str, str], repository: str) -> str:
-    """Step 6: the newest ci.yml run for a pull request from the head branch at the head commit succeeded."""
+def check_ci(run, number: int, pr: dict[str, str], repository: str, owner: str) -> str:
+    """Step 6: the newest ci.yml run for a pull request from the head branch at the head commit succeeded, and
+    every pull request from the head branch, read again after the runs, still has base main and kept it.
+
+    A pull request into another base opened after step 3's read can start the newest run. Pull requests
+    cannot be deleted and a base change is recorded as an event, so the list read after the runs holds every
+    pull request whose run the runs read saw.
+    """
     head, branch = pr["headRefOid"], pr["headRefName"]
     runs = [item for item in _workflow_runs(run, head) if _is_ci_run(item, pr, repository)]
     if not runs:
         raise StepFailed(f"ci has not run on {head[:SHORT]} for a pull request from {branch}")
-    if not all(type(item.get("id")) is int for item in runs):
+    ids = [item.get("id") for item in runs]
+    if not all(type(run_id) is int for run_id in ids):
         raise StepFailed("gh gave a workflow run without an id")
     newest = max(runs, key=lambda item: item["id"])
     if newest.get("status") != COMPLETED:
         raise StepFailed(f"ci is {_shown(newest.get('status'))}, not completed: re-run once it completes")
     if newest.get("conclusion") != SUCCESS:
         raise StepFailed(f"ci {_shown(newest.get('conclusion'))}")
+    _check_branch_pull_requests(run, number, branch, owner)
     return f"ci.yml run {newest['id']} passed on {head[:SHORT]} for {branch}"
 
 
@@ -365,7 +374,8 @@ def check_member_flag(run, branch: str, head: str) -> tuple[str, str]:
 
 
 def grade(run, number: int) -> str | None:
-    """Steps 1-7 up to the first FAIL; the graded head commit, or None after a FAIL."""
+    """Steps 1-7 up to the first FAIL; the graded head commit, or None after a FAIL. Step 6 reads the head
+    branch's pull requests again after the workflow runs, and a FAIL of that read is step 6's."""
     step = 1
     try:
         main_commit = check_main(run)
@@ -382,7 +392,7 @@ def grade(run, number: int) -> str | None:
         step = 5
         _report(PASS, step, run_guard(run, pr, main_commit, owner))
         step = 6
-        _report(PASS, step, check_ci(run, pr, repository))
+        _report(PASS, step, check_ci(run, number, pr, repository, owner))
         step = 7
         status, detail = check_member_flag(run, pr["headRefName"], head)
         _report(status, step, detail)

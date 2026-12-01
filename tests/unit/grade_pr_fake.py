@@ -84,6 +84,8 @@ ALL_CALLS = [
     "ancestor",
     "guard",
     "runs",
+    "pulls",
+    "events",
     "flag",
 ]
 MERGE = f"merge with: gh pr merge 12 --squash --match-head-commit {HEAD}"
@@ -208,6 +210,16 @@ class Fake:
     def call(self, name):
         [(cmd, kwargs)] = [(cmd, kwargs) for called, cmd, kwargs in self.calls if called == name]
         return cmd, kwargs
+
+    def commands(self, name):
+        """The argv of every call of this name, in order."""
+        return [cmd for called, cmd, _ in self.calls if called == name]
+
+    def answer_after_runs_read(self, name, answer):
+        """Answers `name` as before until the workflow runs were read, and with `answer` from then on: a
+        change made on GitHub while grade_pr waits on its reads."""
+        before = self.answers[name]
+        self.answers[name] = lambda cmd: (answer if "runs" in self.names() else before)(cmd)
 
 
 def grade(fake, capsys):

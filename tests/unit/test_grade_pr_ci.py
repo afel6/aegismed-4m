@@ -4,7 +4,23 @@ at the head commit must have succeeded, driven through the stand-in for subproce
 import json
 
 import pytest
-from grade_pr_fake import RUNS, Fake, assert_failed, ci_run, done, grade, workflow_runs
+from grade_pr_fake import (
+    NO_PROGRAM,
+    PULLS,
+    RUNS,
+    Fake,
+    assert_failed,
+    ci_run,
+    done,
+    events_by_number,
+    grade,
+    pages,
+    pull,
+    raising,
+    workflow_runs,
+)
+
+NEW_BRANCH_ADVICE = "push your work to a new branch and open a new pull request from it"
 
 
 def test_workflow_runs_are_read_for_the_head_commit_and_the_pull_request_event(capsys):
@@ -107,3 +123,48 @@ def test_workflow_runs_gh_cannot_read_fail_step_6(capsys):
     code, lines = grade(fake, capsys)
     assert_failed(code, lines, 6)
     assert "HTTP 404" in lines[-1]
+
+
+def test_pull_requests_are_read_again_after_the_workflow_runs(capsys):
+    """A pull request opened while grade_pr waits is in a list read after the runs it started."""
+    fake = Fake()
+    assert grade(fake, capsys)[0] == 0
+    names = fake.names()
+    assert names[names.index("runs") :] == ["runs", "pulls", "events", "flag"]
+    assert fake.commands("pulls") == [PULLS, PULLS]
+
+
+def test_pull_request_into_another_base_opened_during_grading_fails_step_6(capsys):
+    """Opened after step 3's read, its passing ci.yml run of the member's base can be the newest run."""
+    fake = Fake()
+    fake.answer_after_runs_read("pulls", done(pages([pull(), pull(8, base="m3-evil")])))
+    code, lines = grade(fake, capsys)
+    assert_failed(code, lines, 6)
+    assert lines[-1] == f"FAIL 6. ci: #8 from m3-rag has base m3-evil, not main: {NEW_BRANCH_ADVICE}"
+    assert "flag" not in fake.names()
+
+
+def test_base_changed_during_grading_fails_step_6(capsys):
+    fake = Fake()
+    fake.answer_after_runs_read("events", events_by_number({12: ["labeled", "base_ref_changed"]}))
+    code, lines = grade(fake, capsys)
+    assert_failed(code, lines, 6)
+    assert lines[-1] == f"FAIL 6. ci: #12 from m3-rag had its base changed: {NEW_BRANCH_ADVICE}"
+    assert "flag" not in fake.names()
+
+
+@pytest.mark.parametrize(
+    ("answer", "detail"),
+    [
+        (raising(NO_PROGRAM), "FAIL 6. ci: cannot run gh: "),
+        (done(code=1, err="HTTP 502\n"), "FAIL 6. ci: cannot read the pull requests of m3-rag: HTTP 502"),
+    ],
+    ids=["no-gh", "gh-fails"],
+)
+def test_pull_requests_that_cannot_be_read_again_fail_step_6_in_one_line(capsys, answer, detail):
+    fake = Fake()
+    fake.answer_after_runs_read("pulls", answer)
+    code, lines = grade(fake, capsys)
+    assert_failed(code, lines, 6)
+    assert lines[-1].startswith(detail)
+    assert len(lines) == 6
