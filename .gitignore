@@ -17,3 +17,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .coverage
+*.pem
+*.key
+*.p12
+id_rsa*
+.envrc
+credentials*.json
