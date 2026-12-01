@@ -262,8 +262,13 @@ def _git(repo, *args):
 
 
 @pytest.fixture
-def repo(tmp_path, monkeypatch):
-    """A Git repository whose first commit holds M3's acceptance test and stub and the M3 and M4 flags."""
+def repo(tmp_path, monkeypatch, logins):
+    """A Git repository whose first commit holds M3's acceptance test and stub and the M3 and M4 flags.
+
+    main reads the real globs with an empty logins map, so filling the logins of docs/OWNERSHIP.yaml changes no
+    test's outcome.
+    """
+    logins({})
     flags = ["tests/acceptance/pending/M3", "tests/acceptance/pending/M4"]
     for path in [ACCEPTANCE_TEST["M3"], OWNED["M3"][0], *flags]:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
