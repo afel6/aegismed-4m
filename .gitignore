@@ -1,8 +1,14 @@
 .env
+.env.*
+!.env.example
 *.pt
 *.pkl
 *.safetensors
 *.gguf
+*.pth
+*.ckpt
+*.onnx
+*.bin
 data/raw/
 data/generated/
 eval/results/*.tmp
@@ -11,4 +17,3 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .coverage
-.team/
