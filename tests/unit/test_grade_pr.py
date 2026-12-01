@@ -3,13 +3,14 @@
 code."""
 
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from streams import CR, ESC, RLO, ClosedOutput
+from streams import CR, ESC, RLO, ClosedOutput, cp1252_output, written
 
 from scripts.grade_pr import duplicate_head_prs, main
 
@@ -491,6 +492,30 @@ def test_control_characters_print_as_escapes(capsys, answers, pr, shown):
     assert code == 1
     assert shown in out
     assert all(ch.isprintable() for ch in out.replace("\n", "")), "no control character reaches the terminal"
+
+
+BASLIK = "m3-ba\N{LATIN SMALL LETTER S WITH CEDILLA}l\N{LATIN SMALL LETTER DOTLESS I}k"
+
+
+def test_a_character_the_output_cannot_encode_prints_as_its_escape(monkeypatch):
+    """On Windows a pipe encodes cp1252, and a branch name can hold any character."""
+    output = cp1252_output()
+    monkeypatch.setattr(sys, "stdout", output)
+    assert main(["12"], run=Fake(pr={"baseRefName": BASLIK})) == 1
+    lines = written(output).splitlines()
+    assert lines[-1] == "FAIL 2. pull request: #12 has base m3-ba\\u015fl\\u0131k, not main: close it"
+    assert len(lines) == 2
+
+
+def test_guard_writes_utf_8_which_grade_pr_reads(capsys, monkeypatch):
+    """The guard's lines reach grade_pr through a pipe: both sides use UTF-8, whatever the pipe's default."""
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    fake = Fake()
+    grade(fake, capsys)
+    kwargs = fake.call("guard")[1]
+    assert kwargs["encoding"] == "utf-8"
+    assert kwargs["env"]["PYTHONIOENCODING"] == "utf-8"
+    assert kwargs["env"]["PATH"] == os.environ["PATH"], "the guard still finds git"
 
 
 @pytest.mark.parametrize(

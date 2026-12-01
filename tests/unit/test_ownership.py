@@ -576,6 +576,23 @@ def test_program_with_a_closed_output_ends_in_one_line_and_exit_1(repo):
     assert line.startswith("cannot write the output: ")
 
 
+def test_program_prints_a_path_its_output_cannot_encode_as_escapes(repo):
+    """On Windows a pipe encodes cp1252; a path can hold any character, and its line still prints whole."""
+    path = "src/core/ba\N{LATIN SMALL LETTER S WITH CEDILLA}l\N{LATIN SMALL LETTER DOTLESS I}k.py"
+    (repo / path).parent.mkdir(parents=True)
+    (repo / path).write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "m3 core")
+    guard = [sys.executable, str(ROOT / "scripts" / "check_ownership.py"), "--branch=m3-rag", "--base=HEAD~1"]
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    result = subprocess.run(guard, cwd=repo, env=env, capture_output=True, encoding="cp1252", timeout=120)
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        "M3 may not change src/core/ba\\u015fl\\u0131k.py (see docs/OWNERSHIP.yaml)"
+    ]
+    assert result.stderr == ""
+
+
 @pytest.mark.parametrize(
     "content",
     [

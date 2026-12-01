@@ -19,6 +19,7 @@ Run locally, --head defaults to HEAD and the author check is left out:
 """
 
 import argparse
+import io
 import os
 import re
 import subprocess
@@ -93,6 +94,14 @@ def printable(text: str) -> str:
     """text with each character that is not printable (ESC, CR, U+202E, ...) replaced by its backslash escape,
     so a printed line cannot move the cursor, erase or reorder what the terminal shows."""
     return "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii") for ch in text)
+
+
+def escape_unencodable_output() -> None:
+    """Make standard output and error write a character their encoding lacks as its backslash escape: on
+    Windows a pipe encodes cp1252, and a path or branch name can hold any character."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
 
 
 def _is_pending_flag(path: str) -> bool:
@@ -224,6 +233,7 @@ def _check(args: argparse.Namespace) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    escape_unencodable_output()
     args = _parse_args(argv)
     try:
         lines = _check(args)

@@ -31,6 +31,7 @@ that is not printable as its escape.
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -40,7 +41,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # run as a file, only scripts/ is on the import path
     sys.path.insert(0, str(ROOT))
 
-from scripts.check_ownership import PENDING_DIR, exit_with, member_from_branch, printable  # noqa: E402
+from scripts.check_ownership import (  # noqa: E402
+    PENDING_DIR,
+    escape_unencodable_output,
+    exit_with,
+    member_from_branch,
+    printable,
+)
 
 MAIN = "main"
 MAIN_REF = "refs/heads/main"
@@ -52,6 +59,8 @@ PR_LIST_FIELDS = "number,baseRefName,headRefOid"
 PR_LIST_KEYS = frozenset(PR_LIST_FIELDS.split(","))
 PR_LIST_LIMIT = "200"
 GUARD = ROOT / "scripts" / "check_ownership.py"
+# The guard writes UTF-8, which grade_pr reads, whatever a pipe's default encoding is.
+GUARD_ENCODING = {"PYTHONIOENCODING": "utf-8"}
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 PR_NUMBER = re.compile(r"[1-9][0-9]*")
 SHORT = 12  # characters of a commit id in a step line
@@ -91,10 +100,12 @@ def _report(status: str, step: int, detail: str) -> None:
     _say(f"{status} {step}. {STEPS[step]}: {detail}")
 
 
-def _call(run, cmd: list[str]) -> subprocess.CompletedProcess:
-    """cmd run in the main checkout with its output captured as text; StepFailed when it cannot start."""
+def _call(run, cmd: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    """cmd run in the main checkout with its output read as UTF-8 text; StepFailed when it cannot start."""
     try:
-        return run(cmd, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", check=False)
+        return run(
+            cmd, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", check=False, env=env
+        )
     except OSError as error:
         raise StepFailed(f"cannot run {cmd[0]}: {error}") from error
 
@@ -220,7 +231,7 @@ def run_guard(run, pr: dict[str, str], main_commit: str) -> str:
         f"--author={pr['login']}",
         f"--owner={login}",
     ]
-    result = _call(run, cmd)
+    result = _call(run, cmd, env={**os.environ, **GUARD_ENCODING})
     if result.returncode != 0:
         output = _one_line(f"{result.stderr}\n{result.stdout}")
         raise StepFailed(f"check_ownership.py exited {result.returncode}: {output}")
@@ -323,6 +334,7 @@ def _pr_number(text: str) -> int:
 
 def main(argv: list[str], run=subprocess.run) -> int:
     """Grade the pull request named in argv; 0 when no step fails, else 1."""
+    escape_unencodable_output()
     parser = argparse.ArgumentParser(description="Grade a member's pull request from a checkout of main.")
     parser.add_argument("number", type=_pr_number, help="the pull request's number, e.g. 12")
     number = parser.parse_args(argv).number
