@@ -76,9 +76,13 @@ def main(argv: list[str]) -> int:
     if member is None:
         return _fail(BRANCH_RULE)
     try:
-        ownership = yaml.safe_load(OWNERSHIP_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
+        text = OWNERSHIP_FILE.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
         return _fail(f"cannot read docs/OWNERSHIP.yaml: {error}")
+    try:
+        ownership = yaml.safe_load(text)
+    except Exception as error:  # the loader raises KeyError, IndexError and more on bad content
+        return _fail(f"cannot parse docs/OWNERSHIP.yaml: {error}")
     if not _is_ownership(ownership):
         return _fail(OWNERSHIP_RULE)
     try:

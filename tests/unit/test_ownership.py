@@ -239,8 +239,32 @@ def test_main_fails_closed_when_git_fails(repo, capsys):
 
 @pytest.mark.parametrize(
     "content",
-    [b"", b"[]", b"M3:\n", b"\xff", b"M3: src/*\n", b"M3: [1]\n", b"[" * 2000 + b"]" * 2000],
-    ids=["empty", "list", "no-globs", "not-utf8", "glob-not-in-list", "glob-not-text", "too-deep"],
+    [
+        b"",
+        b"[]",
+        b"M3:\n",
+        b"\xff",
+        b"M3: src/*\n",
+        b"M3: [1]\n",
+        b"[" * 2000 + b"]" * 2000,
+        b"M3: [!!bool x]\n",
+        b'M3: [!!int ""]\n',
+        b'M3: [!!float ""]\n',
+        b"M3: [!!timestamp x]\n",
+    ],
+    ids=[
+        "empty",
+        "list",
+        "no-globs",
+        "not-utf8",
+        "glob-not-in-list",
+        "glob-not-text",
+        "too-deep",
+        "bad-bool",
+        "empty-int",
+        "empty-float",
+        "bad-timestamp",
+    ],
 )
 def test_main_fails_closed_on_bad_ownership_file(content, tmp_path, monkeypatch, capsys):
     """A file that is not a map of member to a list of globs ends in one stderr line, not a traceback."""
