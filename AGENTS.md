@@ -75,7 +75,7 @@ docker compose up -d postgres qdrant
    the pull request's AI usage table.
 
 M1 grades the pull request with `docs/REVIEW_RUBRIC.md` and merges it at 8/10 or more with no item under 6. Push
-fixes to the same branch.
+fixes to the same branch. Only the repository owner merges into `main`.
 
 Your report sections come in a separate pull request from the same kind of branch, `m<n>-report`, by
 Sat 5 Dec 2026 12:00.

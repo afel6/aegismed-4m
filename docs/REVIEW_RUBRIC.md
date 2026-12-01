@@ -36,7 +36,12 @@ its own.
 A pull request into a member's own branch runs that branch's copy of the workflows, so it can put a passing `ownership`
 check on the same commit as the member's pull request into `main`: the checks alone do not show that the guard passed.
 M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last commit (a
-new push starts them over):
+new push starts them over).
+
+First, from a clean checkout of `main`, with Postgres up and `POSTGRES_URL` and `POSTGRES_OWNER_URL` set, run
+`python scripts/grade_pr.py <number>`. It runs steps 1–3 below and prints PASS, FAIL or N-A for each of its checks; it
+exits 0 only when none fails, and it runs no code of the pull request before `main`'s ownership check passes. Step 4
+stays a read of the commit list. The manual steps below are the fallback when the script cannot run.
 
 1. The pull request's base branch is `main`. Close any pull request whose base is another branch, and look for other
    open pull requests with the same head commit.

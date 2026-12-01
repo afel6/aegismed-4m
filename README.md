@@ -39,7 +39,7 @@ M1 updates this table as pull requests merge.
 | Contracts: data models, constants, interfaces, test fakes | `src/core/` | M1 | Done, frozen |
 | HTTP and SSE API contract | `docs/contracts/api.md` | M1 | Done, frozen |
 | Database schema, roles and row-level security | `src/data/schema.sql`, `infra/postgres/`, `docker-compose.yml` | M1 | Done |
-| CI, ownership check, PR template, review rubric | `.github/`, `scripts/check_ownership.py`, `docs/REVIEW_RUBRIC.md` | M1 | Done |
+| CI, ownership check, merge check, PR template, review rubric | `.github/`, `scripts/check_ownership.py`, `scripts/grade_pr.py`, `docs/REVIEW_RUBRIC.md` | M1 | Done |
 | Synthetic EHR + PubMedQA loader | `src/data/load_ehr_data.py` | M2 | Stub; acceptance tests pending |
 | Tenant-filtered retrieval, Vanilla RAG baseline, RAGAS script | `src/rag/tenant_rag.py`, `eval/baselines/vanilla_rag.py`, `eval/run_ragas.py` | M3 | Stub; acceptance tests pending |
 | Lab-report parser and test images | `src/vision/vision_parser.py`, `scripts/make_lab_images.py` | M4 | Stub; acceptance tests pending |
@@ -84,4 +84,4 @@ local Ollama at `OLLAMA_BASE_URL`.
 ## Team
 
 Roles and task owners: [`docs/ROLES.md`](docs/ROLES.md). Members (and their coding agents) start at
-[`AGENTS.md`](AGENTS.md).
+[`AGENTS.md`](AGENTS.md). Only the repository owner merges into `main`.
