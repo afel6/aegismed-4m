@@ -19,7 +19,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements*.txt
+          # Each job hashes different files, so each keeps its own pip cache: lint's ruff-only cache never
+          # takes the key under which the test job saves the full install.
+          cache-dependency-path: requirements-dev.txt
       - name: Install ruff (the version pinned in requirements-dev.txt)
         run: python -m pip install "$(grep -E '^ruff' requirements-dev.txt)"
       - run: python -m ruff check .
@@ -88,7 +90,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: requirements.txt
       - name: Install pyyaml (the version pinned in requirements.txt)
         run: python -m pip install "$(grep -E '^pyyaml' requirements.txt)"
       - run: python scripts/check_ownership.py --branch "$GITHUB_HEAD_REF" --base "origin/$GITHUB_BASE_REF"
