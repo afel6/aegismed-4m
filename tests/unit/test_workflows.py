@@ -1,5 +1,6 @@
 """The CI workflows: the ownership check reads a pull request's files without running its code."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -28,10 +29,13 @@ def test_ownership_runs_on_pull_request_target_with_a_read_only_token():
 
 
 def test_ownership_checks_out_the_base_and_interpolates_nothing_into_run():
+    """Only the base is checked out: no step moves the worktree to the pull request's commits."""
     for step in _steps(_load("ownership.yml")):
         if step.get("uses", "").startswith("actions/checkout@"):
             assert not {"ref", "repository"} & set(step.get("with", {})), step
-        assert "${{" not in step.get("run", ""), step
+        run = step.get("run", "")
+        assert "${{" not in run, step
+        assert not re.search(r"\b(checkout|switch|reset|worktree)\b|FETCH_HEAD", run), step
 
 
 def test_ownership_names_the_author_and_owner_to_the_guard():
@@ -40,6 +44,14 @@ def test_ownership_names_the_author_and_owner_to_the_guard():
     assert "${{ github.repository_owner }}" in guard["env"].values()
     for flag in ("--branch", "--base", "--head", "--author", "--owner"):
         assert flag in guard["run"], flag
+
+
+def test_ownership_compares_the_base_tip_with_the_head_the_event_names():
+    [guard] = [step for step in _steps(_load("ownership.yml")) if "check_ownership.py" in step.get("run", "")]
+    assert '--base="$GITHUB_SHA"' in guard["run"]
+    assert '--head="$HEAD_SHA"' in guard["run"]
+    assert guard["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert guard["env"]["BRANCH"] == "${{ github.event.pull_request.head.ref }}"
 
 
 def test_ci_aggregate_needs_lint_test_and_secrets():
