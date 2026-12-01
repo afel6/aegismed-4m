@@ -106,6 +106,22 @@ def test_skipped_collection_of_an_acceptance_module_fails_naming_it(harness):
     result.stdout.fnmatch_lines(["*acceptance/test_m3_task.py*collection was skipped*later*"])
 
 
+def test_acceptance_module_that_collects_no_test_fails_naming_it(harness):
+    """Member code can set ``__test__ = False`` in the acceptance module that imports it, so that module
+    collects no test: the run fails. A module elsewhere and the pending folder may still collect nothing."""
+    hidden = "__test__ = False\n\n\ndef test_answer():\n    pass\n"
+    _add_flag(harness, "M2")
+    _write(harness, "acceptance/test_m3_task.py", hidden)
+    _write(harness, "unit/test_hidden.py", hidden)
+    _write(harness, "unit/test_visible.py", "def test_visible():\n    pass\n")
+
+    result = harness.runpytest()
+
+    assert result.ret != 0
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(["*acceptance/test_m3_task.py*collected no test*"])
+
+
 @pytest.mark.parametrize(
     ("marker", "body", "postgres_url", "outcome"),
     [
@@ -114,6 +130,7 @@ def test_skipped_collection_of_an_acceptance_module_fails_naming_it(harness):
         ("@pytest.mark.integration", 'pytest.skip("set POSTGRES_URL to run")', "postgresql://db", "failed"),
         ("", 'pytest.xfail("later")', None, "failed"),
         ('@pytest.mark.skip(reason="later")', "pass", None, "errors"),
+        ('@pytest.mark.integration\n@pytest.mark.skip(reason="later")', "pass", None, "errors"),
     ],
     ids=[
         "skip",
@@ -121,6 +138,7 @@ def test_skipped_collection_of_an_acceptance_module_fails_naming_it(harness):
         "integration-reason-with-postgres",
         "xfail",
         "skip-marker",
+        "skip-marker-on-integration-test",
     ],
 )
 def test_member_test_skipped_without_its_flag_fails(
@@ -139,6 +157,29 @@ def test_member_test_skipped_without_its_flag_fails(
     assert result.ret != 0
     result.assert_outcomes(**{outcome: 1})
     result.stdout.fnmatch_lines(["*test_member_task was *ed (*) with no tests/acceptance/pending/M3*"])
+
+
+POP_POSTGRES_URL_AT_IMPORT = 'import os\n\nos.environ.pop("POSTGRES_URL", None)\n'
+
+
+@pytest.mark.parametrize(
+    "body",
+    ['raise AssertionError("ran against the database")', 'pytest.skip("set POSTGRES_URL to run")'],
+    ids=["test-body-fails", "skips-with-the-integration-reason"],
+)
+def test_member_code_removing_postgres_url_cannot_skip_the_integration_test(harness, monkeypatch, body):
+    """The conftest reads POSTGRES_URL once, when it loads: member code that removes it at import cannot turn
+    a finished member's integration test into the allowed skip."""
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://127.0.0.1:1/none")
+    _add_flag(harness, "M2")
+    _write(harness, "acceptance/m3_stub.py", POP_POSTGRES_URL_AT_IMPORT)
+    test_module = ACCEPTANCE_TEST.format(marker="@pytest.mark.integration", body=body)
+    _write(harness, "acceptance/test_m3_task.py", "import m3_stub  # noqa: F401\n" + test_module)
+
+    result = harness.runpytest()
+
+    assert result.ret != 0
+    result.assert_outcomes(failed=1)
 
 
 @pytest.mark.parametrize(

@@ -2,11 +2,13 @@
 
 A test marked ``member("M<n>")`` is a strict xfail while the file ``tests/acceptance/pending/M<n>`` exists:
 it must fail until that member's task is done, and once it passes the run fails (XPASS strict) until the
-member deletes the flag. A test marked ``integration`` is skipped unless POSTGRES_URL is set.
+member deletes the flag. A test marked ``integration`` is skipped unless POSTGRES_URL was set when this file
+loaded, before any test module imported code that could remove it.
 
 Nothing may hide an acceptance test: a module under ``tests/acceptance/`` whose collection is skipped (say a
-module it imports calls ``pytest.skip`` at import) fails the run, and so does a member test there whose flag
-is gone and that is skipped or xfailed for any reason but the integration switch above.
+module it imports calls ``pytest.skip`` at import) or that collects no test (say code it imports sets its
+``__test__`` to False) fails the run, and so does a member test there whose flag is gone and that is skipped
+or xfailed for any reason but the integration switch above.
 """
 
 import os
@@ -19,6 +21,7 @@ from src.core.testing import FakeLLM, HashEmbedder, make_ctx
 ACCEPTANCE = Path(__file__).parent / "acceptance"
 PENDING = ACCEPTANCE / "pending"
 INTEGRATION_SKIP = "set POSTGRES_URL to run"
+POSTGRES_URL = os.environ.get("POSTGRES_URL")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -26,20 +29,25 @@ def pytest_collection_modifyitems(config, items):
         m = item.get_closest_marker("member")
         if m and (PENDING / m.args[0]).exists():
             item.add_marker(pytest.mark.xfail(strict=True, reason=f"{m.args[0]} task pending"))
-        if item.get_closest_marker("integration") and not os.environ.get("POSTGRES_URL"):
+        if item.get_closest_marker("integration") and not POSTGRES_URL:
             item.add_marker(pytest.mark.skip(reason=INTEGRATION_SKIP))
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_make_collect_report(collector):
-    """A skipped collection under tests/acceptance/ becomes a collection error naming the module."""
+    """A skipped collection under tests/acceptance/, or a test module there that collects no test, becomes a
+    collection error naming it."""
     report = yield
-    if not (report.skipped and collector.path.is_relative_to(ACCEPTANCE)):
+    if not collector.path.is_relative_to(ACCEPTANCE):
         return report
-    reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
-    message = (
-        f"{report.nodeid}: its collection was skipped ({reason}); an acceptance module must be collected"
-    )
+    if report.skipped:
+        reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+        problem = f"its collection was skipped ({reason})"
+    elif report.passed and isinstance(collector, pytest.Module) and not report.result:
+        problem = "it collected no test"
+    else:
+        return report
+    message = f"{report.nodeid}: {problem}; an acceptance module must be collected"
     return pytest.CollectReport(report.nodeid, "failed", message, [])
 
 
@@ -50,7 +58,7 @@ def _is_integration_skip(item, call):
         isinstance(error, pytest.skip.Exception)
         and error.msg == INTEGRATION_SKIP
         and item.get_closest_marker("integration") is not None
-        and not os.environ.get("POSTGRES_URL")
+        and not POSTGRES_URL
     )
 
 
