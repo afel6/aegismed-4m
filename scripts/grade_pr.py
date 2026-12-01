@@ -76,7 +76,7 @@ PULL_REQUEST_EVENT = "pull_request"
 BASE_CHANGES = frozenset({"base_ref_changed", "automatic_base_change_succeeded"})
 COMPLETED = "completed"
 SUCCESS = "success"
-NEW_BRANCH = "push your work to a new branch and open a new pull request from it"
+NEW_BRANCH_ADVICE = "push your work to a new branch and open a new pull request from it"
 PASS, FAIL, NOT_APPLICABLE = "PASS", "FAIL", "N-A"
 STEPS = {
     1: "main",
@@ -196,11 +196,14 @@ def read_repository(run) -> tuple[str, str]:
     return login, name
 
 
+def _fields(fields: list[str]) -> list[str]:
+    """The `-f <field>` arguments that make gh api send each field as a query parameter of a GET."""
+    return [arg for field in fields for arg in ("-f", field)]
+
+
 def _read_list(run, path: str, fields: list[str], what: str) -> list[dict]:
     """Every item of a GitHub API list, all pages read; StepFailed naming `what` on any other reply."""
-    cmd = [*LIST_READ, path]
-    for field in [*fields, f"per_page={PAGE}"]:
-        cmd += ["-f", field]
+    cmd = [*LIST_READ, path, *_fields([*fields, f"per_page={PAGE}"])]
     pages = _json(_output(run, cmd, f"cannot read {what}"))
     if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
         raise StepFailed(f"gh gave an unexpected list of {what}")
@@ -224,11 +227,11 @@ def _check_branch_pull_requests(run, number: int, branch: str, owner: str) -> No
         base = pr.get("base")
         ref = base.get("ref") if isinstance(base, dict) else None
         if ref != MAIN:
-            raise StepFailed(f"#{other} from {branch} has base {_shown(ref)}, not main: {NEW_BRANCH}")
+            raise StepFailed(f"#{other} from {branch} has base {_shown(ref)}, not main: {NEW_BRANCH_ADVICE}")
         path = f"repos/{{owner}}/{{repo}}/issues/{other}/events"
         events = _read_list(run, path, [], f"the events of #{other}")
         if any(event.get("event") in BASE_CHANGES for event in events):
-            raise StepFailed(f"#{other} from {branch} had its base changed: {NEW_BRANCH}")
+            raise StepFailed(f"#{other} from {branch} had its base changed: {NEW_BRANCH_ADVICE}")
 
 
 def _check_pushers(run, pr: dict[str, str], owner: str) -> None:
@@ -245,7 +248,7 @@ def _check_pushers(run, pr: dict[str, str], owner: str) -> None:
         if not isinstance(login, str) or login.casefold() not in allowed:
             raise StepFailed(
                 f"{_shown(login)} pushed to {branch}, which only {author} (the author) "
-                f"and {owner} (the owner) may push to: {NEW_BRANCH}"
+                f"and {owner} (the owner) may push to: {NEW_BRANCH_ADVICE}"
             )
     if not any(push.get("after") == pr["headRefOid"] for push in pushes):
         raise StepFailed(f"GitHub lists no push of {pr['headRefOid'][:SHORT]} to {branch}: push a new commit")
@@ -298,19 +301,8 @@ def run_guard(run, pr: dict[str, str], main_commit: str, owner: str) -> str:
 def _workflow_runs(run, head: str) -> list[dict]:
     """The pull request workflow runs of the head commit; StepFailed when gh's reply has another shape or more
     runs than one page holds."""
-    cmd = [
-        "gh",
-        "api",
-        "-X",
-        "GET",
-        "repos/{owner}/{repo}/actions/runs",
-        "-f",
-        f"head_sha={head}",
-        "-f",
-        f"event={PULL_REQUEST_EVENT}",
-        "-f",
-        f"per_page={PAGE}",
-    ]
+    fields = [f"head_sha={head}", f"event={PULL_REQUEST_EVENT}", f"per_page={PAGE}"]
+    cmd = ["gh", "api", "-X", "GET", "repos/{owner}/{repo}/actions/runs", *_fields(fields)]
     reply = _json(_output(run, cmd, "cannot read the workflow runs"))
     total = reply.get("total_count") if isinstance(reply, dict) else None
     runs = reply.get("workflow_runs") if isinstance(reply, dict) else None
