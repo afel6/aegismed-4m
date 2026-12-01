@@ -63,9 +63,11 @@ prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the fir
 
 It exits 0 only when no step fails. Then read the commit list,
 `git log --format='%h %s' refs/remotes/origin/main..<head sha>`: it holds only the member's own work on their own files.
-Merge only with the command grade_pr printed last, `gh pr merge <number> --squash --match-head-commit <sha>`. If gh
-refuses because the merge needs the owner's ruleset bypass, add `--admin` and keep `--match-head-commit`. Never use the
-web merge button, never `--auto`.
+Merge only with the command grade_pr printed last,
+`gh api -X PUT repos/afel6/aegismed-4m/pulls/<number>/merge -f merge_method=squash -f sha=<sha>`, `<sha>` being the
+full head commit id. GitHub refuses that merge unless the pull request's head is still `<sha>`, so only the graded
+commit is merged. `gh pr merge` is refused under this repository's rulesets. Never use the web merge button, never
+auto-merge.
 
 When grade_pr cannot run, check the same by hand, naming commits by full ref or commit id only, from a clean checkout
 of `main`. A branch or base name that only looks right (a letter of another alphabet, a zero-width space) does not
@@ -135,5 +137,5 @@ The first line is `<head sha>` and the second `<head branch>`. Go on only when t
 
 7. `git ls-tree refs/grade/pr-<number> -- tests/acceptance/pending/M<n>` prints nothing once the member claims the
    task. Then read the commit list (`git log --format='%h %s' refs/remotes/origin/main..refs/grade/pr-<number>`): it
-   holds only the member's own work on their own files, as above. Merge with the command above, `<sha>` being the head
-   commit.
+   holds only the member's own work on their own files, as above. Merge with the command above, `<sha>` being
+   `<head sha>`.
