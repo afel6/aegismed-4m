@@ -1,6 +1,8 @@
 """Ownership guard: which files a pull request from a member's branch may change."""
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -541,6 +543,40 @@ def test_main_fails_in_one_line_when_git_cannot_start(monkeypatch, capsys):
     assert main(["--branch", "m3-rag", "--base", "HEAD"]) == 1
     [line] = capsys.readouterr().err.splitlines()
     assert line.startswith("cannot run git: ")
+
+
+class ClosedOutput:
+    """A standard output whose reader has gone, as a pipe into a program that already exited."""
+
+    def write(self, text):
+        return len(text)
+
+    def flush(self):
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+def test_violations_that_cannot_be_written_fail_in_one_stderr_line(monkeypatch, capsys):
+    """Written to a pipe, the lines wait in a buffer: the error shows when they are flushed."""
+    _changes(monkeypatch, "src/core/schemas.py")
+    monkeypatch.setattr("sys.stdout", ClosedOutput())
+    assert main(["--branch", "m7-x", "--base", "HEAD"]) == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert line.startswith("cannot write the output: ")
+
+
+def test_program_with_a_closed_output_ends_in_one_line_and_exit_1(repo):
+    """Run as a program, the exit's flush of the lines the pipe refused prints no traceback either."""
+    _commit_acceptance_test_edit(repo)
+    read, write = os.pipe()
+    os.close(read)
+    guard = [sys.executable, str(ROOT / "scripts" / "check_ownership.py"), "--branch=m3-rag", "--base=HEAD~1"]
+    try:
+        result = subprocess.run(guard, cwd=repo, stdout=write, stderr=subprocess.PIPE, text=True, timeout=120)
+    finally:
+        os.close(write)
+    assert result.returncode == 1
+    [line] = result.stderr.splitlines()
+    assert line.startswith("cannot write the output: ")
 
 
 @pytest.mark.parametrize(

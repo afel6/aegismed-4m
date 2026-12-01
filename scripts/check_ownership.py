@@ -19,6 +19,7 @@ Run locally, --head defaults to HEAD and the author check is left out:
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -228,10 +229,24 @@ def main(argv: list[str]) -> int:
         lines = _check(args)
     except GuardError as error:
         return _fail(str(error))
-    for line in lines:
-        print(printable(line))
+    try:
+        for line in lines:
+            print(printable(line))
+        sys.stdout.flush()  # a pipe buffers the lines: a closed one fails here, not at exit
+    except OSError as error:
+        return _fail(f"cannot write the output: {error}")
     return 1 if lines else 0
 
 
+def exit_with(code: int) -> None:
+    """Exit with code. main already reported a closed standard output in one line, so point it at the null
+    device: the exit's flush of the lines it refused then prints no traceback."""
+    try:
+        sys.stdout.flush()
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    sys.exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    exit_with(main(sys.argv[1:]))

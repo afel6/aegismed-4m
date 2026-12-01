@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # run as a file, only scripts/ is on the import path
     sys.path.insert(0, str(ROOT))
 
-from scripts.check_ownership import PENDING_DIR, member_from_branch, printable  # noqa: E402
+from scripts.check_ownership import PENDING_DIR, exit_with, member_from_branch, printable  # noqa: E402
 
 MAIN = "main"
 MAIN_REF = "refs/heads/main"
@@ -326,12 +326,16 @@ def main(argv: list[str], run=subprocess.run) -> int:
     parser = argparse.ArgumentParser(description="Grade a member's pull request from a checkout of main.")
     parser.add_argument("number", type=_pr_number, help="the pull request's number, e.g. 12")
     number = parser.parse_args(argv).number
-    head = grade(run, number)
-    if head is None:
+    try:
+        head = grade(run, number)
+        if head is None:
+            return 1
+        _say(f"merge with: gh pr merge {number} --squash --match-head-commit {head}")
+    except OSError as error:  # standard output is closed: each program call turns its own OSError into a FAIL
+        print(printable(f"cannot write the output: {error}"), file=sys.stderr)
         return 1
-    _say(f"merge with: gh pr merge {number} --squash --match-head-commit {head}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    exit_with(main(sys.argv[1:]))

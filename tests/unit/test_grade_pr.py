@@ -493,6 +493,32 @@ def test_control_characters_print_as_escapes(capsys, answers, pr, shown):
     assert all(ch.isprintable() for ch in out.replace("\n", "")), "no control character reaches the terminal"
 
 
+class ClosedOutput:
+    """A standard output whose reader has gone, as a pipe into a program that already exited."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def write(self, text):
+        raise self.error
+
+    def flush(self):
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [BrokenPipeError(32, "Broken pipe"), OSError(22, "Invalid argument")],
+    ids=["broken-pipe", "invalid"],
+)
+@pytest.mark.parametrize("pr", [{}, {"state": "MERGED"}], ids=["passing", "failing"])
+def test_output_that_cannot_be_written_fails_in_one_stderr_line(capsys, monkeypatch, error, pr):
+    monkeypatch.setattr(sys, "stdout", ClosedOutput(error))
+    assert main(["12"], run=Fake(pr=pr)) == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert line.startswith("cannot write the output: ")
+
+
 @pytest.mark.parametrize("argument", ["0", "-1", "12a", "١٢", ""])
 def test_pull_request_number_must_be_a_positive_number(argument):
     with pytest.raises(SystemExit) as exit_info:
