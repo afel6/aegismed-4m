@@ -67,7 +67,8 @@ docker compose up -d postgres qdrant
    `--runxfail` to see real failures and tracebacks.
 3. When every one of them passes, delete your flag file. They must now show `PASSED`; a test that passes while the
    flag is still there fails the run as `XPASS(strict)`.
-4. `python -m ruff check .` is clean and `python -m pytest` is green.
+4. `python -m ruff check .` is clean and `python -m pytest` is green (M7: `python -m pytest --ignore=tests/security`
+   until M1's core lands; your card says how to list the security tests that still fail).
 5. Push the branch and open a pull request to `main`. Fill every section of the template
    (`.github/pull_request_template.md`), including the pasted `pytest` output.
 6. In the same pull request, add one AI usage row per tool you used to `docs/ai_usage/M<n>.md`, the same rows as

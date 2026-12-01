@@ -406,7 +406,7 @@ Never listed for M2–M7: `src/core/**`, `tests/acceptance/test_*.py`, `tests/ac
 - [ ] **Step 1: Failing tests:** `test_branch_names` (`m3-rag`→M3, `core-x`→M1, `main`/`patch-1`/`M3-rag`/`m8-x`→None) ·
   `test_member_may_edit_own_files` → [] · `test_member_editing_acceptance_test_is_violation` *(Review Focus 1)* ·
   `test_member_may_delete_own_pending_flag_not_others` · `test_unknown_branch_fails_closed` (main returns 1 with message
-  "branch must be named m<n>-<topic>, e.g. m3-rag") *(Review Focus 2)* · `test_m1_unrestricted`.
+  "branch must be named m<n>-<topic>, topic in lowercase letters, digits and hyphens, e.g. m3-rag") *(Review Focus 2)* · `test_m1_unrestricted`.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement.
 - [ ] **Step 4:** `ci.yml` on `pull_request` + `push` to main, Python 3.12, pip cache, jobs: `lint` (ruff check), `test`
   (postgres:16 service; run schema + roles via psql; env POSTGRES_URL/OWNER_URL; `pytest --cov=src --cov=eval --cov=scripts`),
