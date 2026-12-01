@@ -350,6 +350,8 @@ def check_ci(run, number: int, pr: dict[str, str], repository: str, owner: str) 
     ids = [item.get("id") for item in runs]
     if not all(type(run_id) is int for run_id in ids):
         raise StepFailed("gh gave a workflow run without an id")
+    if repeated := [run_id for run_id in ids if ids.count(run_id) > 1]:
+        raise StepFailed(f"gh gave two workflow runs with id {repeated[0]}")
     newest = max(runs, key=lambda item: item["id"])
     if newest.get("status") != COMPLETED:
         raise StepFailed(f"ci is {_shown(newest.get('status'))}, not completed: re-run once it completes")

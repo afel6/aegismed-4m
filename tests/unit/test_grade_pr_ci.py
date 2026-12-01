@@ -54,6 +54,7 @@ def test_workflow_runs_are_read_for_the_head_commit_and_the_pull_request_event(c
         (workflow_runs(ci_run(9, conclusion="failure"), ci_run(7)), "ci failure"),
         (workflow_runs(ci_run("7")), "without an id"),
         (workflow_runs(ci_run(True)), "without an id"),
+        (workflow_runs(ci_run(7), ci_run(7, conclusion="failure")), "gh gave two workflow runs with id 7"),
         (workflow_runs(ci_run(), total=101), "too many workflow runs to read (101)"),
         (json.dumps({"total_count": True, "workflow_runs": [ci_run()]}), "unexpected"),
         (json.dumps({"total_count": 1, "workflow_runs": {}}), "unexpected"),
@@ -84,6 +85,7 @@ def test_workflow_runs_are_read_for_the_head_commit_and_the_pull_request_event(c
         "newest-failed-listed-first",
         "id-text",
         "id-bool",
+        "same-id-twice",
         "over-100",
         "count-not-a-number",
         "runs-not-a-list",
@@ -109,8 +111,9 @@ def test_newest_ci_run_for_the_head_branch_must_have_succeeded(capsys, reply, de
         workflow_runs(ci_run(7, conclusion="failure"), ci_run(9)),
         workflow_runs(ci_run(9), ci_run(11, path=".github/workflows/lint.yml", conclusion="failure")),
         workflow_runs(ci_run(9), *[ci_run(20 + n, head_branch="m3-other") for n in range(98)], total=100),
+        workflow_runs(ci_run(9), ci_run(9, path=".github/workflows/lint.yml", conclusion="failure")),
     ],
-    ids=["newest-passed", "other-workflow-failed", "full-page"],
+    ids=["newest-passed", "other-workflow-failed", "full-page", "same-id-on-another-workflow"],
 )
 def test_newest_passing_ci_run_passes_step_6(capsys, reply):
     code, lines = grade(Fake(answers={"runs": done(reply)}), capsys)
