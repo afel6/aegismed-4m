@@ -235,3 +235,19 @@ def test_main_prints_one_line_per_violation(repo, capsys):
 def test_main_fails_closed_when_git_fails(repo, capsys):
     assert main(["--branch", "m3-rag", "--base", "no-such-ref"]) == 1
     assert len(capsys.readouterr().err.strip().splitlines()) == 1
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"[]", b"M3:\n", b"\xff", b"M3: src/*\n", b"M3: [1]\n", b"[" * 2000 + b"]" * 2000],
+    ids=["empty", "list", "no-globs", "not-utf8", "glob-not-in-list", "glob-not-text", "too-deep"],
+)
+def test_main_fails_closed_on_bad_ownership_file(content, tmp_path, monkeypatch, capsys):
+    """A file that is not a map of member to a list of globs ends in one stderr line, not a traceback."""
+    bad = tmp_path / "OWNERSHIP.yaml"
+    bad.write_bytes(content)
+    monkeypatch.setattr("scripts.check_ownership.OWNERSHIP_FILE", bad)
+    assert main(["--branch", "m3-rag", "--base", "HEAD"]) == 1
+    err = capsys.readouterr().err.strip().splitlines()
+    assert len(err) == 1
+    assert "docs/OWNERSHIP.yaml" in err[0]

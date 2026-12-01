@@ -19,6 +19,7 @@ OWNERSHIP_FILE = Path(__file__).resolve().parents[1] / "docs" / "OWNERSHIP.yaml"
 MEMBER_BRANCH = re.compile(r"m([1-7])-[a-z0-9-]+")
 CORE_BRANCH = re.compile(r"core-[a-z0-9-]+")
 BRANCH_RULE = "branch must be named m<n>-<topic>, e.g. m3-rag"
+OWNERSHIP_RULE = "docs/OWNERSHIP.yaml must map each member to a list of globs, e.g. M3: [src/rag/**]"
 
 
 def member_from_branch(branch: str) -> str | None:
@@ -28,6 +29,13 @@ def member_from_branch(branch: str) -> str | None:
     if CORE_BRANCH.fullmatch(branch):
         return "M1"
     return None
+
+
+def _is_ownership(data: object) -> bool:
+    """True when data maps each member to a list of glob strings, the shape docs/OWNERSHIP.yaml must have."""
+    return isinstance(data, dict) and all(
+        isinstance(globs, list) and all(isinstance(glob, str) for glob in globs) for globs in data.values()
+    )
 
 
 def violations(member: str, changed: list[str], ownership: dict[str, list[str]]) -> list[str]:
@@ -69,8 +77,10 @@ def main(argv: list[str]) -> int:
         return _fail(BRANCH_RULE)
     try:
         ownership = yaml.safe_load(OWNERSHIP_FILE.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as error:
+    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
         return _fail(f"cannot read docs/OWNERSHIP.yaml: {error}")
+    if not _is_ownership(ownership):
+        return _fail(OWNERSHIP_RULE)
     try:
         changed = changed_files(args.base)
     except OSError as error:
