@@ -10,8 +10,9 @@
 # Need a new dependency? Name it in your pull request description; M1 adds it.
 
 # The GitHub login of each member, e.g. `M3: someuser`. When a member has a login here, only that login may open a
-# pull request from their branches (compared without regard to case). A member not listed is not checked.
-# M1 fills this from the registration sheet.
+# pull request from their branches (compared without regard to case). A member branch m2-m7 whose member has no
+# login here fails the guard on every pull request. M1 fills this from the registration sheet on main before
+# inviting anyone.
 logins: {}
 
 M2:

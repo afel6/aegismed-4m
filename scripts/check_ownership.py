@@ -2,15 +2,16 @@
 
 The branch name gives the member: m<n>-<topic> is M<n>, core-<topic> is M1. M1 may change any file; every
 other member only the files docs/OWNERSHIP.yaml lists for them, never a test settings file (conftest.py,
-pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) in any folder and
-in any letter case, and may delete a pending flag but never add or change one (a submodule or link in its
-place included). When the pull request's author and the repository owner are both given, a core-<topic> or
-m1-<topic> branch passes only for the owner. When the author is given and the `logins` map of
-docs/OWNERSHIP.yaml names a login for the branch's member, the author must be that login. A head with more
-than one merge base with the base is refused, because the three-dot diff then compares against one of them
-only. Every printed line shows each character that is not printable (ESC, CR, U+202E, ...) as its escape, and
-one its output's encoding lacks as its backslash escape. The ownership workflow runs the base branch's copy on
-every pull request:
+pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) in any folder and in
+any letter case, and may delete a pending flag but never add or change one (a submodule or link in its place
+included). When the pull request's author and the repository owner are both given, a core-<topic> or
+m1-<topic> branch passes only for the owner. When the author is given, it must be the login the `logins` map
+of docs/OWNERSHIP.yaml names for the branch's member: a member branch (M2-M7) fails when the map names none,
+and a core-<topic> or m1-<topic> branch is then checked against the owner only. A head with more than one
+merge base with the base is refused, because the three-dot diff then compares against one of them only. Every
+printed line shows each character that is not printable (ESC, CR, U+202E, ...) as its escape, and one its
+output's encoding lacks as its backslash escape. The ownership workflow runs the base branch's copy on every
+pull request:
 
     python scripts/check_ownership.py --branch m3-rag --base <base sha> --head <head sha>
         --author <pull request author> --owner <repository owner>
@@ -226,6 +227,8 @@ def _check(args: argparse.Namespace) -> list[str]:
         raise GuardError(RESERVED_RULE)
     ownership, logins = _load_ownership(OWNERSHIP_FILE)
     login = logins.get(member)
+    if args.author is not None and member != "M1" and login is None:
+        raise GuardError(f"docs/OWNERSHIP.yaml names no login for {member}: the owner adds it on main first")
     if args.author is not None and login is not None and login.casefold() != args.author.casefold():
         raise GuardError(f"branch {args.branch} belongs to {login}")
     changes = changed_files(args.base, args.head)

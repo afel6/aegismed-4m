@@ -510,12 +510,15 @@ def test_owner_branch_without_both_names_may_change_any_file(repo, names, capsys
     assert main(["--branch", "core-gateway", "--base", "HEAD~1", *names]) == 0
 
 
-def test_member_branch_is_checked_by_its_globs_whoever_opens_it(repo, capsys):
+def test_member_branch_is_checked_by_its_globs_whoever_opens_it(repo, logins, capsys):
+    """Even the repository owner, as the member's login, gets no exemption on a member branch."""
     (repo / OWNED["M3"][0]).write_text("built\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-a", "-m", "m3 work")
+    logins({"M3": "member3"})
     names = ["--author", "member3", "--owner", "owner"]
     assert main(["--branch", "m3-rag", "--base", "HEAD~1", *names]) == 0
     _commit_acceptance_test_edit(repo)
+    logins({"M3": "owner"})
     assert main(["--branch", "m3-rag", "--base", "HEAD~2", "--author", "owner", "--owner", "owner"]) == 1
     assert ACCEPTANCE_TEST["M3"] in capsys.readouterr().out
 
@@ -551,13 +554,40 @@ def test_branch_opened_by_another_login_than_the_members_fails_in_one_line(
 
 
 @pytest.mark.parametrize(
-    ("branch", "names"),
-    [("m3-rag", ["--author", "SomeUser"]), ("m4-vision", ["--author", "bob"]), ("m3-rag", [])],
-    ids=["login-in-other-case", "member-not-in-map", "no-author"],
+    "names",
+    [["--author", "alice"], ["--author", "Alice"], []],
+    ids=["login", "login-in-other-case", "no-author"],
 )
-def test_login_check_passes(repo, logins, branch, names):
-    logins({"M3": "someuser"})
-    assert main(["--branch", branch, "--base", "HEAD", *names]) == 0
+def test_login_check_passes_an_allowed_change(repo, logins, names):
+    logins({"M3": "alice"})
+    (repo / OWNED["M3"][0]).write_text("built\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-a", "-m", "m3 work")
+    assert main(["--branch", "m3-rag", "--base", "HEAD~1", *names, "--owner", "owner"]) == 0
+
+
+def no_login(member):
+    return f"docs/OWNERSHIP.yaml names no login for {member}: the owner adds it on main first"
+
+
+@pytest.mark.parametrize(
+    ("branch", "member_logins", "author", "member"),
+    [
+        ("m3-rag", {"M2": "bob"}, "bob", "M3"),
+        ("m4-vision", {"M3": "someuser"}, "bob", "M4"),
+        ("m7-ui", {"M2": "member2"}, "owner", "M7"),
+    ],
+    ids=["only-m2-named", "other-member-named", "repository-owner"],
+)
+def test_member_branch_without_a_login_fails_in_one_line(
+    repo, logins, branch, member_logins, author, member, capsys
+):
+    """Only the member's login ties a pull request's author to the member's branch: without one, any
+    collaborator could open it."""
+    logins(member_logins)
+    assert main(["--branch", branch, "--base", "HEAD", "--author", author, "--owner", "owner"]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.splitlines() == [no_login(member)]
+    assert captured.out == ""
 
 
 @pytest.mark.parametrize(
@@ -565,11 +595,14 @@ def test_login_check_passes(repo, logins, branch, names):
     [b"M3: [src/*]\n", b"M3: [src/*]\nlogins:\n", b"M3: [src/*]\nlogins: {}\n"],
     ids=["absent", "null", "empty"],
 )
-def test_main_accepts_an_empty_or_missing_logins_map(repo, content, tmp_path_factory, monkeypatch):
+def test_empty_or_missing_logins_map_names_no_login(repo, content, tmp_path_factory, monkeypatch, capsys):
+    """A member's local run, without --author, needs no login; a pull request's run fails closed."""
     path = tmp_path_factory.mktemp("rules") / "OWNERSHIP.yaml"
     path.write_bytes(content)
     monkeypatch.setattr("scripts.check_ownership.OWNERSHIP_FILE", path)
-    assert main(["--branch", "m3-rag", "--base", "HEAD", "--author", "bob"]) == 0
+    assert main(["--branch", "m3-rag", "--base", "HEAD"]) == 0
+    assert main(["--branch", "m3-rag", "--base", "HEAD", "--author", "bob"]) == 1
+    assert capsys.readouterr().err.splitlines() == [no_login("M3")]
 
 
 def test_main_fails_closed_when_git_fails(repo, capsys):
