@@ -1,9 +1,13 @@
 """Ownership guard: fails when a member's branch changes a file that member does not own.
 
 The branch name gives the member: m<n>-<topic> is M<n>, core-<topic> is M1. M1 may change any file; every
-other member only the files docs/OWNERSHIP.yaml lists for them, and never a conftest.py. When the pull
-request's author and the repository owner are both given, a core-<topic> or m1-<topic> branch passes only for
-the owner. The ownership workflow runs the base branch's copy on every pull request:
+other member only the files docs/OWNERSHIP.yaml lists for them, never a test settings file (conftest.py,
+pytest.ini, tox.ini, setup.cfg, pyproject.toml) in any folder, and may delete a pending flag but never add
+one. When the pull request's author and the repository owner are both given, a core-<topic> or m1-<topic>
+branch passes only for the owner. When the author is given and the `logins` map of docs/OWNERSHIP.yaml names
+a login for the branch's member, the author must be that login. A head with more than one merge base with the
+base is refused, because the three-dot diff then compares against one of them only. The ownership workflow
+runs the base branch's copy on every pull request:
 
     python scripts/check_ownership.py --branch m3-rag --base <base sha> --head <head sha>
         --author <pull request author> --owner <repository owner>
@@ -25,10 +29,21 @@ import yaml
 OWNERSHIP_FILE = Path(__file__).resolve().parents[1] / "docs" / "OWNERSHIP.yaml"
 MEMBER_BRANCH = re.compile(r"m([1-7])-[a-z0-9-]+")
 CORE_BRANCH = re.compile(r"core-[a-z0-9-]+")
+MEMBER_ID = re.compile(r"M[1-7]")
 CONFTEST = "conftest.py"
+# Files pytest loads into the run (conftest.py) or reads its settings from: each can hide tests.
+TEST_CONFIG_FILES = frozenset({CONFTEST, "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"})
+PENDING_DIR = "tests/acceptance/pending/"
+ADDED = "A"
+LOGINS = "logins"
 BRANCH_RULE = "branch must be named m<n>-<topic>, topic in lowercase letters, digits and hyphens, e.g. m3-rag"
 RESERVED_RULE = "branch core-<topic> / m1-<topic> is reserved for the repository owner"
 OWNERSHIP_RULE = "docs/OWNERSHIP.yaml must map each member to a list of globs, e.g. M3: [src/rag/**]"
+LOGINS_RULE = "docs/OWNERSHIP.yaml logins must map a member to a GitHub login, e.g. M3: someuser"
+
+
+class GuardError(Exception):
+    """A reason the check fails before it can compare any file, as one line."""
 
 
 def member_from_branch(branch: str) -> str | None:
@@ -47,40 +62,107 @@ def _is_ownership(data: object) -> bool:
     )
 
 
-def _is_conftest(path: str) -> bool:
-    """True for a file named conftest.py in any folder: pytest loads it into the run, so it can hide tests."""
-    return PurePosixPath(path).name == CONFTEST
+def _is_logins(data: object) -> bool:
+    """True when data maps member ids M1-M7 to non-empty login strings."""
+    return isinstance(data, dict) and all(
+        isinstance(member, str) and MEMBER_ID.fullmatch(member) and isinstance(login, str) and login
+        for member, login in data.items()
+    )
 
 
-def violations(member: str, changed: list[str], ownership: dict[str, list[str]]) -> list[str]:
+def _is_test_config(path: str) -> bool:
+    """True for a file that pytest loads into the run or reads its settings from, in any folder."""
+    return PurePosixPath(path).name in TEST_CONFIG_FILES
+
+
+def _is_pending_flag(path: str) -> bool:
+    return path.startswith(PENDING_DIR)
+
+
+def violations(
+    member: str,
+    changed: list[str],
+    ownership: dict[str, list[str]],
+    added: frozenset[str] | set[str] = frozenset(),
+) -> list[str]:
     """The changed paths the member may not change, in their order; M1 owns every file.
 
-    A path is refused when no glob of the member matches it, or when it is a conftest.py, even inside a glob.
-    Globs match case-sensitively on every platform, and `*` also matches `/`.
+    A path is refused when no glob of the member matches it, when it is a test settings file, even inside a
+    glob, or when the branch adds it (it is in `added`) under tests/acceptance/pending/: flags can only be
+    deleted. Globs match case-sensitively on every platform, and `*` also matches `/`.
     """
     if member == "M1":
         return []
     globs = ownership.get(member, [])
     return [
-        path for path in changed if _is_conftest(path) or not any(fnmatchcase(path, glob) for glob in globs)
+        path
+        for path in changed
+        if _is_test_config(path)
+        or (path in added and _is_pending_flag(path))
+        or not any(fnmatchcase(path, glob) for glob in globs)
     ]
 
 
-def changed_files(base: str, head: str = "HEAD") -> list[str]:
-    """Paths changed on head since it left base. A moved file counts as both its old and its new path."""
-    result = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}"],
-        capture_output=True,
-        check=True,
-        encoding="utf-8",
-        errors="replace",
+def _git(args: list[str], failure: str) -> str:
+    """The output of git with these arguments; GuardError naming `failure` when git cannot run or fails."""
+    try:
+        result = subprocess.run(
+            ["git", *args], capture_output=True, check=True, encoding="utf-8", errors="replace"
+        )
+    except OSError as error:
+        raise GuardError(f"cannot run git: {error}") from error
+    except subprocess.CalledProcessError as error:
+        raise GuardError(f"{failure}: {error.stderr}") from error
+    return result.stdout
+
+
+def changed_files(base: str, head: str = "HEAD") -> list[tuple[str, str]]:
+    """(status, path) of each path changed on head since it left base; status A marks an added path.
+
+    A moved file counts as its old path (deleted) and its new path (added). Fails when the two commits have
+    more than one merge base.
+    """
+    bases = _git(["merge-base", "--all", base, head], f"cannot find the merge base of {base} and {head}")
+    if len(bases.split()) > 1:
+        raise GuardError(f"{base} and {head} have more than one merge base: rebase the branch onto {base}")
+    listing = _git(
+        ["diff", "--name-status", "--no-renames", "-z", f"{base}...{head}"],
+        f"cannot list the files changed between {base} and {head}",
     )
-    return [path for path in result.stdout.split("\0") if path]
+    fields = listing.split("\0")[:-1]
+    return list(zip(fields[0::2], fields[1::2], strict=True))
 
 
-def _violation_line(member: str, path: str) -> str:
-    if _is_conftest(path):
+def _load_ownership(path: Path) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """The member globs and the member logins of docs/OWNERSHIP.yaml; an absent or empty logins map is {}."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise GuardError(f"cannot read docs/OWNERSHIP.yaml: {error}") from error
+    try:
+        data = yaml.safe_load(text)
+    except Exception as error:  # the loader raises KeyError, IndexError and more on bad content
+        raise GuardError(f"cannot parse docs/OWNERSHIP.yaml: {error}") from error
+    if not isinstance(data, dict):
+        raise GuardError(OWNERSHIP_RULE)
+    globs = {member: value for member, value in data.items() if member != LOGINS}
+    if not _is_ownership(globs):
+        raise GuardError(OWNERSHIP_RULE)
+    logins = data.get(LOGINS)
+    logins = {} if logins is None else logins
+    if not _is_logins(logins):
+        raise GuardError(LOGINS_RULE)
+    return globs, logins
+
+
+def _violation_line(member: str, path: str, added: set[str]) -> str:
+    name = PurePosixPath(path).name
+    if name == CONFTEST:
         return f"{member} may not change {path}: keep fixtures inside the test module, never in a {CONFTEST}"
+    if name in TEST_CONFIG_FILES:
+        return f"{member} may not change {path}: pytest can read its settings from a {name} in any folder"
+    if path in added and _is_pending_flag(path):
+        return f"{member} may not add {path}: pending flags can only be deleted"
     return f"{member} may not change {path} (see docs/OWNERSHIP.yaml)"
 
 
@@ -100,33 +182,35 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: list[str]) -> int:
-    args = _parse_args(argv)
+def _check(args: argparse.Namespace) -> list[str]:
+    """One line per violation of the branch; GuardError when the check cannot pass at all."""
     member = member_from_branch(args.branch)
     if member is None:
-        return _fail(BRANCH_RULE)
+        raise GuardError(BRANCH_RULE)
+    for flag, commit in (("--base", args.base), ("--head", args.head)):
+        if not commit:
+            raise GuardError(f"{flag} is empty: name a commit")
     if member == "M1" and args.author is not None and args.owner is not None and args.author != args.owner:
-        return _fail(RESERVED_RULE)
+        raise GuardError(RESERVED_RULE)
+    ownership, logins = _load_ownership(OWNERSHIP_FILE)
+    login = logins.get(member)
+    if args.author is not None and login is not None and login.casefold() != args.author.casefold():
+        raise GuardError(f"branch {args.branch} belongs to {login}")
+    changes = changed_files(args.base, args.head)
+    added = {path for status, path in changes if status == ADDED}
+    found = violations(member, [path for _, path in changes], ownership, added)
+    return [_violation_line(member, path, added) for path in found]
+
+
+def main(argv: list[str]) -> int:
+    args = _parse_args(argv)
     try:
-        text = OWNERSHIP_FILE.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        return _fail(f"cannot read docs/OWNERSHIP.yaml: {error}")
-    try:
-        ownership = yaml.safe_load(text)
-    except Exception as error:  # the loader raises KeyError, IndexError and more on bad content
-        return _fail(f"cannot parse docs/OWNERSHIP.yaml: {error}")
-    if not _is_ownership(ownership):
-        return _fail(OWNERSHIP_RULE)
-    try:
-        changed = changed_files(args.base, args.head)
-    except OSError as error:
-        return _fail(f"cannot run git: {error}")
-    except subprocess.CalledProcessError as error:
-        return _fail(f"cannot list the files changed between {args.base} and {args.head}: {error.stderr}")
-    found = violations(member, changed, ownership)
-    for path in found:
-        print(_violation_line(member, path))
-    return 1 if found else 0
+        lines = _check(args)
+    except GuardError as error:
+        return _fail(str(error))
+    for line in lines:
+        print(line)
+    return 1 if lines else 0
 
 
 if __name__ == "__main__":

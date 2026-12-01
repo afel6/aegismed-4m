@@ -123,6 +123,7 @@ NEVER_OWNED = [
     "pytest.ini",
     "tox.ini",
 ]
+TEST_CONFIG_FILES = ["conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"]
 BRANCH_RULE = "branch must be named m<n>-<topic>, topic in lowercase letters, digits and hyphens, e.g. m3-rag"
 RESERVED_RULE = "branch core-<topic> / m1-<topic> is reserved for the repository owner"
 
@@ -183,25 +184,49 @@ def test_member_may_not_edit_shared_files(member, ownership):
 
 
 @pytest.mark.parametrize("member", MEMBERS)
-def test_member_conftest_is_violation_even_inside_own_globs(member, ownership):
-    """A conftest.py loads into every run and can hide tests, so no member M2-M7 may add or change one."""
-    own = f"tests/fixtures/{member}/conftest.py"
-    nested = f"tests/fixtures/{member}/cases/conftest.py"
+def test_member_may_not_add_back_any_pending_flag(member, ownership):
+    """A flag added back turns the member's failing tests into expected failures, so it is refused."""
+    flags = [f"tests/acceptance/pending/{m}" for m in MEMBERS]
+    assert violations(member, flags, ownership, added=set(flags)) == flags
+
+
+def test_m1_may_add_pending_flags(ownership):
+    flags = [f"tests/acceptance/pending/{m}" for m in MEMBERS]
+    assert violations("M1", flags, ownership, added=set(flags)) == []
+
+
+@pytest.mark.parametrize("name", TEST_CONFIG_FILES)
+@pytest.mark.parametrize("member", MEMBERS)
+def test_member_test_config_file_is_violation_in_any_folder(member, name, ownership):
+    """pytest loads these files into the run or reads its settings from them, so they can hide tests:
+    no member M2-M7 may add or change one, not even inside their own globs."""
+    own = f"tests/fixtures/{member}/{name}"
+    nested = f"tests/fixtures/{member}/cases/{name}"
     assert violations(member, [OWNED[member][0], own, nested], ownership) == [own, nested]
 
 
-def test_m7_conftest_beside_security_tests_is_violation(ownership):
-    changed = ["tests/security/test_tenant_isolation.py", "tests/security/conftest.py", "ui/conftest.py"]
-    assert violations("M7", changed, ownership) == ["tests/security/conftest.py", "ui/conftest.py"]
+def test_m7_test_config_beside_security_tests_is_violation(ownership):
+    configs = [f"tests/security/{name}" for name in TEST_CONFIG_FILES]
+    changed = ["tests/security/test_tenant_isolation.py", *configs, "ui/conftest.py", "ui/pyproject.toml"]
+    assert violations("M7", changed, ownership) == changed[1:]
 
 
-def test_only_a_file_named_conftest_py_is_refused(ownership):
-    changed = [f"tests/fixtures/M3/{name}" for name in ("my_conftest.py", "conftest.json", "conftest.py.txt")]
+def test_only_a_file_named_like_a_test_config_is_refused(ownership):
+    names = (
+        "my_conftest.py",
+        "conftest.json",
+        "conftest.py.txt",
+        "pytest.ini.txt",
+        "old_tox.ini",
+        "setup.cfg.bak",
+    )
+    changed = [f"tests/fixtures/M3/{name}" for name in names]
     assert violations("M3", changed, ownership) == []
 
 
-def test_m1_may_change_any_conftest(ownership):
-    assert violations("M1", ["tests/conftest.py", "tests/fixtures/M3/conftest.py"], ownership) == []
+def test_m1_may_change_any_test_config(ownership):
+    changed = ["tests/conftest.py", *[f"tests/fixtures/M3/{name}" for name in TEST_CONFIG_FILES]]
+    assert violations("M1", changed, ownership) == []
 
 
 @pytest.mark.parametrize("branch", ["main", "patch-1", "M3-rag"])
@@ -289,6 +314,64 @@ def test_main_names_member_conftest_and_where_fixtures_go(repo, capsys):
     assert "inside the test module" in line
 
 
+def test_main_refuses_a_pending_flag_added_back(repo, capsys):
+    flag = "tests/acceptance/pending/M3"
+    _git(repo, "rm", "-q", flag)
+    _git(repo, "commit", "-q", "-m", "m3 done")
+    (repo / flag).write_text("", encoding="utf-8")
+    _git(repo, "add", flag)
+    _git(repo, "commit", "-q", "-m", "m3 flag back")
+    assert main(["--branch", "m3-rag", "--base", "HEAD~1"]) == 1
+    [line] = capsys.readouterr().out.splitlines()
+    assert flag in line
+    assert "pending flags can only be deleted" in line
+
+
+def test_main_names_a_test_config_file_of_a_member(repo, capsys):
+    path = "tests/security/pytest.ini"
+    (repo / path).parent.mkdir(parents=True)
+    (repo / path).write_text("[pytest]\naddopts = --deselect tests/security\n", encoding="utf-8")
+    _git(repo, "add", path)
+    _git(repo, "commit", "-q", "-m", "m7 settings")
+    assert main(["--branch", "m7-x", "--base", "HEAD~1"]) == 1
+    [line] = capsys.readouterr().out.splitlines()
+    assert path in line
+    assert "settings" in line
+
+
+def test_main_fails_closed_on_several_merge_bases(repo, capsys):
+    """Two merge bases (a criss-cross merge): the three-dot diff sees one, so a merge could hide a change."""
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / OWNED["M3"][0]).write_text("left\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-a", "-m", "left")
+    left = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "right", base)
+    (repo / "docs" / "ai_usage").mkdir(parents=True)
+    (repo / "docs" / "ai_usage" / "M3.md").write_text("right\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "right")
+    right = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "merge", "-q", "--no-edit", left)
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "--detach", left)
+    _git(repo, "merge", "-q", "--no-edit", right)
+    assert main(["--branch", "m3-rag", "--base", "HEAD", "--head", head]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    [line] = captured.err.splitlines()
+    assert "more than one merge base" in line
+
+
+@pytest.mark.parametrize("flag", ["--base", "--head"])
+def test_main_refuses_an_empty_commit_argument(repo, flag, capsys):
+    base = _git(repo, "rev-parse", "HEAD")
+    commits = {"--base": base, "--head": base, flag: ""}
+    assert main(["--branch", "m3-rag", *[f"{name}={value}" for name, value in commits.items()]]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.splitlines() == [f"{flag} is empty: name a commit"]
+    assert captured.out == ""
+
+
 def test_main_lists_changes_up_to_the_head_argument(repo, capsys):
     """--head names the commit to check, so a run checked out at the base still sees the branch's changes."""
     base = _git(repo, "rev-parse", "HEAD")
@@ -335,6 +418,58 @@ def test_member_branch_is_checked_by_its_globs_whoever_opens_it(repo, capsys):
     assert ACCEPTANCE_TEST["M3"] in capsys.readouterr().out
 
 
+@pytest.fixture
+def logins(ownership, tmp_path_factory, monkeypatch):
+    """Writes docs/OWNERSHIP.yaml with the given member logins beside the real globs, for main to read."""
+
+    def write(member_logins):
+        path = tmp_path_factory.mktemp("rules") / "OWNERSHIP.yaml"
+        path.write_text(yaml.safe_dump({**ownership, "logins": member_logins}), encoding="utf-8")
+        monkeypatch.setattr("scripts.check_ownership.OWNERSHIP_FILE", path)
+
+    return write
+
+
+@pytest.mark.parametrize(
+    ("branch", "member_logins", "names"),
+    [
+        ("m3-rag", {"M3": "someuser"}, ["--author", "bob", "--owner", "owner"]),
+        ("core-x", {"M1": "someuser"}, ["--author", "owner", "--owner", "owner"]),
+    ],
+    ids=["member", "owner-branch"],
+)
+def test_branch_opened_by_another_login_than_the_members_fails_in_one_line(
+    repo, logins, branch, member_logins, names, capsys
+):
+    logins(member_logins)
+    assert main(["--branch", branch, "--base", "HEAD", *names]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.splitlines() == [f"branch {branch} belongs to someuser"]
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize(
+    ("branch", "names"),
+    [("m3-rag", ["--author", "SomeUser"]), ("m4-vision", ["--author", "bob"]), ("m3-rag", [])],
+    ids=["login-in-other-case", "member-not-in-map", "no-author"],
+)
+def test_login_check_passes(repo, logins, branch, names):
+    logins({"M3": "someuser"})
+    assert main(["--branch", branch, "--base", "HEAD", *names]) == 0
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"M3: [src/*]\n", b"M3: [src/*]\nlogins:\n", b"M3: [src/*]\nlogins: {}\n"],
+    ids=["absent", "null", "empty"],
+)
+def test_main_accepts_an_empty_or_missing_logins_map(repo, content, tmp_path_factory, monkeypatch):
+    path = tmp_path_factory.mktemp("rules") / "OWNERSHIP.yaml"
+    path.write_bytes(content)
+    monkeypatch.setattr("scripts.check_ownership.OWNERSHIP_FILE", path)
+    assert main(["--branch", "m3-rag", "--base", "HEAD", "--author", "bob"]) == 0
+
+
 def test_main_fails_closed_when_git_fails(repo, capsys):
     assert main(["--branch", "m3-rag", "--base", "no-such-ref"]) == 1
     assert len(capsys.readouterr().err.strip().splitlines()) == 1
@@ -354,6 +489,12 @@ def test_main_fails_closed_when_git_fails(repo, capsys):
         b'M3: [!!int ""]\n',
         b'M3: [!!float ""]\n',
         b"M3: [!!timestamp x]\n",
+        b"M3: [src/*]\nlogins: someuser\n",
+        b"M3: [src/*]\nlogins: [someuser]\n",
+        b"M3: [src/*]\nlogins: {M3: 12345}\n",
+        b"M3: [src/*]\nlogins: {M3: yes}\n",
+        b"M3: [src/*]\nlogins: {M3: ''}\n",
+        b"M3: [src/*]\nlogins: {m3: someuser}\n",
     ],
     ids=[
         "empty",
@@ -367,6 +508,12 @@ def test_main_fails_closed_when_git_fails(repo, capsys):
         "empty-int",
         "empty-float",
         "bad-timestamp",
+        "logins-not-a-map",
+        "logins-a-list",
+        "login-a-number",
+        "login-a-bool",
+        "login-empty",
+        "login-of-no-member",
     ],
 )
 def test_main_fails_closed_on_bad_ownership_file(content, tmp_path, monkeypatch, capsys):
