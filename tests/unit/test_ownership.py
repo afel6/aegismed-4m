@@ -116,6 +116,8 @@ NEVER_OWNED = [
     f"{SECTIONS}/04_technical_architecture.md",
     f"{SECTIONS}/07_limitations_failure.md",
     "scripts/check_ownership.py",
+    "scripts/grade_pr.py",
+    "tests/unit/test_grade_pr.py",
     "requirements.txt",
     "requirements-dev.txt",
     "pyproject.toml",
@@ -123,7 +125,16 @@ NEVER_OWNED = [
     "pytest.ini",
     "tox.ini",
 ]
-TEST_CONFIG_FILES = ["conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"]
+TEST_CONFIG_FILES = [
+    "conftest.py",
+    "pytest.ini",
+    "tox.ini",
+    "setup.cfg",
+    "pyproject.toml",
+    "pytest.toml",
+    ".pytest.toml",
+    ".pytest.ini",
+]
 BRANCH_RULE = "branch must be named m<n>-<topic>, topic in lowercase letters, digits and hyphens, e.g. m3-rag"
 RESERVED_RULE = "branch core-<topic> / m1-<topic> is reserved for the repository owner"
 
@@ -219,6 +230,10 @@ def test_only_a_file_named_like_a_test_config_is_refused(ownership):
         "pytest.ini.txt",
         "old_tox.ini",
         "setup.cfg.bak",
+        "pytest.toml.bak",
+        "my.pytest.toml",
+        ".pytest.ini.txt",
+        "pytest_toml",
     )
     changed = [f"tests/fixtures/M3/{name}" for name in names]
     assert violations("M3", changed, ownership) == []
@@ -265,8 +280,8 @@ def _git(repo, *args):
 def repo(tmp_path, monkeypatch, logins):
     """A Git repository whose first commit holds M3's acceptance test and stub and the M3 and M4 flags.
 
-    main reads the real globs with an empty logins map, so filling the logins of docs/OWNERSHIP.yaml changes no
-    test's outcome.
+    main reads the real globs with an empty logins map, so filling the logins of docs/OWNERSHIP.yaml changes
+    no test's outcome.
     """
     logins({})
     flags = ["tests/acceptance/pending/M3", "tests/acceptance/pending/M4"]

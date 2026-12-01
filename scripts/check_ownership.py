@@ -2,12 +2,12 @@
 
 The branch name gives the member: m<n>-<topic> is M<n>, core-<topic> is M1. M1 may change any file; every
 other member only the files docs/OWNERSHIP.yaml lists for them, never a test settings file (conftest.py,
-pytest.ini, tox.ini, setup.cfg, pyproject.toml) in any folder, and may delete a pending flag but never add
-one. When the pull request's author and the repository owner are both given, a core-<topic> or m1-<topic>
-branch passes only for the owner. When the author is given and the `logins` map of docs/OWNERSHIP.yaml names
-a login for the branch's member, the author must be that login. A head with more than one merge base with the
-base is refused, because the three-dot diff then compares against one of them only. The ownership workflow
-runs the base branch's copy on every pull request:
+pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) in any folder, and may
+delete a pending flag but never add one. When the pull request's author and the repository owner are both
+given, a core-<topic> or m1-<topic> branch passes only for the owner. When the author is given and the
+`logins` map of docs/OWNERSHIP.yaml names a login for the branch's member, the author must be that login. A
+head with more than one merge base with the base is refused, because the three-dot diff then compares against
+one of them only. The ownership workflow runs the base branch's copy on every pull request:
 
     python scripts/check_ownership.py --branch m3-rag --base <base sha> --head <head sha>
         --author <pull request author> --owner <repository owner>
@@ -32,7 +32,18 @@ CORE_BRANCH = re.compile(r"core-[a-z0-9-]+")
 MEMBER_ID = re.compile(r"M[1-7]")
 CONFTEST = "conftest.py"
 # Files pytest loads into the run (conftest.py) or reads its settings from: each can hide tests.
-TEST_CONFIG_FILES = frozenset({CONFTEST, "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"})
+TEST_CONFIG_FILES = frozenset(
+    {
+        CONFTEST,
+        "pytest.ini",
+        ".pytest.ini",
+        "pytest.toml",
+        ".pytest.toml",
+        "tox.ini",
+        "setup.cfg",
+        "pyproject.toml",
+    }
+)
 PENDING_DIR = "tests/acceptance/pending/"
 ADDED = "A"
 LOGINS = "logins"
