@@ -12,9 +12,10 @@ from streams import CR, ESC, RLO, ClosedOutput
 from scripts.check_ownership import GuardError, main, member_from_branch, violations
 
 ROOT = Path(__file__).resolve().parents[2]
-MEMBERS = ["M2", "M3", "M4", "M5", "M6", "M7"]
+MEMBERS = ["M2", "M3", "M4", "M5", "M6", "M7", "M8"]
 SECTIONS = "docs/report/sections"
-# The Owned files of each task card (docs/tasks/M<n>.md), plus a file in the member's own fixtures folder.
+# The Owned files of each task card (docs/tasks/M<n>.md), plus a file in the member's own fixtures folder
+# (M8 has none).
 OWNED = {
     "M2": [
         "src/data/load_ehr_data.py",
@@ -82,6 +83,15 @@ OWNED = {
         "docs/ai_usage/M7.md",
         "tests/fixtures/M7/junit.xml",
     ],
+    "M8": [
+        "eval/baselines/flat_readmission.py",
+        "eval/run_all_benchmarks.py",
+        "eval/results/readmission_flat.json",
+        "eval/results/report_tables.md",
+        "tests/acceptance/pending/M8",
+        f"{SECTIONS}/05_6_readmission.md",
+        "docs/ai_usage/M8.md",
+    ],
 }
 ACCEPTANCE_TEST = {
     "M2": "tests/acceptance/test_m2_data.py",
@@ -90,8 +100,9 @@ ACCEPTANCE_TEST = {
     "M5": "tests/acceptance/test_m5_kg.py",
     "M6": "tests/acceptance/test_m6_sql.py",
     "M7": "tests/acceptance/test_m7_ui_security.py",
+    "M8": "tests/acceptance/test_m8_readmission.py",
 }
-# Files no member M2-M7 may change: contracts, acceptance tests and their inputs, CI, the guard, dependencies.
+# Files no member M2-M8 may change: contracts, acceptance tests and their inputs, CI, the guard, dependencies.
 NEVER_OWNED = [
     "src/core/schemas.py",
     "src/core/new_module.py",
@@ -103,7 +114,7 @@ NEVER_OWNED = [
     "eval/__init__.py",
     "eval/baselines/__init__.py",
     *ACCEPTANCE_TEST.values(),
-    "tests/acceptance/test_m8_new.py",
+    "tests/acceptance/test_m9_new.py",
     "tests/acceptance/attack_cases.yaml",
     "tests/conftest.py",
     "tests/fixtures/pubmedqa_sample.json",
@@ -157,7 +168,10 @@ def ownership():
         ("main", None),
         ("patch-1", None),
         ("M3-rag", None),
-        ("m8-x", None),
+        ("m8-x", "M8"),
+        ("m9-x", None),
+        ("m0-x", None),
+        ("m10-x", None),
         ("m3-", None),
         ("m3-Rag", None),
         ("m3-rag\n", None),
@@ -213,7 +227,7 @@ def test_m1_may_add_pending_flags(ownership):
 @pytest.mark.parametrize("member", MEMBERS)
 def test_member_test_config_file_is_violation_in_any_folder(member, name, ownership):
     """pytest loads these files into the run or reads its settings from them, so they can hide tests:
-    no member M2-M7 may add or change one, not even inside their own globs."""
+    no member M2-M8 may add or change one, not even inside their own globs."""
     own = f"tests/fixtures/{member}/{name}"
     nested = f"tests/fixtures/{member}/cases/{name}"
     assert violations(member, [OWNED[member][0], own, nested], ownership) == [own, nested]
@@ -565,6 +579,13 @@ def test_login_check_passes_an_allowed_change(repo, logins, names):
     assert main(["--branch", "m3-rag", "--base", "HEAD~1", *names, "--owner", "owner"]) == 0
 
 
+def test_the_last_members_login_opens_their_branch(repo, logins, capsys):
+    logins({"M8": "alice"})
+    names = ["--author", "alice", "--owner", "owner"]
+    assert main(["--branch", "m8-readmission", "--base", "HEAD", *names]) == 0
+    assert capsys.readouterr().err == ""
+
+
 def no_login(member):
     return f"docs/OWNERSHIP.yaml names no login for {member}: the owner adds it on main first"
 
@@ -575,8 +596,9 @@ def no_login(member):
         ("m3-rag", {"M2": "bob"}, "bob", "M3"),
         ("m4-vision", {"M3": "someuser"}, "bob", "M4"),
         ("m7-ui", {"M2": "member2"}, "owner", "M7"),
+        ("m8-readmission", {"M7": "bob"}, "bob", "M8"),
     ],
-    ids=["only-m2-named", "other-member-named", "repository-owner"],
+    ids=["only-m2-named", "other-member-named", "repository-owner", "last-member"],
 )
 def test_member_branch_without_a_login_fails_in_one_line(
     repo, logins, branch, member_logins, author, member, capsys
@@ -681,6 +703,7 @@ def test_program_prints_a_path_its_output_cannot_encode_as_escapes(repo):
         b"M3: [src/*]\nlogins: {M3: yes}\n",
         b"M3: [src/*]\nlogins: {M3: ''}\n",
         b"M3: [src/*]\nlogins: {m3: someuser}\n",
+        b"M3: [src/*]\nlogins: {M9: someuser}\n",
     ],
     ids=[
         "empty",
@@ -700,6 +723,7 @@ def test_program_prints_a_path_its_output_cannot_encode_as_escapes(repo):
         "login-a-bool",
         "login-empty",
         "login-of-no-member",
+        "login-after-the-last-member",
     ],
 )
 def test_main_fails_closed_on_bad_ownership_file(content, tmp_path, monkeypatch, capsys):

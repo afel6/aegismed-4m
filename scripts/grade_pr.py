@@ -25,7 +25,7 @@ exit code is 0 only when no step fails:
    at the head commit completed with success. grade_pr reads workflow runs, never check runs: a workflow
    on any branch can create a check run named ci on any commit. It then reads the head branch's pull
    requests and their events again, so one opened or moved to another base during grading is seen.
-7. On a member branch m2-m7 the head commit has no entry at tests/acceptance/pending/M<n>, so ci ran the
+7. On a member branch m2-m8 the head commit has no entry at tests/acceptance/pending/M<n>, so ci ran the
    member's acceptance tests as plain tests. N-A while any entry is there (a file, folder, link or
    submodule all leave the path in a checkout), and on core-* and m1-* branches.
 

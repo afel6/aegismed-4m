@@ -375,7 +375,7 @@ def test_branch_name_reaches_the_guard_as_one_argument(capsys):
     assert "--branch=m3-rag; echo owned" in fake.call("guard")[0]
 
 
-@pytest.mark.parametrize(("branch", "member"), [("m3-rag", "M3"), ("m7-ui", "M7")])
+@pytest.mark.parametrize(("branch", "member"), [("m3-rag", "M3"), ("m7-ui", "M7"), ("m8-readmission", "M8")])
 def test_flag_is_read_from_the_head_commit_without_a_checkout(capsys, branch, member):
     fake = Fake(pr={"headRefName": branch})
     grade(fake, capsys)

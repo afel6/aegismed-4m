@@ -6,7 +6,7 @@ pytest.ini, .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyprojec
 any letter case, and may delete a pending flag but never add or change one (a submodule or link in its place
 included). When the pull request's author and the repository owner are both given, a core-<topic> or
 m1-<topic> branch passes only for the owner. When the author is given, it must be the login the `logins` map
-of docs/OWNERSHIP.yaml names for the branch's member: a member branch (M2-M7) fails when the map names none,
+of docs/OWNERSHIP.yaml names for the branch's member: a member branch (M2-M8) fails when the map names none,
 and a core-<topic> or m1-<topic> branch is then checked against the owner only. A head with more than one
 merge base with the base is refused, because the three-dot diff then compares against one of them only. Every
 printed line shows each character that is not printable (ESC, CR, U+202E, ...) as its escape, and one its
@@ -33,9 +33,9 @@ from pathlib import Path, PurePosixPath
 import yaml
 
 OWNERSHIP_FILE = Path(__file__).resolve().parents[1] / "docs" / "OWNERSHIP.yaml"
-MEMBER_BRANCH = re.compile(r"m([1-7])-[a-z0-9-]+")
+MEMBER_BRANCH = re.compile(r"m([1-8])-[a-z0-9-]+")
 CORE_BRANCH = re.compile(r"core-[a-z0-9-]+")
-MEMBER_ID = re.compile(r"M[1-7]")
+MEMBER_ID = re.compile(r"M[1-8]")
 CONFTEST = "conftest.py"
 # Files pytest loads into the run (conftest.py) or reads its settings from: each can hide tests.
 TEST_CONFIG_FILES = frozenset(
@@ -80,7 +80,7 @@ def _is_ownership(data: object) -> bool:
 
 
 def _is_logins(data: object) -> bool:
-    """True when data maps member ids M1-M7 to non-empty login strings."""
+    """True when data maps member ids M1-M8 to non-empty login strings."""
     return isinstance(data, dict) and all(
         isinstance(member, str) and MEMBER_ID.fullmatch(member) and isinstance(login, str) and login
         for member, login in data.items()

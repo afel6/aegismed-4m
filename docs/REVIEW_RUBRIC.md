@@ -27,7 +27,7 @@ its own.
 
 ## Rejected whatever the checks say
 
-- A pull request from a member branch (M2-M7) that changes anything under `.github/**` is rejected, whatever its
+- A pull request from a member branch (M2-M8) that changes anything under `.github/**` is rejected, whatever its
   checks say: a workflow in the pull request can report a passing check under the name of a required one.
 - A pull request whose pasted acceptance-test output shows `SKIPPED` for the member's own tests is rejected.
 
@@ -36,7 +36,7 @@ its own.
 A member's branch can carry its own workflows, and any collaborator can push to it. A pull request into a member's own
 branch runs that branch's copy of ci.yml for the same branch and commit, and a workflow on any branch can create a check
 run named `ci` or `ownership` on any commit: the checks GitHub shows do not prove that the tests ran or that the guard
-passed. M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last
+passed. M1, the repository owner, merges every M2–M8 pull request by hand, and only once these steps hold on its last
 commit (a new push starts them over).
 
 Before inviting anyone, M1 fills every member's GitHub login in the `logins` map of `docs/OWNERSHIP.yaml` on `main`: a
@@ -57,7 +57,7 @@ prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the fir
 5. ownership: `main`'s `scripts/check_ownership.py` passes the head commit against `main`'s commit.
 6. ci: the newest `ci.yml` workflow run for a pull request from the head branch at the head commit succeeded.
    grade_pr then reads the head branch's pull requests and their events again, so one opened during grading is seen.
-7. member flag: on an M2–M7 branch, PASS once the head commit has nothing at `tests/acceptance/pending/M<n>`, N-A while
+7. member flag: on an M2–M8 branch, PASS once the head commit has nothing at `tests/acceptance/pending/M<n>`, N-A while
    it has (a file, folder, link or submodule there all keep the member's tests expected failures: no task claimed yet)
    and on `core-*` and `m1-*` branches.
 
@@ -75,7 +75,7 @@ pass, so let jq compare names, as the commands below do, never your eye. First r
 
 ```bash
 gh pr view <number> --json headRefOid,headRefName \
-  --jq '.headRefOid, .headRefName, (.headRefName | test("^(m[1-7]|core)-[a-z0-9-]+$"))'
+  --jq '.headRefOid, .headRefName, (.headRefName | test("^(m[1-8]|core)-[a-z0-9-]+$"))'
 ```
 
 The first line is `<head sha>` and the second `<head branch>`. Go on only when the third line is `true`: the branch is
