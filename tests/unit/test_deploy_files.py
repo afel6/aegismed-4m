@@ -80,6 +80,11 @@ def test_a_failing_bootstrap_is_not_restarted(services):
     assert "always" not in {service.get("restart") for service in services.values()}
 
 
+def test_postgres_has_a_memory_limit_and_comes_back_when_it_is_killed(services):
+    assert services["postgres"].get("mem_limit") == "1g"
+    assert services["postgres"].get("restart") == "unless-stopped"
+
+
 def test_one_image_serves_the_three_and_the_bootstrap_service_builds_it(services):
     assert len({services[name]["image"] for name in APP_SERVICES}) == 1
     assert [name for name in services if "build" in services[name]] == ["bootstrap"]

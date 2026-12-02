@@ -147,6 +147,7 @@ Without containers, with Postgres and Qdrant up and `.env` in place, each in its
 - **The database refuses the password**: the passwords of `.env` are set on the first start of an empty volume, and they
   are put into URLs: use letters, digits, `-`, `.`, `_` and `~` only. `docker compose down -v` starts over; it deletes the
   data, the index and the models, which the next start builds again.
+- **A query is cut off**: Postgres has a 1 GB memory limit; a query that uses more is stopped and Postgres restarts.
 
 ## Team
 

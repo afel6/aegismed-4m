@@ -37,6 +37,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    # A short statement can make the planner use a lot of memory: it is stopped here, and Postgres comes back.
+    mem_limit: 1g
+    restart: unless-stopped
 
   qdrant:
     image: qdrant/qdrant:v1.20.2
