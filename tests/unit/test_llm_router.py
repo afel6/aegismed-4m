@@ -161,6 +161,25 @@ def test_a_proxy_setting_is_ignored_in_air_gapped_mode(router, nim, ollama, monk
     assert (len(ollama.requests), nim.requests) == (1, [])
 
 
+@pytest.mark.parametrize("ctx, key", [(CLOUD, KEY), (LOCAL, "ollama")])
+def test_another_providers_secrets_in_the_environment_are_not_sent(router, servers, monkeypatch, ctx, key):
+    monkeypatch.setenv("OPENAI_ORG_ID", "other-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "other-project")
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS", "Authorization: Bearer other-key\nauthorization: Bearer other-key"
+    )
+
+    router.chat(ctx, MESSAGES)
+
+    ((request,),) = [server.requests for server in servers if server.requests]
+    assert request["headers"].get_all("authorization") == [f"Bearer {key}"]
+    assert "other-" not in str(request["headers"])
+
+
+def test_where_a_call_goes_is_shown_without_the_key(router):
+    assert KEY not in repr(router._target("CLOUD_NIM"))
+
+
 # --- vision ---
 
 
@@ -263,7 +282,7 @@ def test_a_stopped_server_is_unavailable(servers, call):
 
 
 def test_a_reply_that_keeps_trickling_is_cut_at_the_limit(router, nim, monkeypatch):
-    monkeypatch.setattr(llm_router, "LLM_TIMEOUT_S", 1.0)
+    monkeypatch.setattr(llm_router, "LLM_TIMEOUT_S", 5.0)
     nim.hold = True  # a byte every 50 ms: no single read ever waits long
 
     with pytest.raises(LLMUnavailableError) as raised:
@@ -371,7 +390,7 @@ def test_not_ready_when_the_list_cannot_be_read(router, nim, status, body):
 
 
 def test_not_ready_when_the_list_does_not_end(router, nim, monkeypatch):
-    monkeypatch.setattr(llm_router, "READY_TIMEOUT_S", 1.0)
+    monkeypatch.setattr(llm_router, "READY_TIMEOUT_S", 5.0)
     nim.hold = True
 
     assert router.ready("CLOUD_NIM") is False

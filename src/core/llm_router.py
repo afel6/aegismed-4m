@@ -14,7 +14,8 @@ from time import monotonic
 from typing import Any, NamedTuple
 
 import httpx
-from openai import AsyncOpenAI, DefaultAsyncHttpxClient
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient, Omit
+from pydantic import SecretStr
 
 from src.core.errors import LLMUnavailableError
 from src.core.ports import LLMClient
@@ -32,13 +33,13 @@ MAX_PROMPT_CHARS = 7000
 VISION_MAX_TOKENS = 1024
 
 _LOCAL_NAMES = ("localhost", "host.docker.internal")
-_LOCAL_KEY = "ollama"  # Ollama reads no key, the client library requires one
+_LOCAL_KEY = SecretStr("ollama")  # Ollama reads no key, the client library requires one
 _UNAVAILABLE = "The language model is unavailable."
 
 
 class _Target(NamedTuple):
     base_url: str
-    api_key: str
+    api_key: SecretStr
     chat_model: str
     vision_model: str | None
 
@@ -94,8 +95,8 @@ class LLMRouter(LLMClient):
     def _target(self, mode: Mode) -> _Target:
         settings = self._settings
         if mode == "CLOUD_NIM":
-            key = settings.NVIDIA_NIM_API_KEY.get_secret_value()
-            if not key:
+            key = settings.NVIDIA_NIM_API_KEY
+            if not key.get_secret_value():
                 raise LLMUnavailableError("The cloud model is not set up: its API key is missing.")
             return _Target(settings.NIM_BASE_URL, key, settings.NIM_CHAT_MODEL, settings.NIM_VISION_MODEL)
         if not is_local_url(settings.OLLAMA_BASE_URL):
@@ -165,9 +166,13 @@ def _client(target: _Target, limit_s: float) -> AsyncOpenAI:
     http_client = DefaultAsyncHttpxClient(
         timeout=limit_s, follow_redirects=False, trust_env=not is_local_url(target.base_url)
     )
+    key = target.api_key.get_secret_value()
+    # The client also takes these headers from OPENAI_* variables, where they belong to another provider.
+    own_headers = {"Authorization": f"Bearer {key}", "OpenAI-Organization": Omit(), "OpenAI-Project": Omit()}
     return AsyncOpenAI(
         base_url=target.base_url,
-        api_key=target.api_key,
+        api_key=key,
+        default_headers=own_headers,
         timeout=limit_s,
         max_retries=0,
         http_client=http_client,
