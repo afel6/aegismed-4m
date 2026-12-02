@@ -15,20 +15,23 @@ _EMAIL = re.compile(r"(?<![^\s@<>()\[\],;:\"])[^\s@<>()\[\],;:\"]++@[\w-]+(?:\.[
 _ID = re.compile(r"(?<!\d)\d{11}(?!\d)")
 
 # Up to three separators may stand between two groups of a phone number.
-_SEP = r"[ \t  .\-‐-―/()]{0,3}"
+_SEP = r"[ \t\u00a0\u202f.\-\u2010-\u2015/()]{0,3}"
 _PHONE_FORMS = (
     rf"(?:\+|00)?90{_SEP}(?:0{_SEP})?[2-9]\d{{2}}(?:{_SEP}\d){{7}}",  # Turkey's country code
     rf"\(?0[ \t (\-]{{0,2}}[2-9]\d{{2}}(?:{_SEP}\d){{7}}",  # trunk 0 and ten digits
     rf"\(?5\d{{2}}{_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",  # a mobile number without the 0
     rf"\([2-9]\d{{2}}\){_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",  # an area code in parentheses
     r"[2-9]\d{9}",  # ten digits in one piece
-    rf"(?:\+|00)[1-9]\d{{0,2}}(?:{_SEP}\d{{2,4}}){{3,5}}",  # another country's number
+    r"0\.[2-9]\d{2}\.\d{3}\.\d{2}\.\d{2}",  # trunk 0 and ten digits, all dotted
+    # another country's number: eight digits or more after the prefix, "(0)" may follow the country code
+    rf"(?:\+|00)(?=(?:{_SEP}\d){{8}})[1-9]\d{{0,2}}"
+    rf"(?:{_SEP}\(0\))?{_SEP}\d{{1,4}}(?:{_SEP}\d{{2,4}}){{2,4}}",
 )
 _PHONE = re.compile(rf"(?<!\d)(?:{'|'.join(_PHONE_FORMS)})(?!\d)")
 
 # I, İ, ı and i are one letter. A lower-cased İ can also arrive as i and this combining dot.
 _I_FORMS = "Iİıi"
-_DOT_ABOVE = "̇"
+_DOT_ABOVE = "\u0307"
 
 
 class Redactor:

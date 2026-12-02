@@ -1,5 +1,6 @@
 import unicodedata
 
+import psycopg
 import pytest
 
 from src.core.errors import LLMUnavailableError
@@ -72,6 +73,22 @@ def test_other_numbers_are_no_turkish_id(text):
         "+1 415 555 2671",
         "+44 20 7946 0958",
         "+4930123456",
+        "+33 6 12 34 56 78",
+        "+33 (0)6 12 34 56 78",
+        "+49 (0)30 123456",
+        "+44 (0)20 7946 0958",
+        "+31 6 12345678",
+        "+32 2 123 45 67",
+        "+46 8 123 456 78",
+        "+61 4 1234 5678",
+        "+966 5 1234 5678",
+        "+971 4 123 4567",
+        "+43 1 12345678",
+        "+81 3 1234 5678",
+        "0033 6 12 34 56 78",
+        "0.212.555.12.34",
+        "+90\u00a0532\u202f123\u00a045\u00a067",
+        "0532\u2010123\u201145\u201367",
     ],
 )
 def test_phone_number_is_replaced(phone):
@@ -207,6 +224,7 @@ def test_a_name_that_holds_a_phone_number_is_replaced_whole():
         "Creatinine 0.6 0.9 1.2 1.3 1.1 1.0",
         "Glucose 210 180 95 88",
         "0.250 0.300 0.45 0.5",
+        "+1.5 2.5 3.5 4.5",
         "ICD E11.9, 1000000 units, 1-800 mg",
         "a @ b, x@y",
     ],
@@ -299,10 +317,11 @@ def test_names_are_read_once_per_call():
     assert reads == [CLOUD]
 
 
+@pytest.mark.parametrize("kind", [OSError, psycopg.OperationalError])
 @pytest.mark.parametrize("call", ["chat", "chat_vision"])
-def test_names_that_cannot_be_read_send_nothing(call, caplog):
+def test_names_that_cannot_be_read_send_nothing(call, kind, caplog):
     def names(ctx):
-        raise OSError("password=hunter2")
+        raise kind("password=hunter2")
 
     fake, llm = wrapped(names=names)
 
@@ -314,7 +333,9 @@ def test_names_that_cannot_be_read_send_nothing(call, caplog):
 
     assert fake.calls == []
     assert str(raised.value) == "The language model is unavailable: patient names could not be read."
-    assert [record.getMessage() for record in caplog.records] == ["prompt not redacted, not sent: OSError"]
+    assert [record.getMessage() for record in caplog.records] == [
+        f"prompt not redacted, not sent: {kind.__name__}"
+    ]
 
 
 def test_an_unavailable_model_stays_unavailable():
