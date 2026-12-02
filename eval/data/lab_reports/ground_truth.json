@@ -1,0 +1,317 @@
+[
+  {
+    "file": "lab_01.png",
+    "tenant_id": "Clinic_A",
+    "patient_ref": "A-0031",
+    "report_date": "2026-11-10",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 10.0,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 6.9,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 103,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 0.34,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 4.7,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_02.png",
+    "tenant_id": "Clinic_B",
+    "patient_ref": "B-0118",
+    "report_date": "2026-11-10",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 16.1,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 14.3,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 61,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 0.97,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 5.9,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_03.png",
+    "tenant_id": "Clinic_A",
+    "patient_ref": "A-0023",
+    "report_date": "2026-11-27",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 18.1,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 1.7,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 94,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 1.65,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 3.8,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_04.png",
+    "tenant_id": "Clinic_B",
+    "patient_ref": "B-0103",
+    "report_date": "2026-11-09",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 10.2,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 6.4,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 110,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 0.5,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 5.3,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_05.png",
+    "tenant_id": "Clinic_A",
+    "patient_ref": "A-0113",
+    "report_date": "2026-11-12",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 14.3,
+        "unit": "g/dL"
+      },
+      {
+        "name": "Glucose",
+        "value": 61,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 0.81,
+        "unit": "mg/dL"
+      }
+    ]
+  },
+  {
+    "file": "lab_06.png",
+    "tenant_id": "Clinic_B",
+    "patient_ref": "B-0036",
+    "report_date": "2026-11-03",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 20.6,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 3.2,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 95,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 1.66,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 3.4,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_07.png",
+    "tenant_id": "Clinic_A",
+    "patient_ref": "A-0038",
+    "report_date": "2026-11-19",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 11.2,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 6.4,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 113,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 0.37,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 4.7,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_08.png",
+    "tenant_id": "Clinic_B",
+    "patient_ref": "B-0037",
+    "report_date": "2026-11-14",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 14.5,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 12.2,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 61,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 1.12,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 5.8,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_09.png",
+    "tenant_id": "Clinic_A",
+    "patient_ref": "A-0060",
+    "report_date": "2026-11-21",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 20.8,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 2.5,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Glucose",
+        "value": 88,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 1.6,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 3.4,
+        "unit": "%"
+      }
+    ]
+  },
+  {
+    "file": "lab_10.png",
+    "tenant_id": "Clinic_B",
+    "patient_ref": "B-0087",
+    "report_date": "2026-11-07",
+    "biomarkers": [
+      {
+        "name": "Hemoglobin",
+        "value": 10.3,
+        "unit": "g/dL"
+      },
+      {
+        "name": "WBC",
+        "value": 6.7,
+        "unit": "10^3/uL"
+      },
+      {
+        "name": "Creatinine",
+        "value": 0.5,
+        "unit": "mg/dL"
+      },
+      {
+        "name": "HbA1c",
+        "value": 4.6,
+        "unit": "%"
+      }
+    ]
+  }
+]
