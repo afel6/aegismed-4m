@@ -103,14 +103,15 @@ def test_phone_number_is_replaced(phone):
         ("123 456 789", "123 456 789"),
         ("+677 12345", "[PHONE]"),  # eight digits from the plus
         ("+677 1234", "+677 1234"),
-        ("00 12 34 56", "[PHONE]"),  # eight digits from the 00
+        ("00 12 34 56", "[PHONE]"),  # eight digits, a 00 first
+        ("-(00 12 34 56)", "-[PHONE])"),
         ("00 12 34 5", "00 12 34 5"),
         ("(+677) 12345", "[PHONE]"),  # after a separator
         ("5 +677 12345", "[PHONE]"),
         ("2. +677 12345", "[PHONE]"),
         ("5 +677 1234", "5 +677 1234"),  # eight digits, seven of them from the plus
-        ("5 00 12 34 56", "[PHONE]"),
-        ("10 000 000", "10 000 000"),  # eight digits, six of them from the 00
+        ("5 00 12 34 56", "5 00 12 34 56"),  # a 00 inside a run is no prefix
+        ("10.000.000", "10.000.000"),
         ("Protein 2+ 120/80 98.6", "Protein 2+ 120/80 98.6"),  # a plus after a digit is no prefix
     ],
 )
@@ -202,6 +203,8 @@ def test_a_turkish_id_in_a_run_keeps_its_label(text, replaced):
         "08:00-09:30",
         "BP 120/80, HbA1c 7.2 %, WBC 4.0-11.0 10^3/uL",
         "Glucose 210 180 95",
+        "1.00 0.95 1.10",
+        "2.00 1.50 0.75",
         "0.250 0.300 8",
         "+2 10 20 30",
         "0.6, 0.9, 1.2, 1.3, 1.1, 1.0",
@@ -227,6 +230,7 @@ def test_clinical_text_stays_as_it_is(text):
         ("8,00 120 80 72 98", "[PHONE]"),
         ("20.11.2026 14:30", "[PHONE]:30"),  # a date and the hour after it: ten digits
         ("A-0001 2026-11-20", "A-[PHONE]"),
+        ("A-0001 120/80", "A-[PHONE]"),  # nine digits, a 00 first
     ],
 )
 def test_accepted_cost_a_long_series_of_values_becomes_a_phone_label(text, replaced):

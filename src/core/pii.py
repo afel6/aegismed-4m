@@ -22,7 +22,7 @@ _DASHES = (
     r"\u301c\u3030\u30a0\ufe31\ufe32\ufe58\ufe63\uff0d\U00010ead"
 )
 _RUN = re.compile(rf"(?:[\d{_SPACES}{_DASHES}./()+]|,(?=\d))++")
-_PREFIX = re.compile(r"(?<!\d)(?:\+|00)")
+_PREFIX = re.compile(r"(?<!\d)\+|\A\D*00")
 _NUMBER = re.compile(r"(?:[+(]\D*)?\d(?:.*\d)?", re.DOTALL)  # a run without the separators around it
 _MIN_DIGITS = 10
 _MIN_PREFIXED_DIGITS = 8
@@ -120,7 +120,7 @@ def _phones(text: str) -> Iterator[tuple[int, int]]:
 
 
 def _is_phone(run: str) -> bool:
-    """Ten digits or more, or eight or more from the first '+' or '00' at its start or after a separator."""
+    """Ten digits or more, or eight or more when '00' comes first or from a '+' that follows no digit."""
     prefix = _PREFIX.search(run)
     prefixed = _digits(run[prefix.start() :]) if prefix else 0
     return _digits(run) >= _MIN_DIGITS or prefixed >= _MIN_PREFIXED_DIGITS
