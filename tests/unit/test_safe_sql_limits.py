@@ -184,8 +184,8 @@ def _shapes():
     yield "two types", _nests("timestamp(date(", "))", levels=5)
     for name in ("int[", "array["):
         yield name, _nests(name, "]")
-    for name in ("struct", "array", "object"):
-        yield f"{name}<", _widest(lambda n, t=name: f"SELECT CAST(1 AS {f'{t}<' * n}int{'>' * n})")
+    for name in ("struct<", "array<", "object<"):  # deeper, sqlglot's reader runs out of levels
+        yield name, f"SELECT {name * 40}int{'>' * 40}"
     for clause in ("LIMIT", "OFFSET"):
         yield clause, _nests(f"SELECT now() {clause} (", ")", start="", term="1", join=_sum)
     yield "distinct", _nests("count(DISTINCT 1, ", ")")

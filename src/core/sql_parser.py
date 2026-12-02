@@ -177,10 +177,10 @@ class SelectParser(POSTGRES.parser_class):
         """Postgres has no name LIMIT or OFFSET; sqlglot would read the clause to see, and then again."""
         return bool(self._match_set(self.AMBIGUOUS_ALIAS_TOKENS, advance=False))
 
-    # At the start of an expression sqlglot reads a type name with its parentheses as a type first and then
-    # again as a call. Only numbers may stand there the first time: with types or expressions in them, the
-    # time doubles at each nesting level.
-    STRUCT_TYPE_TOKENS = ENUM_TYPE_TOKENS = NESTED_TYPE_TOKENS = frozenset()
+    # At the start of an expression sqlglot reads a type name with its brackets as a type first and then again
+    # as a call or a comparison. Only numbers may stand in them the first time: with types or expressions in
+    # them, the time doubles at each nesting level, which is seconds within the guard's limits.
+    NESTED_TYPE_TOKENS = frozenset()
 
     def _parse_type_size(self) -> exp.DataTypeParam | None:
         if not self._match(TokenType.NUMBER):
