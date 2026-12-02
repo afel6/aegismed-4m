@@ -22,9 +22,11 @@ _PHONE_FORMS = (
     rf"\(?5\d{{2}}{_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",  # a mobile number without the 0
     rf"\([2-9]\d{{2}}\){_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",  # an area code in parentheses
     r"[2-9]\d{9}",  # ten digits in one piece
-    r"0\.[2-9]\d{2}\.\d{3}\.\d{2}\.\d{2}",  # trunk 0 and ten digits, all dotted
-    # another country's number: eight digits or more after the prefix, "(0)" may follow the country code
-    rf"(?:\+|00)(?=(?:{_SEP}\d){{8}})[1-9]\d{{0,2}}"
+    # a dot after the trunk 0, then groups: "0.212 555 12 34"
+    rf"\(?0\.[2-9]\d{{2}}(?!\d){_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",
+    # another country's number: eight digits or more after the prefix, "(0)" may follow the country code.
+    # A separator may follow 00, but not where 00 ends a time or a decimal ("08:00 120 80 72 98").
+    rf"(?:\+\(?|00(?:(?<!\d[:.,]00){_SEP})?)(?=(?:{_SEP}\d){{8}})[1-9]\d{{0,2}}"
     rf"(?:{_SEP}\(0\))?{_SEP}\d{{1,4}}(?:{_SEP}\d{{2,4}}){{2,4}}",
 )
 _PHONE = re.compile(rf"(?<!\d)(?:{'|'.join(_PHONE_FORMS)})(?!\d)")

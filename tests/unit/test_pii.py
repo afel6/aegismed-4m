@@ -87,6 +87,17 @@ def test_other_numbers_are_no_turkish_id(text):
         "+81 3 1234 5678",
         "0033 6 12 34 56 78",
         "0.212.555.12.34",
+        "0.212 555 12 34",
+        "0.212.555 12 34",
+        "0.212-555-12-34",
+        "0.212.5551234",
+        "0.212.555.1234",
+        "(0.212) 555 12 34",
+        "00 33 6 12 34 56 78",
+        "00(33) 6 12 34 56 78",
+        "00 (33) 6 12 34 56 78",
+        "+(33) 6 12 34 56 78",
+        "+677 12345",  # eight digits, the fewest after the prefix
         "+90\u00a0532\u202f123\u00a045\u00a067",
         "0532\u2010123\u201145\u201367",
     ],
@@ -96,6 +107,14 @@ def test_phone_number_is_replaced(phone):
 
     assert "[PHONE]" in redacted and redacted.startswith("Call ") and redacted.endswith(" today")
     assert not any(char.isdigit() for char in redacted)
+
+
+@pytest.mark.parametrize(
+    "before, phone",
+    [("Tel:", "0033 6 12 34 56 78"), ("Tel:", "00 33 6 12 34 56 78"), ("7,", "0033 6 12 34 56 78")],
+)
+def test_a_phone_number_after_a_label_or_a_list_item_is_replaced(before, phone):
+    assert redact(f"{before}{phone}") == f"{before}[PHONE]"
 
 
 def test_text_after_a_phone_number_stays():
@@ -241,7 +260,12 @@ def test_a_name_that_holds_a_phone_number_is_replaced_whole():
         "Creatinine 0.6 0.9 1.2 1.3 1.1 1.0",
         "Glucose 210 180 95 88",
         "0.250 0.300 0.45 0.5",
+        "0.250180 95 88",
         "+1.5 2.5 3.5 4.5",
+        "+2 10 20 30",
+        "Na+ 140 138 142 139",
+        "08:00 120 80 72 98",
+        "08.00 120 80 72 98",
         "ICD E11.9, 1000000 units, 1-800 mg",
         "a @ b, x@y",
     ],
