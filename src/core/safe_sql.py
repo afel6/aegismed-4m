@@ -8,11 +8,9 @@ refusal is `UnsafeSQLError` with one fixed sentence per rule, never the statemen
 """
 
 from collections.abc import Iterator
-from contextlib import contextmanager
 
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
-from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.qualify_columns import validate_qualify_columns
 from sqlglot.tokens import Token, TokenType
@@ -25,10 +23,14 @@ from src.core.sql_parser import (
     ALLOWED_FUNCTIONS,
     ALLOWED_NODES,
     NODE_ARGS,
+    NOT_ONE_STATEMENT,
     NOT_PLAIN_SELECT,
     POSTGRES,
-    SelectParser,
+    SYNTAX_REFUSED,
     is_expected,
+    parse_one_select,
+    sqlglot_call,
+    tokenize,
 )
 
 __all__ = ["ALLOWED_CAST_TYPES", "ALLOWED_FUNCTIONS", "ALLOWED_NODES", "ROW_LIMIT", "guard_sql"]
@@ -51,12 +53,10 @@ _CAST_TYPES = frozenset(exp.DataType.build(name, dialect=POSTGRES).this for name
 _TABLE_COLUMNS = frozenset().union(*SCHEMA_COLUMNS.values())
 _SCHEMA = {table: dict.fromkeys(columns, "text") for table, columns in SCHEMA_COLUMNS.items()}
 
-_NOT_ONE_STATEMENT = "The query must be exactly one valid SQL statement."
 _TABLE_REFUSED = "The query reads a table that is not allowed."
 _COLUMN_REFUSED = "The query names a column that is not allowed."
 _FUNCTION_REFUSED = "The query calls a function that is not allowed."
 _CAST_REFUSED = "The query casts to a type that is not allowed."
-_SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
 _TOO_DEEP = "The query is nested too deeply to check."
 _TOO_LONG = f"The query is longer than {MAX_SQL_CHARS} characters."
 _TOO_MANY_TOKENS = f"The query has more than {MAX_TOKENS} words and symbols."
@@ -74,24 +74,9 @@ def guard_sql(sql: str, tenant_id: TenantID) -> str:
         raise UnsafeSQLError(_TOO_DEEP) from None
 
 
-@contextmanager
-def _sqlglot_call() -> Iterator[None]:
-    """Turns sqlglot's failure on a statement into a refusal.
-
-    On text it cannot read, sqlglot also raises built-in exceptions (KeyError, TypeError, AssertionError),
-    some with the statement in the message. Only its own calls run in here: the guard's errors stay visible.
-    """
-    try:
-        yield
-    except (RecursionError, UnsafeSQLError):
-        raise
-    except Exception:
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
-
-
 def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     tokens = _small_tokens(sql)
-    parsed = _parse_one_select(sql, tokens)
+    parsed = parse_one_select(sql, tokens)
     _check_nesting(parsed)
     tree = _checked_select(parsed)
     filtered = _filter_tables(tree, tenant_id)
@@ -99,27 +84,20 @@ def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     # Every identifier goes out quoted, so a name sqlglot read as a column (user, current_role) can never run
     # as one of Postgres's keyword functions; comments are left out of the text that runs.
     limited = filtered.limit(limit)
-    with _sqlglot_call():
+    with sqlglot_call():
         text = limited.sql(dialect=POSTGRES, identify=True, comments=False)
     _check_sendable(text)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
-    _check_rewrite(_checked_select(_parse_one_select(text, _tokens(text))), tenant_id, limit)
+    _check_rewrite(_checked_select(parse_one_select(text, tokenize(text))), tenant_id, limit)
     return text
-
-
-def _tokens(sql: str) -> list[Token]:
-    try:
-        return POSTGRES.tokenize(sql)
-    except SqlglotError:
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
 
 
 def _small_tokens(sql: str) -> list[Token]:
     """The tokens of `sql`, which is refused when it is too large for a clinician's question."""
     if len(sql) > MAX_SQL_CHARS:
         raise UnsafeSQLError(_TOO_LONG)
-    tokens = _tokens(sql)
+    tokens = tokenize(sql)
     depth = 0
     for token in tokens:
         if token.token_type in _OPENING:
@@ -154,9 +132,9 @@ def _check_sendable(text: str) -> None:
     try:
         text.encode()
     except UnicodeEncodeError:
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
+        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
     if "\0" in text:
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
+        raise UnsafeSQLError(NOT_ONE_STATEMENT)
 
 
 def _checked_select(tree: exp.Select) -> exp.Select:
@@ -179,25 +157,7 @@ def _check_rewrite(written: exp.Select, tenant_id: TenantID, limit: int) -> None
     limited = written.args.get("limit") == exp.Limit(expression=exp.Literal.number(limit))
     quoted = all(identifier.quoted for identifier in written.find_all(exp.Identifier))
     if not (filtered and limited and quoted):
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
-
-
-def _parse_one_select(sql: str, tokens: list[Token]) -> exp.Select:
-    """One statement, at most one `;` and only at its end, starting with SELECT; unquoted names folded."""
-    semicolons = [i for i, token in enumerate(tokens) if token.token_type == TokenType.SEMICOLON]
-    if not tokens or semicolons not in ([], [len(tokens) - 1]):
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
-    # No allowed syntax uses [, and sqlglot reads what follows it several times at each nesting level.
-    if any(token.token_type == TokenType.L_BRACKET for token in tokens):
-        raise UnsafeSQLError(_SYNTAX_REFUSED)
-    if tokens[0].token_type != TokenType.SELECT:
-        raise UnsafeSQLError(NOT_PLAIN_SELECT)
-    with _sqlglot_call():
-        parsed = SelectParser(dialect=POSTGRES).parse(tokens, sql)
-    statements = [node for node in parsed if not isinstance(node, exp.Semicolon)]  # a comment after the `;`
-    if len(statements) != 1 or not isinstance(statements[0], exp.Select):
-        raise UnsafeSQLError(NOT_PLAIN_SELECT)
-    return normalize_identifiers(statements[0], dialect=POSTGRES)
+        raise UnsafeSQLError(NOT_ONE_STATEMENT)
 
 
 def _check_plain_select(tree: exp.Select) -> None:
@@ -234,13 +194,13 @@ def _check_syntax(tree: exp.Select) -> None:
     """Every node is of an allowed class and carries only the arguments and values that class may have."""
     for node in tree.walk():
         if type(node) not in ALLOWED_NODES:
-            raise UnsafeSQLError(_SYNTAX_REFUSED)
+            raise UnsafeSQLError(SYNTAX_REFUSED)
         for key, value in node.args.items():
             if value is None or value is False or value == []:
                 continue
             values = value if isinstance(value, list) else [value]
             if key not in NODE_ARGS[type(node)].split() or not all(is_expected(node, v) for v in values):
-                raise UnsafeSQLError(_SYNTAX_REFUSED)
+                raise UnsafeSQLError(SYNTAX_REFUSED)
 
 
 def _check_raw_text(tree: exp.Select) -> None:
@@ -262,7 +222,7 @@ def _check_columns(tree: exp.Select) -> None:
     An output alias may stand in GROUP BY, ORDER BY and DISTINCT ON, as in Postgres.
     """
     _check_derived_tables(tree)
-    with _sqlglot_call():
+    with sqlglot_call():
         try:
             # A chain of aliases, each naming the last one twice, would double at each link when expanded.
             qualified = qualify(
@@ -343,14 +303,29 @@ def _check_alias_scopes(qualified: exp.Select) -> None:
     """
     items = list(qualified.find_all(exp.Table, exp.Subquery))
     for column in qualified.find_all(exp.Column):
-        may_call = column.table and not column.is_star and column.name not in _TABLE_COLUMNS
-        select = column.parent_select if may_call else None
-        while select:
-            for item in items:
-                same_name = item.parent_select is select and item.alias_or_name == column.table
-                if same_name and column.name not in _column_names(item):
-                    raise UnsafeSQLError(_COLUMN_REFUSED)
-            select = select.parent_select
+        if column.table and not column.is_star and column.name not in _TABLE_COLUMNS:
+            _check_alias_scope(column, items)
+
+
+def _check_alias_scope(column: exp.Column, items: list[exp.Expr]) -> None:
+    around = set()
+    node = column
+    while node:
+        around.add(id(node))
+        node = node.parent
+    # A subquery never sees itself, only an item further out that has its name.
+    named = [i for i in items if i.alias_or_name == column.table and id(i.this) not in around]
+    node = column
+    while select := node.parent_select:
+        here = [item for item in named if item.parent_select is select]
+        if any(column.name not in _column_names(item) for item in here):
+            raise UnsafeSQLError(_COLUMN_REFUSED)
+        # Outside FROM, Postgres sees every item and looks no further than the first SELECT that has the name.
+        # A name such as _0 may be the one sqlglot gives a subquery that has none in Postgres.
+        in_from = any(item.parent.parent is select for item in here)
+        if in_from and _clause(node, select) not in ("from_", "joins") and not column.table.startswith("_"):
+            return
+        node = select
 
 
 def _column_names(item: exp.Expr) -> list[str]:

@@ -6,6 +6,7 @@ from test_safe_sql import TEN_TIMES, _nested
 from src.core import safe_sql
 from src.core.errors import UnsafeSQLError
 from src.core.safe_sql import guard_sql
+from src.core.sql_parser import SelectParser
 
 TOO_LONG = "longer than 2000 characters"
 TOO_MANY_TOKENS = "more than 600 words and symbols"
@@ -108,6 +109,6 @@ def test_a_statement_past_a_limit_is_refused_with_its_own_sentence(sql, sentence
 
 @pytest.mark.parametrize("sql", [_text_of(2001), _tokens(601), _brackets(11), _number("1e400")])
 def test_the_parser_never_sees_a_statement_that_is_too_large(monkeypatch, sql):
-    monkeypatch.setattr(safe_sql.SelectParser, "parse", lambda *args: pytest.fail("parsed"))
+    monkeypatch.setattr(SelectParser, "parse", lambda *args: pytest.fail("parsed"))
     with pytest.raises(UnsafeSQLError):
         guard_sql(sql, "Clinic_A")

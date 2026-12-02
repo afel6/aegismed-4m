@@ -1,10 +1,14 @@
 """What the SQL guard allows, and sqlglot's Postgres parser held to the allowed function and type names."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from sqlglot import exp
 from sqlglot.dialects.dialect import Dialect
-from sqlglot.tokens import TokenType
+from sqlglot.errors import SqlglotError
+from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
+from sqlglot.tokens import Token, TokenType
 
 from src.core.errors import UnsafeSQLError
 
@@ -103,6 +107,8 @@ _TYPE_NAMES = ALLOWED_CAST_TYPES | {
 
 POSTGRES = Dialect.get_or_raise("postgres")
 
+NOT_ONE_STATEMENT = "The query must be exactly one valid SQL statement."
+SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
 NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
 
 _TYPE_SIZE = re.compile(r" \([^)]*\)")
@@ -203,3 +209,43 @@ class SelectParser(POSTGRES.parser_class):
         if isinstance(parsed, exp.DataType) and _TYPE_SIZE.sub("", written) not in _TYPE_NAMES:
             return exp.DataType(this=exp.DType.UNKNOWN)
         return parsed
+
+
+@contextmanager
+def sqlglot_call() -> Iterator[None]:
+    """Turns sqlglot's failure on a statement into a refusal.
+
+    On text it cannot read, sqlglot also raises built-in exceptions (KeyError, TypeError, AssertionError),
+    some with the statement in the message. Only its own calls run in here: the guard's errors stay visible.
+    """
+    try:
+        yield
+    except (RecursionError, UnsafeSQLError):
+        raise
+    except Exception:
+        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
+
+
+def tokenize(sql: str) -> list[Token]:
+    try:
+        return POSTGRES.tokenize(sql)
+    except SqlglotError:
+        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
+
+
+def parse_one_select(sql: str, tokens: list[Token]) -> exp.Select:
+    """One statement, at most one `;` and only at its end, starting with SELECT; unquoted names folded."""
+    semicolons = [i for i, token in enumerate(tokens) if token.token_type == TokenType.SEMICOLON]
+    if not tokens or semicolons not in ([], [len(tokens) - 1]):
+        raise UnsafeSQLError(NOT_ONE_STATEMENT)
+    # No allowed syntax uses [, and sqlglot reads what follows it several times at each nesting level.
+    if any(token.token_type == TokenType.L_BRACKET for token in tokens):
+        raise UnsafeSQLError(SYNTAX_REFUSED)
+    if tokens[0].token_type != TokenType.SELECT:
+        raise UnsafeSQLError(NOT_PLAIN_SELECT)
+    with sqlglot_call():
+        parsed = SelectParser(dialect=POSTGRES).parse(tokens, sql)
+    statements = [node for node in parsed if not isinstance(node, exp.Semicolon)]  # a comment after the `;`
+    if len(statements) != 1 or not isinstance(statements[0], exp.Select):
+        raise UnsafeSQLError(NOT_PLAIN_SELECT)
+    return normalize_identifiers(statements[0], dialect=POSTGRES)

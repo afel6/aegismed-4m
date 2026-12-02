@@ -12,6 +12,7 @@ from sqlglot import exp
 from src.core import safe_sql
 from src.core.errors import UnsafeSQLError
 from src.core.safe_sql import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, ALLOWED_NODES, ROW_LIMIT, guard_sql
+from src.core.sql_parser import SelectParser
 
 # Text inside a string or a quoted name that the SQL writer would put out without its quotes.
 RAW_TEXT = [
@@ -223,6 +224,15 @@ REFUSED = [
     " (SELECT s.row_to_json FROM admissions) z LIMIT 1) FROM patients s",
     "SELECT (SELECT z.row_to_json FROM (SELECT s.* FROM admissions) z,"
     " (SELECT sex AS row_to_json FROM patients) s LIMIT 1) FROM patients s",
+    # A subquery in FROM does not see itself, but the outer FROM item of the same name.
+    "SELECT (SELECT s.y FROM (SELECT s.row_to_json AS y FROM admissions) s LIMIT 1) FROM patients s",
+    # sqlglot calls a subquery without an alias _0; Postgres gives it no name.
+    "SELECT (SELECT _0.row_to_json FROM (SELECT sex AS row_to_json FROM patients) LIMIT 1) FROM patients _0",
+    "SELECT 1 FROM patients _0 WHERE EXISTS"
+    " (SELECT 1 FROM (SELECT sex AS row_to_json FROM patients) WHERE _0.row_to_json IS NULL)",
+    # The alias of a parenthesized join hides the names inside it.
+    "SELECT (SELECT a.row_to_json FROM ((SELECT sex AS row_to_json FROM patients) a CROSS JOIN admissions b)"
+    " j LIMIT 1) FROM patients a",
     # Columns outside SCHEMA_COLUMNS, also where name resolution is loose.
     "SELECT count(*) FROM patients HAVING count(bogus) > 1",
     "SELECT count(*) FROM patients HAVING count(user) > 0",
@@ -377,7 +387,7 @@ def test_nesting_does_not_multiply_the_time_to_refuse_a_statement(sql):
 
 
 # sqlglot's reader, its name resolution and its writer.
-SQLGLOT_STEPS = [(safe_sql.SelectParser, "parse"), (safe_sql, "qualify"), (exp.Select, "sql")]
+SQLGLOT_STEPS = [(SelectParser, "parse"), (safe_sql, "qualify"), (exp.Select, "sql")]
 
 
 @pytest.mark.parametrize("step", SQLGLOT_STEPS, ids=lambda step: step[1])
@@ -506,6 +516,13 @@ ACCEPTED = [
     "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
     " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
     "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
+    # An alias used again at another level.
+    "SELECT s.diagnosis, s.total FROM (SELECT s.diagnosis, s.n AS total FROM (SELECT diagnosis, count(*) AS n"
+    " FROM admissions GROUP BY diagnosis) s WHERE s.n > 1) s",
+    "SELECT t.total FROM"
+    " (SELECT t.n AS total FROM (SELECT count(*) AS n FROM admissions GROUP BY diagnosis) t) t",
+    "SELECT a.diagnosis FROM admissions a WHERE a.patient_id IN (SELECT a.patient_id FROM"
+    " (SELECT patient_id, count(*) AS n FROM admissions GROUP BY patient_id) a WHERE a.n > 2)",
     "SELECT DISTINCT ON (m) lower(sex) AS m FROM patients ORDER BY m, lower(m) DESC",
     "SELECT s.m FROM (SELECT lower(sex) AS m FROM patients GROUP BY m) s GROUP BY s.m",
     "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"
