@@ -92,19 +92,20 @@ docker compose up
 Then open the UI at http://127.0.0.1:8501; the gateway answers at http://127.0.0.1:8000/api/health. Every port is
 published on this machine only. After pulling new code use `docker compose up --build`.
 
-Compose starts Postgres and Qdrant, then a one-shot `bootstrap` run, then the gateway and the UI. The bootstrap prints
-one line per task and adds only what is missing, so each later start finds everything "already there":
+Compose starts Postgres and Qdrant, then a one-shot `bootstrap` run, then the gateway and the UI. The bootstrap says
+that each task starts and what it did. It adds only what is missing, so each later start finds everything "already
+there" and the embedder "ready":
 
 | Step | What it does |
 |------|--------------|
 | `seed` | puts both clinics' synthetic records into the database |
 | `index` | puts the clinics' protocols and the shared PubMedQA corpus into Qdrant |
-| `triples` | builds `data/med_triples.parquet` when it is missing |
+| `triples` | builds `data/med_triples.parquet` when it is missing; the repository and the image already hold it |
 | `embedder` | downloads the embedding model, so that the service never has to |
 | `train` | trains one readmission model per clinic on that clinic's rows |
 
 `docker compose run --rm bootstrap python -m scripts.bootstrap --only seed train` runs some steps again, `--skip` leaves
-some out. The gateway loads the models when it starts: follow it with `docker compose restart api`.
+some out. The gateway looks for the models when it starts: follow it with `docker compose restart api`.
 
 **A part that is not merged yet** does not stop the start. Its tasks say "not ready", the bootstrap still succeeds, and
 the gateway and `/api/health` run without it. Without `src/data/load_ehr_data.py` (M2) there are no records, documents or
@@ -141,7 +142,8 @@ Without containers, with Postgres and Qdrant up and `.env` in place, each in its
   the CPU and trains two models. The gateway and the UI come up only after that; `docker compose logs -f bootstrap`
   shows where it is.
 - **A bootstrap task failed**: its line says what to check. The gateway starts all the same, without that part. Fix the
-  cause, then run `docker compose run --rm bootstrap` and `docker compose restart api`.
+  cause, then run `docker compose run --rm bootstrap` and `docker compose restart api`. A model file that cannot be
+  used is deleted with `docker compose run --rm bootstrap rm models/rdl_Clinic_A.pt` (or `rdl_Clinic_B.pt`).
 - **The database refuses the password**: the passwords of `.env` are set on the first start of an empty volume, and they
   are put into URLs: use letters, digits, `-`, `.`, `_` and `~` only. `docker compose down -v` starts over; it deletes the
   data, the index and the models, which the next start builds again.
