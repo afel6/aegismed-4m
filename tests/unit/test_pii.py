@@ -154,6 +154,23 @@ def test_every_i_is_one_letter(text):
     assert redact(f"{text}!", NAMES["Clinic_A"]) == "[NAME]!"
 
 
+@pytest.mark.parametrize(
+    "stored, text",
+    [
+        ("Ayşe Yılmaz", "Ayse Yilmaz"),
+        ("Ayşe Yılmaz", "AYSE YILMAZ"),
+        ("Kâmil Ünlü", "Kamil Ünlü"),
+        ("Kâmil Ünlü", "KAMIL UNLU"),
+        ("Çağla Öztürk", "Cagla Ozturk"),
+        ("ÇAĞLA ÖZTÜRK", "cagla ozturk"),
+        ("Ayse Yilmaz", "Ayşe Yılmaz"),  # stored without its diacritics
+        ("Nafîz Çelik", "NAFİZ ÇELİK"),
+    ],
+)
+def test_a_letter_and_its_base_letter_are_one(stored, text):
+    assert redact(f"Ğğ {text}, ölçüm", [stored]) == "Ğğ [NAME], ölçüm"
+
+
 @pytest.mark.parametrize("stored", [f"{DOTTED_LOWER} ışık", unicodedata.normalize("NFD", "İbrahim Işık")])
 def test_a_stored_name_in_another_unicode_form_matches(stored):
     assert redact("İbrahim Işık", [stored]) == "[NAME]"

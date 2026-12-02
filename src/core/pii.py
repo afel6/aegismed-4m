@@ -131,11 +131,12 @@ def _name_form(words: list[str]) -> str:
 
 
 def _fold(text: str) -> str:
-    """Lower case for matching, one character for each character."""
+    """Lower case without diacritics for matching, one character for each character."""
     return "".join(map(_fold_char, text))
 
 
 def _fold_char(char: str) -> str:
     if char in _I_FORMS:
         return "i"
-    return next((form for form in (char.casefold(), char.lower()) if len(form) == 1), char)
+    base = unicodedata.normalize("NFD", char)[0]
+    return next((form for form in (base.casefold(), base.lower()) if len(form) == 1), base)
