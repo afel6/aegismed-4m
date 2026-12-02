@@ -115,7 +115,10 @@ def test_the_largest_statement_is_accepted(sql):
         (_number("9" * 16 + "." + "9" * 15), NUMBER_REFUSED),
         ("SELECT full_name FROM patients LIMIT 1e2", NUMBER_REFUSED),
         *[(_number(n), NUMBER_FORM_REFUSED) for n in "1_000 1_000.5 1.5_0 .5_0 1_ 0x1F 0X1f 0x1_F".split()],
-        *[(_number(n), NUMBER_FORM_REFUSED) for n in "0o17 0O17 0b11 0B11 0x 0xg 0b2 0o 5d 1.x 1é".split()],
+        *[
+            (_number(n), NUMBER_FORM_REFUSED)
+            for n in "0o17 0O17 0b11 0B11 0x 0xg 0b2 0o 5d 1.x 1\u00e9 1\u0663".split()
+        ],
         *[(f"SELECT {n}", NUMBER_FORM_REFUSED) for n in ("1_000", "0x1F", "0o17", "0b11", "1abc")],
         ("SELECT value FROM lab_panels WHERE value > 1_000", NUMBER_FORM_REFUSED),
         ("SELECT sex AS 0x FROM patients", NUMBER_FORM_REFUSED),
