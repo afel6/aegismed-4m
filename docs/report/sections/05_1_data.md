@@ -18,6 +18,60 @@ clinic. Each cohort has four tables, matching the database schema in `src/data/s
 
 Every row also carries `tenant_id`, the clinic it belongs to.
 
+Figure 5.1 shows how the tables link. A patient has one or more admissions. Lab panels and prescriptions always
+belong to a patient and usually to one of that patient's admissions; an outpatient lab check has no admission. Every
+link also includes `tenant_id`, so a row can only point at rows of the same clinic.
+
+```mermaid
+erDiagram
+    patients ||--|{ admissions : "has"
+    patients ||--o{ lab_panels : "has"
+    patients ||--o{ prescriptions : "has"
+    admissions |o--o{ lab_panels : "during (optional)"
+    admissions |o--o{ prescriptions : "after"
+
+    patients {
+        text patient_id PK "A-0001 / B-0001"
+        text tenant_id "Clinic_A / Clinic_B"
+        text full_name
+        text national_id "Turkish ID checksum"
+        date birth_date
+        text sex
+        text phone
+    }
+    admissions {
+        text admission_id PK "A-ADM-00001"
+        text tenant_id
+        text patient_id FK
+        date admit_date
+        date discharge_date
+        text diagnosis_code "ICD-10"
+        text diagnosis
+        boolean readmitted_30d "label"
+    }
+    lab_panels {
+        text panel_id PK "A-LAB-000001"
+        text tenant_id
+        text patient_id FK
+        text admission_id FK "may be empty"
+        date taken_at
+        text test_name "5 biomarkers"
+        float value
+        text unit
+    }
+    prescriptions {
+        text rx_id PK "A-RX-000001"
+        text tenant_id
+        text patient_id FK
+        text admission_id FK
+        text drug
+        text dose
+        date start_date
+    }
+```
+
+*Figure 5.1 — The four synthetic EHR tables and their links (entity–relationship diagram).*
+
 **How the values are generated.** Each patient gets a Turkish name, an age between 18 and 92, a phone number and one
 main condition chosen from a fixed list (for example type 2 diabetes, heart failure, chronic kidney disease, pneumonia,
 COPD, anaemia, hypertension and appendicitis). Each condition comes with matching ICD-10 codes and typical drugs.
