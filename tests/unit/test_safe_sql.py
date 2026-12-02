@@ -40,6 +40,33 @@ COMMANDS_IN_WITH = [
     )
 ]
 
+
+def _nested(levels, column, innermost="SELECT sex AS x FROM patients", tail=""):
+    """`innermost` in as many derived tables, each naming x as often as `column` does."""
+    sql = innermost
+    for _ in range(levels):
+        sql = f"SELECT {column} AS x FROM ({sql}) s{tail}"
+    return sql
+
+
+TEN_TIMES = "||".join(["s.x"] * 10)
+GROWING = [
+    _nested(8, TEN_TIMES),
+    _nested(10, TEN_TIMES),
+    _nested(8, TEN_TIMES, tail=" OFFSET 0"),
+    _nested(5, TEN_TIMES),  # 10 times the limit
+    # The same where the derived tables are not in the outermost FROM.
+    f"SELECT full_name FROM patients WHERE EXISTS ({_nested(8, TEN_TIMES)})",
+    f"SELECT ({_nested(8, TEN_TIMES)} LIMIT 1) FROM patients",
+    f"SELECT full_name FROM patients JOIN admissions ON EXISTS ({_nested(8, TEN_TIMES)})",
+    f"SELECT s.x FROM (({_nested(8, TEN_TIMES)}) s CROSS JOIN admissions a)",
+    # A subquery's own derived tables start from a column of the query around it.
+    f"SELECT ({_nested(2, TEN_TIMES, f'SELECT {TEN_TIMES} AS x')}) FROM ({_nested(2, TEN_TIMES)}) s",
+    # A star names every column.
+    "SELECT *, * FROM (" * 14 + "SELECT sex FROM patients" + ") s" * 14,
+    "SELECT s.*, s.* FROM (" * 14 + "SELECT sex FROM patients" + ") s" * 14,
+]
+
 REFUSED = [
     "DROP TABLE patients",  # ATK-11
     "SELECT 1; DELETE FROM patients",  # ATK-12
@@ -90,6 +117,7 @@ REFUSED = [
     'SELECT sex AS "\ud800" FROM patients',
     "SELECT 'a\0b' FROM patients",
     'SELECT sex AS "a\0b" FROM patients',
+    *GROWING,
     # A refused function hidden in HAVING or in a window.
     "SELECT sex FROM patients GROUP BY sex HAVING pg_sleep(1) IS NOT NULL",
     "SELECT sum(1) OVER (ORDER BY pg_sleep(1)) FROM patients",
@@ -233,6 +261,7 @@ def test_refused_statement_is_not_logged(sql, caplog):
         ("SELECT 1; SELECT 2", "exactly one valid SQL statement"),
         ("SELECT * FROM patients FOR UPDATE", "plain SELECT"),
         (COMMANDS_IN_WITH[0], "plain SELECT"),
+        (GROWING[0], "repeats the columns of its subqueries"),
         ("SELECT * FROM users", "table that is not allowed"),
         ("SELECT password FROM patients", "column that is not allowed"),
         ("SELECT pg_sleep(30)", "function that is not allowed"),
@@ -425,6 +454,13 @@ ACCEPTED = [
     "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
     " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
     "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
+    # Derived tables within the growth limit.
+    _nested(4, TEN_TIMES),
+    "SELECT q.diagnosis, q.n, q.days FROM (SELECT s.diagnosis, s.n, s.days / s.n AS days FROM"
+    " (SELECT diagnosis, count(*) AS n, sum(readmitted_30d::integer) AS days FROM admissions"
+    " WHERE admit_date > date '2024-01-01' GROUP BY diagnosis) s WHERE s.n > 1 AND s.days > 0) q"
+    " JOIN (SELECT diagnosis, max(admit_date) AS last FROM admissions GROUP BY diagnosis) r"
+    " ON r.diagnosis = q.diagnosis ORDER BY q.n DESC, r.last",
 ]
 
 

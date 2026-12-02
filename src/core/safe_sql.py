@@ -18,6 +18,7 @@ from sqlglot.tokens import TokenType
 from src.core.constants import SCHEMA_COLUMNS
 from src.core.errors import UnsafeSQLError
 from src.core.schemas import TenantID
+from src.core.sql_growth import check_growth, derived_selects
 from src.core.sql_parser import (
     ALLOWED_CAST_TYPES,
     ALLOWED_FUNCTIONS,
@@ -126,7 +127,9 @@ def _sqlglot_call() -> Iterator[None]:
 
 
 def _guarded_text(sql: str, tenant_id: TenantID) -> str:
-    filtered = _filter_tables(_checked_select(sql), tenant_id)
+    tree = _checked_select(sql)
+    check_growth(tree)
+    filtered = _filter_tables(tree, tenant_id)
     limit = _row_limit(filtered)
     # Every identifier goes out quoted, so a name sqlglot read as a column (user, current_role) can never run
     # as one of Postgres's keyword functions; comments are left out of the text that runs.
@@ -289,11 +292,8 @@ def _check_derived_tables(tree: exp.Select) -> None:
     sqlglot names other columns in its own way ('x' is x, count(*) is _col_0) and takes the alias of a star,
     which Postgres drops. Postgres has no such column and runs s.x as the function call x(s).
     """
-    for clause in tree.find_all(exp.From, exp.Join):
-        source = clause.this
-        while isinstance(source, exp.Subquery):
-            source = source.this
-        if isinstance(source, exp.Select) and not all(map(_has_known_name, source.expressions)):
+    for select in derived_selects(tree):
+        if not all(map(_has_known_name, select.expressions)):
             raise UnsafeSQLError(_COLUMN_REFUSED)
 
 
