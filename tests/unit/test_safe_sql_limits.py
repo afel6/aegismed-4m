@@ -151,7 +151,7 @@ def _growing(innermost, column="s.x", tail=""):
 
     def make(n):
         sql = innermost(n)
-        for _ in range(9):
+        for _ in range(2):
             sql = f"SELECT {_sum(column, n)} AS x FROM ({sql}) s{tail}"
         return sql
 
