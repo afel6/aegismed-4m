@@ -75,6 +75,13 @@ def test_a_large_body_of_another_type_is_422_too(client, path):
     assert (response.status_code, detail(response)) == (422, TOO_LARGE)
 
 
+@pytest.mark.parametrize("path", ["/api/query%0A", "/api/sql%0A", "/api/lab-report%0A"])
+def test_a_line_break_after_the_path_does_not_lift_the_limit(client, path):
+    response = post(client, path, body_of(LIMIT + 1))
+
+    assert (response.status_code, detail(response)) == (422, TOO_LARGE)
+
+
 def test_a_large_body_is_not_json_that_anybody_parses(client):
     response = post(client, "/api/query", b"[" * (LIMIT + 1))
 

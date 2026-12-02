@@ -42,14 +42,11 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024
 # What an upload may hold beside the image: the marks and headers of its parts.
 MULTIPART_ROOM = 64 * 1024
 
-# The most that is read of a body, and the line for a longer one.
-_TOO_LARGE = "The request body is too large."
 _IMAGE_TOO_LARGE = "must be at most 5 MiB"
-_BODY_LIMITS = {
-    QUERY_PATH: (MAX_JSON_BYTES, _TOO_LARGE),
-    SQL_PATH: (MAX_JSON_BYTES, _TOO_LARGE),
-    LAB_PATH: (MAX_IMAGE_BYTES + MULTIPART_ROOM, f"Invalid file: {_IMAGE_TOO_LARGE}."),
-}
+# The most that is read of a body, and the line for a longer one. Any path but the upload's own has the first:
+# the router also takes a path that ends in a line break (%0A).
+_BODY_LIMIT = (MAX_JSON_BYTES, "The request body is too large.")
+_UPLOAD_LIMIT = (MAX_IMAGE_BYTES + MULTIPART_ROOM, f"Invalid file: {_IMAGE_TOO_LARGE}.")
 
 # The status of each error and its line; None takes the error's own line, which src/core words.
 _NOT_READY = "This part of the assistant is not ready yet."
@@ -111,14 +108,12 @@ class Gateway:
                 await _reply(400, str(error))(scope, receive, send)
                 return
             scope = {**scope, "state": {**scope.get("state", {}), "ctx": ctx}}
-        if scope["path"] in _BODY_LIMITS:
-            limit, line = _BODY_LIMITS[scope["path"]]
-            whole = await _read_body(receive, limit)
-            if whole is None:
-                await _reply(422, line)(scope, receive, send)
-                return
-            receive = whole
-        await self._app(scope, receive, send)
+        limit, line = _UPLOAD_LIMIT if scope["path"] == LAB_PATH else _BODY_LIMIT
+        whole = await _read_body(receive, limit)
+        if whole is None:
+            await _reply(422, line)(scope, receive, send)
+            return
+        await self._app(scope, whole, send)
 
 
 def create_app(llm: LLMClient | None = None) -> FastAPI:
