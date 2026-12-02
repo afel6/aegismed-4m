@@ -150,6 +150,9 @@ LONG_TEXT = "Chronic obstructive pulmonary disease with exacerbation"
         " NATURAL JOIN patients",
         # A number that is written out has a limit of its own.
         f"SELECT ({'9' * 15}.{'9' * 15})::numeric FROM patients",
+        _lab(f"value > {'9' * 15}.{'9' * 15}"),
+        "SELECT s.v1e5 FROM (SELECT value AS v1e5 FROM lab_panels) s WHERE s.v1e5 > 5 AND 1 < s.v1e5",
+        "SELECT '0xE'::integer FROM patients",  # a hexadecimal number to Postgres, no exponent
         # What a number is made from is not its text.
         f"SELECT round(avg(CASE WHEN diagnosis = '{LONG_TEXT}' THEN 1 END)::numeric, 2) FROM admissions",
         f"SELECT (SELECT count(*) FROM admissions WHERE diagnosis = '{LONG_TEXT}')::integer FROM patients",
@@ -160,6 +163,7 @@ LONG_TEXT = "Chronic obstructive pulmonary disease with exacerbation"
         f"SELECT CASE test_name WHEN '{LONG_TEXT}' THEN 1 END FROM lab_panels",
         "SELECT admit_date::timestamp - '1 week', readmitted_30d = 'true' FROM admissions"
         f" WHERE admit_date + 1 > '2026-01-01' AND admit_date > '{'0' * 21}2026-01-01'",
+        "SELECT 1 FROM admissions WHERE admit_date + 1 > '2026-01-01T00:00:00.000000+00:00'",
         f"SELECT 1 FROM lab_panels WHERE (value, test_name) = (5, '{LONG_TEXT}')"
         f" AND (test_name, value) IN (('{LONG_TEXT}', 1))",
         f"SELECT 1 FROM lab_panels HAVING count(*) FILTER (WHERE test_name = '{LONG_TEXT}') > 5",
@@ -201,8 +205,14 @@ def test_short_text_may_stand_for_a_number(sql):
         "value <= $${}$$",
         "U&'{}' > value",
         "value * 2 >= '{}'",
+        "value / 2 = '{}'",
+        "value % 2 = '{}'",
+        "1 + '5' < '{}'",
+        "-value < '{}'",
         "count(*) > '{}'",
         "max(value) < '{}'",
+        "min(value) < '{}'",
+        "avg(value) < '{}'",
         "coalesce(value, 0) < '{}'",
         "sum(value) OVER () < '{}'",
         "count(*) FILTER (WHERE true) < '{}'",
@@ -240,6 +250,7 @@ def test_long_or_exponent_text_does_not_stand_for_a_number(use, text):
         "value || 'e' || value",
         "'1e-' || lower(unit)",
         f"'{'9' * 20}' || '{'9' * 11}'",
+        f"'{'9' * 20}' || {'9' * 11}",
         "U&'1\\0065' || '5'",
     ],
 )
