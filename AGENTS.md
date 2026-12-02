@@ -4,11 +4,11 @@ AegisMed-4M is a multi-tenant clinical assistant for two clinics, `Clinic_A` (İ
 `Clinic_B` (Ankara Research Clinic), built as a SWE015 Introduction to LLMs team project. One clinic's data never
 reaches the other clinic's answers. It combines a graph model for 30-day readmission risk, AtlasKV-inspired
 knowledge-graph context, a lab-report parser, and tenant-filtered retrieval plus guarded text-to-SQL behind a
-LangGraph supervisor, with a Streamlit UI. M1 builds the core; members M2–M7 each build one part their tests define.
+LangGraph supervisor, with a Streamlit UI. M1 builds the core; members M2–M8 each build one part their tests define.
 
 ## First: find your task
 
-**First: ask your human which member you are (M2–M7) and read `docs/tasks/M<n>.md`.** If they already told you
+**First: ask your human which member you are (M2–M8) and read `docs/tasks/M<n>.md`.** If they already told you
 ("I am M3"), read that card now. The card is your whole task: goal, owned files, contract, acceptance tests, how to
 run, done checklist, report section outline and deadlines. `docs/ROLES.md` maps names to member numbers (ask M1 while
 it reads `TBD`). M1 reads `CLAUDE.md` as well.

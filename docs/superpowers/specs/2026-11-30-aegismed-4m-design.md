@@ -13,7 +13,7 @@ one clinic's data to the other. It combines four "brains":
 3. **Vision** — scanned lab report → validated biomarker JSON.
 4. **Agent** — LangGraph supervisor routing to tenant-filtered RAG and guarded Text-to-SQL, with PII redaction.
 
-The team is 7 people the owner does not yet know. So: the owner (M1) plus Claude build every hard or security-critical part;
+The team is 8 people the owner does not yet know. So: the owner (M1) plus Claude build every hard or security-critical part;
 teammates get small, bounded, test-defined tasks that their own coding agents can finish from the repo alone. Every teammate
 change arrives as a PR that is graded before merge.
 
@@ -109,7 +109,7 @@ Decided details:
 
 **M1 + Claude (hard / security-critical, built first):** repo scaffold, CI, docker-compose, `src/core/*` (schemas, middleware,
 PII redactor, llm_router), `src/data/schema.sql` + RLS, SQL guard, RDL, AtlasKV-lite + Kaggle notebook, LangGraph supervisor,
-eval harness skeleton, all stubs + acceptance tests for teammate tasks.
+all stubs + acceptance tests for teammate tasks.
 
 **Teammates (bounded, test-defined):**
 
@@ -121,6 +121,7 @@ eval harness skeleton, all stubs + acceptance tests for teammate tasks.
 | M5 | KG triple builder → `data/med_triples.parquet` | 2 Lit review (RDL/AtlasKV), 5.4 KG/VRAM |
 | M6 | NL→SQL prompt + chart builder (uses our guard) + 20-query accuracy set | 6 Gain & Value, 5.5 SQL |
 | M7 | Streamlit UI panels + 25 attack tests + `docs/security_audit.md` | 8 Team, 9 References & AI usage |
+| M8 | Flat-feature readmission baseline + benchmark runner and report tables | 5.6 Readmission |
 | M1 | (above) | 4 Architecture, 7 Limitations & failure case |
 
 Each teammate task is a fallback-safe unit: if it is not merged by its due date, M1 + Claude build it.
