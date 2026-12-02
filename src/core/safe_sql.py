@@ -133,10 +133,21 @@ def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     limited = filtered.limit(limit)
     with _sqlglot_call():
         text = limited.sql(dialect=POSTGRES, identify=True, comments=False)
+    _check_sendable(text)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
     _check_rewrite(_checked_select(text), tenant_id, limit)
     return text
+
+
+def _check_sendable(text: str) -> None:
+    """Postgres takes UTF-8 text and reads it up to the first NUL."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
+    if "\0" in text:
+        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
 
 
 def _checked_select(sql: str) -> exp.Select:

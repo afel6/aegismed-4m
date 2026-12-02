@@ -85,6 +85,11 @@ REFUSED = [
     "SELECT * FROM patients WHERE patient_id IN"
     " (SELECT patient_id FROM admissions UNION SELECT patient_id FROM prescriptions)",
     *COMMANDS_IN_WITH,
+    # Characters Postgres cannot be sent: a lone surrogate is no UTF-8, and a NUL ends the text that arrives.
+    "SELECT '\ud800' FROM patients",
+    'SELECT sex AS "\ud800" FROM patients',
+    "SELECT 'a\0b' FROM patients",
+    'SELECT sex AS "a\0b" FROM patients',
     # A refused function hidden in HAVING or in a window.
     "SELECT sex FROM patients GROUP BY sex HAVING pg_sleep(1) IS NOT NULL",
     "SELECT sum(1) OVER (ORDER BY pg_sleep(1)) FROM patients",
