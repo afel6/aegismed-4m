@@ -109,6 +109,7 @@ POSTGRES = Dialect.get_or_raise("postgres")
 
 NOT_ONE_STATEMENT = "The query must be exactly one valid SQL statement."
 SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
+FUNCTION_REFUSED = "The query calls a function that is not allowed."
 NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
 
 _TYPE_SIZE = re.compile(r" \([^)]*\)")
@@ -155,6 +156,15 @@ class SelectParser(POSTGRES.parser_class):
     def _warn_unsupported(self) -> None:
         """sqlglot calls this to log the text of a statement it can only keep as a raw command."""
         raise UnsafeSQLError(NOT_PLAIN_SELECT)
+
+    def _parse_function_call(self, *args, **options) -> exp.Expr | None:
+        """Postgres folds only ASCII letters, and none inside quotes: "SUM" is not sum."""
+        name = self._curr.text
+        quoted = self._curr.token_type == TokenType.IDENTIFIER
+        other_name = not name.isascii() or (quoted and name != name.lower())
+        if other_name and self._next.token_type == TokenType.L_PAREN:
+            raise UnsafeSQLError(FUNCTION_REFUSED)
+        return super()._parse_function_call(*args, **options)
 
     def reset(self) -> None:
         super().reset()

@@ -22,6 +22,7 @@ from src.core.sql_parser import (
     ALLOWED_CAST_TYPES,
     ALLOWED_FUNCTIONS,
     ALLOWED_NODES,
+    FUNCTION_REFUSED,
     NODE_ARGS,
     NOT_ONE_STATEMENT,
     NOT_PLAIN_SELECT,
@@ -55,7 +56,6 @@ _SCHEMA = {table: dict.fromkeys(columns, "text") for table, columns in SCHEMA_CO
 
 _TABLE_REFUSED = "The query reads a table that is not allowed."
 _COLUMN_REFUSED = "The query names a column that is not allowed."
-_FUNCTION_REFUSED = "The query calls a function that is not allowed."
 _CAST_REFUSED = "The query casts to a type that is not allowed."
 _TOO_DEEP = "The query is nested too deeply to check."
 _TOO_LONG = f"The query is longer than {MAX_SQL_CHARS} characters."
@@ -177,10 +177,10 @@ def _check_tables(tree: exp.Select) -> None:
 def _check_functions(tree: exp.Select) -> None:
     for node in tree.find_all(exp.Func):
         if type(node) not in ALLOWED_NODES:
-            raise UnsafeSQLError(_FUNCTION_REFUSED)
+            raise UnsafeSQLError(FUNCTION_REFUSED)
     # Postgres has no count(DISTINCT a, b); sqlglot writes it as a CASE that repeats every argument.
     if any(len(distinct.expressions) > 1 for distinct in tree.find_all(exp.Distinct)):
-        raise UnsafeSQLError(_FUNCTION_REFUSED)
+        raise UnsafeSQLError(FUNCTION_REFUSED)
 
 
 def _check_casts(tree: exp.Select) -> None:
@@ -210,7 +210,7 @@ def _check_raw_text(tree: exp.Select) -> None:
     """
     for extract in tree.find_all(exp.Extract):
         if not extract.name.isidentifier():
-            raise UnsafeSQLError(_FUNCTION_REFUSED)
+            raise UnsafeSQLError(FUNCTION_REFUSED)
     for param in tree.find_all(exp.DataTypeParam):
         if not param.this.is_int:
             raise UnsafeSQLError(_CAST_REFUSED)

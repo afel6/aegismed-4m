@@ -72,6 +72,21 @@ GROWING = [
 # Each alias names the one before it twice.
 ALIAS_CHAIN = "SELECT sex AS a0" + "".join(f", a{i}||a{i} AS a{i + 1}" for i in range(20)) + " FROM patients"
 
+# Postgres folds only ASCII letters, and none inside quotes, so none of these names is an allowed function.
+FOREIGN_FUNCTIONS = [
+    'SELECT "SUM"(value) FROM lab_panels',
+    'SELECT "Count"(*) FROM patients',
+    'SELECT "Extract"(year FROM birth_date) FROM patients',
+    'SELECT "CAST"(value AS text) FROM lab_panels',
+    'SELECT U&"SUM"(value) FROM lab_panels',
+    "SELECT \u017fum(value) FROM lab_panels",
+    'SELECT "\u017fum"(value) FROM lab_panels',
+    "SELECT m\u0131n(value) FROM lab_panels",
+    "SELECT sex FROM patients WHERE e\u017fists(SELECT 1)",
+    "SELECT ca\u017ft(value AS text) FROM lab_panels",
+    'SELECT full_name FROM patients WHERE "Lower"(sex) IS NULL',
+]
+
 # Type names of other databases, quoted names and types off the list.
 FOREIGN_TYPES = [
     f"SELECT CAST(unit AS {name}) FROM lab_panels"
@@ -264,6 +279,7 @@ REFUSED = [
     "SELECT phone::integer[] FROM patients",
     "SELECT full_name FROM patients WHERE birth_date > date '2020-01-01' - interval '1 day'",
     *FOREIGN_TYPES,
+    *FOREIGN_FUNCTIONS,
     *READER_FAILS,
     # Syntax outside the list, or a listed part that carries something extra.
     "SELECT full_name FROM patients TABLESAMPLE SYSTEM (10)",
@@ -315,6 +331,7 @@ def test_refused_statement_is_not_logged(sql, caplog):
         ("SELECT password FROM patients", "column that is not allowed"),
         ("SELECT sex AS a, a AS b FROM patients", "column that is not allowed"),
         ("SELECT pg_sleep(30)", "function that is not allowed"),
+        *[(sql, "function that is not allowed") for sql in FOREIGN_FUNCTIONS],
         ("SELECT CAST('pg_authid' AS regclass)", "type that is not allowed"),
         ("SELECT unit::string FROM lab_panels", "type that is not allowed"),
         ("SELECT string 'x'", "type that is not allowed"),
@@ -528,6 +545,8 @@ ACCEPTED = [
     "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"
     " AND EXISTS (SELECT 1 FROM admissions a WHERE a.patient_id = max(p.patient_id)) ORDER BY max(phone)",
     "SELECT sex AS full_name, full_name AS n FROM patients",  # a column, whatever else has its name
+    'SELECT "sum"(value), SUM(value), Sum(value), "extract"(year FROM max(taken_at)) FROM lab_panels',
+    'SELECT value AS "Sum", sex AS "\u015eehir" FROM patients NATURAL JOIN lab_panels',
     # A name that is a type elsewhere is still a name.
     "SELECT value AS number, unit string, 'x' AS text FROM lab_panels",
     "SELECT number + 1, string || 'x', s.number FROM"
