@@ -312,8 +312,8 @@ def test_a_node_the_guard_does_not_expect_is_refused(node):
         safe_sql._check_syntax(exp.select(node))
 
 
-# Fragments sqlglot's own parser reads more than once at each level, so nesting multiplies the time.
-NESTED_TYPE_CALLS = {
+# Statements of which sqlglot's own parser reads a part twice at each of 40 levels.
+READ_TWICE = {
     name: "SELECT " + opening * 40 + "1" + closing * 40
     for name, opening, closing in [
         ("type size", "varchar(", ")"),
@@ -325,7 +325,12 @@ NESTED_TYPE_CALLS = {
         ("json", "json(", ")"),
         ("object identifier", "regclass(", ")"),
     ]
-} | {"quoted type": 'SELECT CAST(1 AS "' + "varchar(" * 40 + "1" + ")" * 40 + '")'}
+} | {
+    "quoted type": 'SELECT CAST(1 AS "' + "varchar(" * 40 + "1" + ")" * 40 + '")',
+    "limit": "SELECT now() LIMIT (" * 40 + "1" + ")" * 40,
+    "offset": "SELECT now() OFFSET (" * 40 + "1" + ")" * 40,
+    "join": "SELECT 1 FROM patients" + " JOIN patients" * 40,
+}
 
 EXPECT_REFUSAL = """
 import sys
@@ -339,8 +344,8 @@ sys.exit("accepted")
 """
 
 
-@pytest.mark.parametrize("sql", NESTED_TYPE_CALLS.values(), ids=NESTED_TYPE_CALLS)
-def test_nested_type_calls_are_refused_in_reasonable_time(sql):
+@pytest.mark.parametrize("sql", READ_TWICE.values(), ids=READ_TWICE)
+def test_nesting_does_not_multiply_the_time_to_refuse_a_statement(sql):
     # A process of its own: no timeout inside this one could stop a parser that does not yield.
     root = Path(__file__).parents[2]
     subprocess.run([sys.executable, "-c", EXPECT_REFUSAL, sql], cwd=root, check=True, timeout=60)

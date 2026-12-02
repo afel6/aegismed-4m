@@ -77,6 +77,27 @@ class SelectParser(POSTGRES.parser_class):
         """sqlglot calls this to log the text of a statement it can only keep as a raw command."""
         raise UnsafeSQLError(NOT_PLAIN_SELECT)
 
+    def reset(self) -> None:
+        super().reset()
+        self._joins = {}
+
+    def _parse_join(
+        self, skip_join_token: bool = False, parse_bracket: bool = False, alias_tokens=None
+    ) -> exp.Join | None:
+        """Reads each join once: after a JOIN without a condition sqlglot reads the next ones twice."""
+        key = (self._index, skip_join_token, parse_bracket, frozenset(alias_tokens or ()))
+        if key not in self._joins:
+            join = super()._parse_join(skip_join_token, parse_bracket, alias_tokens)
+            self._joins[key] = (join and join.copy(), self._index)
+            return join
+        join, end = self._joins[key]
+        self._retreat(end)
+        return join and join.copy()
+
+    def _can_parse_limit_or_offset(self) -> bool:
+        """Postgres has no name LIMIT or OFFSET; sqlglot would read the clause to see, and then again."""
+        return bool(self._match_set(self.AMBIGUOUS_ALIAS_TOKENS, advance=False))
+
     # At the start of an expression sqlglot reads a type name with its parentheses as a type first and then
     # again as a call. Only numbers may stand there the first time: with types or expressions in them, the
     # time doubles at each nesting level.
