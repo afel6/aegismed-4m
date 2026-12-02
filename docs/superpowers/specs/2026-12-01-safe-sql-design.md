@@ -1,7 +1,7 @@
 # Safe SQL runner (`run_sql`) — design
 
-Approved 2026-12-01; size limits and syntax allow-list decided 2026-12-02. Part of M1's core; the project design is
-`2026-11-30-aegismed-4m-design.md` (section 7, "Tenant isolation" and "SQL guard").
+Approved 2026-12-01; size limits and syntax allow-list decided 2026-12-02, numbers and nested ranges 2026-12-03. Part of
+M1's core; the project design is `2026-11-30-aegismed-4m-design.md` (section 7, "Tenant isolation" and "SQL guard").
 
 ## Why
 
@@ -26,14 +26,17 @@ tenant setting; a guard that passes a function or table nobody listed.
 - **Allow-list guard + table rewrite (chosen).** Every function, table, cast type and piece of syntax must be on a
   list; each table reference becomes a tenant-filtered subquery. One rule covers joins and subqueries.
 - **Size limits (chosen).** A short text can keep a parser, a planner or name resolution busy for minutes. What is
-  larger than a clinician's question is refused before it is parsed. Refusing such shapes one by one never ends.
+  larger than a clinician's question is refused: on its characters and tokens before it is parsed, on its SELECTs after.
+- Refusing every slow shape one by one never ends. Two that multiply inside Postgres are refused by their shape (nested
+  `BETWEEN` / `IN`, and long numbers made from text); see "What the limits bound".
 - Deny-list of dangerous functions: misses functions nobody thought of.
 - Injecting `tenant_id = '<tid>'` into each `WHERE`: needs alias handling per scope; more places to get wrong.
 
 ## Design
 
 Three files: `src/core/safe_sql.py` (`guard_sql`, the limits and the checks), `src/core/sql_parser.py` (the
-allow-lists, the syntax check and the parser held to them) and `src/core/sql_runner.py` (`make_run_sql`).
+allow-lists, the check of syntax and number texts, and the parser held to the lists) and `src/core/sql_runner.py`
+(`make_run_sql`).
 
 `guard_sql(sql: str, tenant_id: TenantID) -> str`, pure (no database). sqlglot, Postgres dialect. Raises
 `UnsafeSQLError` with one fixed sentence per rule (never the statement's text, which is never logged either) when the
@@ -42,7 +45,17 @@ text:
 - is larger than a limit. Checked on the text and its tokens before the parser runs: 2000 characters
   (`MAX_SQL_CHARS`), 10 nested `(`, `[`, `{` (`MAX_BRACKET_DEPTH`), 600 tokens (`MAX_TOKENS`), and a number literal of
   more than 30 digits (`MAX_NUMBER_DIGITS`) or in exponent form (`1e400`). Checked on the parsed statement: 6 SELECTs
-  (`MAX_SELECTS`) and 2 nested subqueries in FROM (`MAX_DERIVED_DEPTH`). A string literal is bounded by the characters;
+  (`MAX_SELECTS`) and 2 nested subqueries in FROM (`MAX_DERIVED_DEPTH`);
+- writes a number with a digit separator (`1_000`), with an octal, hex or binary prefix (`0o17`, `0x1F`, `0b11`) or with
+  a letter, digit or underscore right after it (`5OFFSET 2`): sqlglot would cut it off or read the rest as an alias.
+  Checked on the caller's text;
+- makes a number of a text that is longer than 30 characters or holds an exponent (`'1e5'`): a string literal, or text
+  joined by `||`, under a cast to `integer`, `bigint`, `numeric`, `real` or `double precision`, also in parentheses
+  or through other casts (in joined text, each part that is not a literal counts as one digit); or a string literal
+  compared or calculated with a number (operators, `IN`, `BETWEEN`, `ANY`, row values, `CASE x WHEN`). A number is a
+  number literal, a cast to one of the five types, a product or quotient, a sum or difference of numbers, `count`,
+  `sum`, `avg`, `round`, `extract`, the column `value`, or `min`, `max` or `coalesce` of one. A `U&''` string with a
+  backslash is refused there as well. Ordinary casts stay: `'5'::integer`, `CAST('2026-01-01' AS date)`;
 - does not parse, is empty, holds more than one statement (one trailing `;` is fine), is nested deeper than sqlglot can
   follow, makes sqlglot fail in any other way, or cannot be sent to Postgres (a NUL or a lone surrogate);
 - is not a plain `SELECT`: DML, DDL, `SET`, `SELECT INTO`, locking clauses (`FOR UPDATE` ...), `WITH`, and
@@ -70,13 +83,16 @@ text:
   example: `LATERAL`, `VALUES` and function calls in FROM, `TABLESAMPLE`, `ONLY`, alias column lists, a field of a row
   `(p).x`, arrays and `[`, placeholders, `OPERATOR(...)`, `~`, `^`, bit operators, `COLLATE`, `AT TIME ZONE`,
   `SIMILAR TO`, `OVERLAPS`, `BETWEEN SYMMETRIC`, `ROLLUP` / `CUBE` / `GROUPING SETS`, `E''`, `B''`, `X''` and `N''`
-  strings, `UESCAPE`, ORDER BY inside an aggregate and window `EXCLUDE`.
+  strings, `UESCAPE`, ORDER BY inside an aggregate and window `EXCLUDE`;
+- has a `BETWEEN` or `IN` whose left side holds another `BETWEEN` or `IN` at any depth, also in parentheses, `CASE`, a
+  row value or a subquery. Both are fine beside each other, in the values on the right and in a subquery there.
 
 It then rewrites each table reference to `(SELECT * FROM <table> WHERE tenant_id = '<tenant_id>') AS <alias>`
 (the alias is the original alias, or the table name), and sets the outermost `LIMIT` to 100: added when absent,
 lowered when larger, replaced when it is not a plain integer. `FETCH FIRST n` becomes `LIMIT n` (`WITH TIES` is
 dropped). Every identifier is written quoted and comments are left out. The written text is read and checked again: it
-must pass every check but the limits, read each table through its tenant filter and carry exactly that `LIMIT`.
+must pass every check but the limits and the one on how numbers are written, read each table through its tenant filter
+and carry exactly that `LIMIT`.
 
 `make_run_sql(database_url: str) -> RunSQL`. Each call: connect, open a READ ONLY transaction,
 `set_config('app.current_tenant', <tenant>, true)`, `SET LOCAL statement_timeout` to 5 s, run the guarded text,
@@ -84,16 +100,21 @@ return `SQLResult(sql_executed=<guarded text>, rows=[dict per row])` with `Decim
 out as a prepared statement (the extended protocol), so Postgres itself refuses a second statement in it. A statement
 timeout raises `UnsafeSQLError`; every other database error propagates (the API maps it to 500).
 
-The limits bound the guard's own time and the size of the text Postgres gets. A test holds a list of known slow shapes,
-each as large as the limits allow, to one second; other shapes, such as long `NATURAL JOIN` chains, take longer.
+### What the limits bound
 
-The limits do not bound what Postgres makes of the text. Both of these are open, because a refusal would be a new rule:
+The limits bound the text the guard reads, and with it the guard's own time. A test holds a list of known slow shapes to
+one second of processor time each; other shapes, such as long `NATURAL JOIN` chains, take longer.
 
-- Postgres writes out the left side of `BETWEEN` twice, and that of `IN` once per item when the list holds a column,
-  and does not look at the statement timeout meanwhile. Nested ones multiply, and `CASE ... END` nests them without a
-  bracket: 40 levels pass the limits (2^40 copies by arithmetic, not run).
-- A string literal is bounded in characters, not in digits: `'1e131071'::numeric::text` is 131,072 characters (by
-  arithmetic, not run) each time it stands in the text, and subqueries in FROM repeat it.
+They do not bound the time or the memory of Postgres's planner, and the statement timeout does not either: the planner
+does not look at it while it copies and folds expressions (read in the source, not run). Two shapes are refused because
+they multiply there: Postgres writes out the left side of `BETWEEN` twice, and that of `IN` once per item when the list
+holds a column; and a number of 131,072 digits is as short as `'1e131071'`. These stay accepted:
+
+- A subquery in FROM is written out wherever its column is named, which two nested ones square.
+- Text that becomes a number, or meets one, in a way the guard does not follow: `lower('1e5')::numeric`,
+  `round('1e5', 2)`, `coalesce(1, '1e5')`, the result of a `CASE` or a scalar subquery, a column of a subquery.
+
+The backstop for these is a memory limit on the Postgres container, which the deployment has to set.
 
 ## Left to the builder
 
