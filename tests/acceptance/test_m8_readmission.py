@@ -3,6 +3,7 @@
 The task card is docs/tasks/M8.md. Every test is a strict xfail while tests/acceptance/pending/M8 exists.
 """
 
+import inspect
 import json
 import os
 import random
@@ -34,6 +35,7 @@ NEW_PROCESS_SCRIPT = (
 SEED = 42
 OTHER_SEED = 7
 TEST_SHARE = 0.25
+THRESHOLD = 0.5
 N_PATIENTS = 120
 RESULT_NAME = "readmission_flat.json"
 ENTRY_KEYS = {
@@ -208,6 +210,49 @@ def _check_counts(entry, n_train, n_test, n_test_pos):
     assert (entry["n_train"], entry["n_test"], entry["n_test_pos"]) == (n_train, n_test, n_test_pos)
     assert entry["positive_rate"] == pytest.approx(n_test_pos / n_test)
     assert entry["f1_all_positive"] == pytest.approx(2 * n_test_pos / (n_test + n_test_pos))
+
+
+def _recorder(function, calls):
+    """The function, which also keeps the labels, scores, threshold and return value of each call."""
+    signature = inspect.signature(function)
+
+    def recorded(*args, **kwargs):
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        labels, scores = (np.ravel(bound.arguments[name]).tolist() for name in ("y_true", "scores"))
+        value = function(*args, **kwargs)
+        calls.append((labels, scores, bound.arguments.get("threshold", THRESHOLD), value))
+        return value
+
+    return recorded
+
+
+def _recorded_run(monkeypatch, cohorts, out_dir, seed):
+    """The run's result, and the calls it made of the module's own f1 and auroc."""
+    calls = {"f1": [], "auroc": []}
+    with monkeypatch.context() as patch:
+        for name in calls:
+            patch.setattr(flat, name, _recorder(getattr(flat, name), calls[name]))
+        return run_flat_readmission(cohorts, out_dir, seed), calls
+
+
+def _check_own_functions(entry, calls, test_labels):
+    """f1 and auroc are what the module's own functions returned for the test labels and one set of scores."""
+
+    def scored(name):
+        return [
+            (scores, value)
+            for labels, scores, threshold, value in calls[name]
+            if (labels, threshold) == (test_labels, THRESHOLD)
+            and all(0 <= score <= 1 for score in scores)
+            and not set(scores) <= {0, 1}
+        ]
+
+    assert any(
+        f1_scores == auroc_scores and (f1_value, auroc_value) == (entry["f1"], entry["auroc"])
+        for f1_scores, f1_value in scored("f1")
+        for auroc_scores, auroc_value in scored("auroc")
+    ), "f1 and auroc come from the module's own functions, called with the scores of the test rows"
 
 
 def _check_f1_pair(f1_score, turned_f1, n_test, n_test_pos):
@@ -454,11 +499,11 @@ def test_same_seed_gives_the_same_file(tmp_path):
     assert set(written.values()) == {written["first"]}, "also in new processes with other hash seeds"
 
 
-def test_run_scores_the_test_patients_and_writes_the_file(tmp_path):
+def test_run_scores_the_test_patients_and_writes_the_file(tmp_path, monkeypatch):
     cohorts, seed = _cohorts(), OTHER_SEED
     out_dir = tmp_path / "new" / "results"
 
-    result = run_flat_readmission(cohorts, out_dir, seed)
+    result, calls = _recorded_run(monkeypatch, cohorts, out_dir, seed)
 
     assert _load(out_dir / RESULT_NAME) == result
     assert set(result) == set(cohorts)
@@ -472,6 +517,7 @@ def test_run_scores_the_test_patients_and_writes_the_file(tmp_path):
         assert (entry["data"], entry["note"]) == ("synthetic", "")
         assert 0.6 < entry["auroc"] <= 1.0, "the model learns what the labs, codes and stays show"
         assert 0.0 < entry["f1"] <= 1.0
+        _check_own_functions(entry, calls, labels[test].tolist())
 
         # Labels of test patients never reach the model: inverted, they turn exactly the same ranking around.
         inverted = _relabelled(
