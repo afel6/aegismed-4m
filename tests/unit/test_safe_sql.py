@@ -1,5 +1,9 @@
 """The SQL guard keeps one tenant-filtered, row-limited SELECT over the four clinical tables."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 import sqlglot
 from sqlglot import exp
@@ -210,6 +214,7 @@ def test_refused(sql):
         ("SELECT pg_sleep(30)", "function that is not allowed"),
         ("SELECT CAST('pg_authid' AS regclass)", "type that is not allowed"),
         ("SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s", "syntax that is not allowed"),
+        ("SELECT array[1]", "syntax that is not allowed"),
         ("SELECT " + "(" * 500 + "1" + ")" * 500, "nested too deeply"),
     ],
 )
@@ -231,6 +236,39 @@ def test_each_rule_has_its_own_sentence(sql, sentence):
 def test_a_node_the_guard_does_not_expect_is_refused(node):
     with pytest.raises(UnsafeSQLError):
         safe_sql._check_syntax(exp.select(node))
+
+
+# Fragments sqlglot's own parser reads more than once at each level, so nesting multiplies the time.
+NESTED_TYPE_CALLS = {
+    "type size": ("varchar(", ")"),
+    "two types": ("timestamp(date(", "))"),
+    "array type": ("int[", "]"),
+    "array": ("array[", "]"),
+    "struct": ("struct(", ")"),
+    "enum": ("enum(", ")"),
+    "json": ("json(", ")"),
+    "object identifier": ("regclass(", ")"),
+}
+
+EXPECT_REFUSAL = """
+import sys
+from src.core.errors import UnsafeSQLError
+from src.core.safe_sql import guard_sql
+try:
+    guard_sql(sys.argv[1], "Clinic_A")
+except UnsafeSQLError:
+    sys.exit(0)
+sys.exit("accepted")
+"""
+
+
+@pytest.mark.parametrize("fragment", NESTED_TYPE_CALLS.values(), ids=NESTED_TYPE_CALLS)
+def test_nested_type_calls_are_refused_in_reasonable_time(fragment):
+    opening, closing = fragment
+    sql = "SELECT " + opening * 40 + "1" + closing * 40
+    # A process of its own: no timeout inside this one could stop a parser that does not yield.
+    root = Path(__file__).parents[2]
+    subprocess.run([sys.executable, "-c", EXPECT_REFUSAL, sql], cwd=root, check=True, timeout=60)
 
 
 # sqlglot's reader, its name resolution and its writer.

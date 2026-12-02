@@ -167,6 +167,9 @@ def _parse_one_select(sql: str) -> exp.Select:
     semicolons = [i for i, token in enumerate(tokens) if token.token_type == TokenType.SEMICOLON]
     if not tokens or semicolons not in ([], [len(tokens) - 1]):
         raise UnsafeSQLError(_NOT_ONE_STATEMENT)
+    # No allowed syntax uses [, and sqlglot reads what follows it several times at each nesting level.
+    if any(token.token_type == TokenType.L_BRACKET for token in tokens):
+        raise UnsafeSQLError(_SYNTAX_REFUSED)
     # Checked before parsing: sqlglot logs the text of a statement it can only keep as a raw command.
     if tokens[0].token_type != TokenType.SELECT:
         raise UnsafeSQLError(_NOT_PLAIN_SELECT)
