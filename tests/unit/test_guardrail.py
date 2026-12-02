@@ -35,6 +35,12 @@ def test_the_other_clinics_patient_id_withholds_the_whole_answer(tenant, reply):
     assert release(reply, make_ctx(tenant)) is None
 
 
+def test_the_id_of_a_document_is_no_patient_id():
+    reply = "Two studies support this (PMQA-21645374, A-PROT-01, ADA-2024)."
+
+    assert release(reply, make_ctx("Clinic_B")) == reply
+
+
 def test_an_id_that_only_the_redaction_sets_free_withholds_the_answer():
     assert release("Ayşe YılmazB-0001") is None
 

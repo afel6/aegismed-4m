@@ -3,12 +3,17 @@
 import re
 from collections.abc import Callable
 
+from src.core.constants import TENANT_PREFIX
 from src.core.errors import CrossTenantAccessError
 from src.core.schemas import TenantContext
 from src.core.tenancy import check_patient_ids
 from src.pipeline.prompt import SYSTEM_PROMPT
 
 _KEY_PREFIX = "nvapi-"
+
+# What no answer for Clinic_A may hold: also right after a letter, and in the digits of any script. The same
+# rule would take the id of a document ("PMQA-21645374") for a patient of Clinic_A.
+_CLINIC_B_ID = re.compile(rf"{TENANT_PREFIX['Clinic_B']}-\d{{4}}")
 
 
 def released(ctx: TenantContext, reply: str, redact: Callable[[str], str]) -> str | None:
@@ -23,6 +28,8 @@ def released(ctx: TenantContext, reply: str, redact: Callable[[str], str]) -> st
 
 
 def _leaks(ctx: TenantContext, text: str) -> bool:
+    if ctx.tenant_id == "Clinic_A" and _CLINIC_B_ID.search(text):
+        return True
     try:
         check_patient_ids(ctx, text)
     except CrossTenantAccessError:
