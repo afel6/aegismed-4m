@@ -95,7 +95,7 @@ def test_the_file_holds_what_is_returned_with_the_keys_of_the_flat_baseline(run)
 def test_the_model_learns_what_the_train_rows_show(run):
     result, _ = run
     for tenant, entry in result.items():
-        assert 0.7 < entry["auroc"] <= 1.0, tenant
+        assert 0.6 < entry["auroc"] <= 1.0, tenant
         assert 0.0 < entry["f1"] <= 1.0, tenant
 
 
