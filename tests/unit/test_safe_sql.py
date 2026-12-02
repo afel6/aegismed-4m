@@ -275,7 +275,16 @@ REFUSED = [
     "SELECT full_name FROM patients GROUP BY zz.sex",
     "SELECT full_name FROM patients ORDER BY zz.sex",
     "SELECT count(*) FROM patients HAVING max(zz.sex) = 'F'",
+    # A position past the end of the SELECT list, in which each star counts as often as it is written.
     "SELECT sex FROM patients GROUP BY 2",
+    "SELECT sex FROM patients ORDER BY 2",
+    "SELECT DISTINCT ON (2) sex FROM patients",
+    "SELECT * FROM patients ORDER BY 8",
+    "SELECT *, * FROM patients ORDER BY 15",
+    "SELECT p.*, p.* FROM patients p GROUP BY 15",
+    "SELECT DISTINCT ON (15) *, * FROM patients",
+    "SELECT sex, *, sex, * FROM patients ORDER BY 17",
+    "SELECT full_name FROM patients WHERE EXISTS (SELECT *, * FROM admissions GROUP BY 17)",
     # An output alias stands for its column only in GROUP BY, ORDER BY and DISTINCT ON.
     "SELECT sex AS a, a AS b FROM patients",
     "SELECT sex AS a, (SELECT a) AS b FROM patients",
@@ -369,7 +378,7 @@ def test_each_rule_has_its_own_sentence(sql, sentence):
 )
 def test_a_node_the_guard_does_not_expect_is_refused(node):
     with pytest.raises(UnsafeSQLError):
-        safe_sql._check_syntax(exp.select(node))
+        safe_sql.check_syntax(exp.select(node))
 
 
 # Statements of which sqlglot itself reads or writes a part twice at each level of nesting.
@@ -454,7 +463,7 @@ def test_recursion_inside_sqlglot_keeps_its_own_sentence(monkeypatch, step):
     ],
 )
 def test_written_text_is_refused_when_it_is_not_the_rewritten_statement(monkeypatch, sql):
-    monkeypatch.setattr(safe_sql, "_check_syntax", lambda tree: None)
+    monkeypatch.setattr(safe_sql, "check_syntax", lambda tree: None)
     monkeypatch.setattr(safe_sql, "_check_raw_text", lambda tree: None)
     with pytest.raises(UnsafeSQLError):
         guard_sql(sql, "Clinic_A")
@@ -560,6 +569,17 @@ ACCEPTED = [
     "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"
     " AND EXISTS (SELECT 1 FROM admissions a WHERE a.patient_id = max(p.patient_id)) ORDER BY max(phone)",
     "SELECT sex AS full_name, full_name AS n FROM patients",  # a column, whatever else has its name
+    # A position counts each star as often as it is written.
+    "SELECT *, * FROM patients ORDER BY 12",
+    "SELECT *, * FROM patients ORDER BY 14",
+    "SELECT p.*, p.* FROM patients p GROUP BY 10",
+    "SELECT DISTINCT ON (12) *, * FROM patients",
+    "SELECT sex, *, sex, * FROM patients ORDER BY 16",
+    "SELECT p.*, a.*, a.* FROM patients p JOIN admissions a ON a.patient_id = p.patient_id ORDER BY 23",
+    "SELECT full_name FROM patients WHERE EXISTS (SELECT *, * FROM admissions GROUP BY 16)",
+    "SELECT s.sex FROM (SELECT * FROM patients ORDER BY 7) s GROUP BY 1",
+    "SELECT sum(value) OVER (ORDER BY 1), sex FROM patients NATURAL JOIN lab_panels"
+    " ORDER BY sum(value) OVER (ORDER BY 9)",  # in a window, a number is no position
     'SELECT "sum"(value), SUM(value), Sum(value), "extract"(year FROM max(taken_at)) FROM lab_panels',
     'SELECT value AS "Sum", sex AS "\u015eehir" FROM patients NATURAL JOIN lab_panels',
     # A name that is a type elsewhere is still a name.

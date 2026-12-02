@@ -116,7 +116,7 @@ _TYPE_SIZE = re.compile(r" \([^)]*\)")
 _TYPE_TOKENS = frozenset(POSTGRES.tokenize(name)[0].token_type for name in ALLOWED_CAST_TYPES)
 
 
-def is_expected(node: exp.Expr, value: object) -> bool:
+def _is_expected(node: exp.Expr, value: object) -> bool:
     """Whether `value` may stand in `node`: free text only in a name or a literal, else a known keyword."""
     if isinstance(value, bool):
         return True
@@ -128,6 +128,19 @@ def is_expected(node: exp.Expr, value: object) -> bool:
         in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
         return in_place and isinstance(value, str) and value.isidentifier()
     return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in _KEYWORDS)
+
+
+def check_syntax(tree: exp.Select) -> None:
+    """Every node is of an allowed class and carries only the arguments and values that class may have."""
+    for node in tree.walk():
+        if type(node) not in ALLOWED_NODES:
+            raise UnsafeSQLError(SYNTAX_REFUSED)
+        for key, value in node.args.items():
+            if value is None or value is False or value == []:
+                continue
+            values = value if isinstance(value, list) else [value]
+            if key not in NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
+                raise UnsafeSQLError(SYNTAX_REFUSED)
 
 
 class SelectParser(POSTGRES.parser_class):
@@ -222,8 +235,8 @@ class SelectParser(POSTGRES.parser_class):
 
 
 @contextmanager
-def sqlglot_call() -> Iterator[None]:
-    """Turns sqlglot's failure on a statement into a refusal.
+def sqlglot_call(sentence: str = NOT_ONE_STATEMENT) -> Iterator[None]:
+    """Turns sqlglot's failure on a statement into a refusal, with `sentence` for an error of its own.
 
     On text it cannot read, sqlglot also raises built-in exceptions (KeyError, TypeError, AssertionError),
     some with the statement in the message. Only its own calls run in here: the guard's errors stay visible.
@@ -232,6 +245,8 @@ def sqlglot_call() -> Iterator[None]:
         yield
     except (RecursionError, UnsafeSQLError):
         raise
+    except SqlglotError:
+        raise UnsafeSQLError(sentence) from None
     except Exception:
         raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
 
