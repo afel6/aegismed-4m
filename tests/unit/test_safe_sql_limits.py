@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from bisect import bisect_left
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -158,11 +159,9 @@ def _growing(innermost, column="s.x", tail=""):
     return _widest(make)
 
 
-def _many_tables(join, columns="1", inside=""):
+def _many_tables(join, columns="1"):
     return _widest(
-        lambda n: (
-            f"SELECT {columns} FROM patients p" + "".join(join.format(f"j{i}") for i in range(n)) + inside
-        )
+        lambda n: f"SELECT {columns} FROM patients p" + "".join(join.format(f"j{i}") for i in range(n))
     )
 
 
@@ -176,11 +175,24 @@ def _scalars(levels):
     return _widest(make)
 
 
-def _shapes():
-    """Statements that take sqlglot long to read, each as large as the limits allow."""
-    for name in "varchar numeric text json struct enum object union regclass vector".split():
+def _cases(innermost, condition, then):
+    """A condition in itself without a bracket; deeper, sqlglot's reader runs out of levels."""
+    sql = innermost
+    for _ in range(40):
+        sql = f"CASE WHEN {sql} {condition} THEN {then} END"
+    return f"SELECT {sql} FROM patients"
+
+
+TYPE_NAMES = "varchar numeric text json struct enum object union regclass vector".split()
+
+
+def _nested_calls():
+    for name in TYPE_NAMES:
         yield f"{name}(", _nests(f"{name}(", ")")
         yield f"{name}( of a sum", _nests(f"{name}(", ")", term="1", join=_sum)
+        for clause in ("WHERE", "GROUP BY", "ORDER BY"):
+            yield f"{clause} {name}(", _nests(f"{name}(", ")", start=f"SELECT 1 FROM patients {clause} ")
+        yield f"FROM {name}(", _nests(f"{name}(", ")", start="SELECT 1 FROM ")
     yield "two types", _nests("timestamp(date(", "))", levels=5)
     for name in ("int[", "array["):
         yield name, _nests(name, "]")
@@ -189,6 +201,9 @@ def _shapes():
     for clause in ("LIMIT", "OFFSET"):
         yield clause, _nests(f"SELECT now() {clause} (", ")", start="", term="1", join=_sum)
     yield "distinct", _nests("count(DISTINCT 1, ", ")")
+
+
+def _long_lists():
     yield (
         "alias chain",
         _widest(
@@ -199,7 +214,10 @@ def _shapes():
     )
     yield "or", _widest(lambda n: "SELECT 1 FROM patients WHERE " + " OR ".join(["sex='a'"] * n))
     yield "sum", _widest(lambda n: f"SELECT {_sum('sex', n)} FROM patients")
-    # Joins: without a condition, with one, over USING and NATURAL.
+
+
+def _joins():
+    """Joins without a condition, with one, and over USING."""
     yield "join", _many_tables(" JOIN patients")
     yield "join with aliases", _many_tables(" JOIN patients {}")
     yield "join on", _many_tables(" JOIN patients {0} ON {0}.sex=p.sex")
@@ -209,28 +227,46 @@ def _shapes():
         "using the same name",
         _widest(lambda n: f"SELECT 1 FROM patients p JOIN patients q USING({_list('sex', n)})"),
     )
-    # Subqueries in FROM whose columns multiply.
+
+
+def _growing_tables():
+    """Subqueries in FROM whose columns multiply."""
     yield "grow", _growing(lambda n: f"SELECT {_sum('sex', n)} AS x FROM patients")
     yield "grow apart", _growing(lambda n: f"SELECT {_sum('sex', n)} AS x FROM patients", tail=" OFFSET 0")
     yield "grow constants", _growing(lambda n: f"SELECT {'+'.join(['1'] * n)} AS x")
     yield "grow a number", _growing(lambda n: f"SELECT {'*'.join(['9' * 30] * n)} AS x")
-    yield "grow a text", _growing(lambda n: f"SELECT {_sum("'1e131071'::numeric::text", n)} AS x")
+    for text in ("'1e131071'::numeric::text", "('1e'||'131071')::numeric::text"):
+        yield f"grow {text}", _growing(lambda n, text=text: f"SELECT {_sum(text, n)} AS x")
     yield "grow between", _growing(lambda n: "SELECT true AS x", column="s.x BETWEEN false AND true")
-    levels = "SELECT {0} AS x FROM (SELECT {1} AS x FROM patients) s"
+
+
+def _unread_tables():
+    """The same in a subquery that nothing reads."""
+
+    def grown(n, name="x"):
+        return f"SELECT {_sum('s.x', n)} AS {name} FROM (SELECT {_sum('sex', n)} AS x FROM patients) s"
+
+    other = "(SELECT sex AS x FROM patients) u"
+    yield "grow unread", _widest(lambda n: f"SELECT 1 FROM ({grown(n)}) t")
+    yield "grow unread, USING", _widest(lambda n: f"SELECT 1 FROM ({grown(n)}) t JOIN {other} USING (x)")
+    yield "grow unread, NATURAL", _widest(lambda n: f"SELECT 1 FROM ({grown(n)}) t NATURAL JOIN {other}")
     yield (
-        "grow unread",
-        _widest(lambda n: f"SELECT 1 FROM ({levels.format(_sum('s.x', n), _sum('sex', n))}) t"),
-    )
-    yield (
-        "grow in IN",
+        "grow, then a chain of USING",
         _widest(
             lambda n: (
-                f"SELECT sex FROM patients WHERE sex IN ({levels.format(_sum('s.x', n), _sum('sex', n))})"
+                f"SELECT 1 FROM ({grown(n, 'patient_id')}) t"
+                + "".join(f" JOIN patients j{i} USING (patient_id)" for i in range(n))
             )
         ),
     )
-    # BETWEEN and IN, which Postgres writes out again for each value.
+    yield "grow in IN", _widest(lambda n: f"SELECT sex FROM patients WHERE sex IN ({grown(n)})")
+
+
+def _written_again():
+    """BETWEEN and IN, which Postgres writes out again for each value."""
     yield "between", "SELECT " + "(" * 10 + "1 BETWEEN 0 AND 2" + ") BETWEEN false AND true" * 10
+    yield "between in CASE", _cases("1", "BETWEEN 0 AND 2", "1")
+    yield "in, in CASE", _cases("sex", "IN (sex,sex)", "sex")
     yield (
         "in",
         _widest(
@@ -248,31 +284,50 @@ def _shapes():
         "in, rows",
         _widest(lambda n: f"SELECT {'(' * 8}1=1{f', true) IN ({_list("(true, true)", n)})' * 8}"),
     )
-    # Stars and positions, which name the columns of the SELECT they stand in again.
-    yield "stars", _widest(lambda n: f"SELECT {_list('*', n)} FROM patients")
+
+
+def _stars(position=""):
+    """Stars, which name all columns of the SELECT's tables again."""
+    yield f"stars{position}", _widest(lambda n: f"SELECT {_list('*', n)} FROM patients" + position)
     yield (
-        "stars over names",
-        _widest(lambda n: f"SELECT {_list('*', n)} FROM (SELECT {','.join(f'1 a{i}' for i in range(n))}) s"),
+        f"stars over names{position}",
+        _widest(
+            lambda n: (
+                f"SELECT {_list('*', n)} FROM (SELECT {','.join(f'1 a{i}' for i in range(n))}) s" + position
+            )
+        ),
     )
     yield (
-        "stars over using",
+        f"stars over using{position}",
         _widest(
             lambda n: (
                 f"SELECT {_list('*', n)} FROM patients p"
                 + "".join(f" JOIN patients j{i} USING(sex)" for i in range(n // 4 + 1))
+                + position
             )
         ),
     )
     yield (
-        "stars over natural joins",
+        f"stars over natural joins{position}",
         _widest(
             lambda n: (
                 f"SELECT {_list('p.*', n)} FROM patients p"
                 + "".join(f" NATURAL JOIN patients j{i}" for i in range(n // 4 + 1))
+                + position
             )
         ),
     )
+
+
+def _positions():
+    """Positions, which name a column of the SELECT list again."""
     yield "positions", _widest(lambda n: f"SELECT {_sum('sex', n)} FROM patients GROUP BY {_list('1', n)}")
+    yield (
+        "stars and positions",
+        _widest(
+            lambda n: f"SELECT {_list('*', n)} FROM patients ORDER BY {','.join(map(str, range(1, n + 1)))}"
+        ),
+    )
     for levels in (2, 5):
         yield f"positions in {levels + 1} SELECTs", _scalars(levels)
     once = "SELECT (" * 5, ") GROUP BY 1" * 5
@@ -280,6 +335,20 @@ def _shapes():
         "one position in 6 SELECTs",
         _widest(lambda n: f"{once[0]}SELECT {_sum('sex', n)} FROM patients GROUP BY 1{once[1]}"),
     )
+
+
+# Statements that take sqlglot long to read, each as large as the limits allow.
+SHAPES = (
+    _nested_calls,
+    _long_lists,
+    _joins,
+    _growing_tables,
+    _unread_tables,
+    _written_again,
+    _stars,
+    partial(_stars, " ORDER BY 2000"),
+    _positions,
+)
 
 
 # Processor time, and the best of up to ten runs: other work on the machine can slow a single one down.
@@ -307,8 +376,8 @@ print(json.dumps(times))
 """
 
 
-def test_the_slowest_statements_are_refused_or_answered_within_a_second():
-    shapes = list(_shapes())
+def test_known_slow_shapes_are_refused_or_answered_within_a_second():
+    shapes = [shape for group in SHAPES for shape in group()]
     assert all(_fits(sql) for _, sql in shapes)
     # A process of its own: no timeout inside this one could stop a parser that does not yield.
     done = subprocess.run(
