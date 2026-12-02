@@ -1,7 +1,7 @@
 # The files each member may change, as globs over repository paths (matched case-sensitively; `*` also matches `/`).
 # CI runs scripts/check_ownership.py on every pull request: the branch m<n>-<topic> belongs to member M<n>, and the
 # check fails for each changed, added or deleted file that member's globs do not match.
-# No member M2-M7 may add, change or delete a conftest.py, pytest.ini, .pytest.ini, pytest.toml, .pytest.toml,
+# No member M2-M8 may add, change or delete a conftest.py, pytest.ini, .pytest.ini, pytest.toml, .pytest.toml,
 # tox.ini, setup.cfg or pyproject.toml, in any folder and any letter case, not even inside their own globs: keep
 # fixtures inside the test module. A member may delete their own tests/acceptance/pending/M<n> flag but never add
 # one back. Every file not listed below belongs to M1, among them src/core/**, tests/acceptance/test_*.py,
@@ -10,11 +10,15 @@
 # Need a new dependency? Name it in your pull request description; M1 adds it.
 
 # The GitHub login of each member, e.g. `M3: someuser`. When a member has a login here, only that login may open a
-# pull request from their branches (compared without regard to case). A member branch m2-m7 whose member has no
+# pull request from their branches (compared without regard to case). A member branch m2-m8 whose member has no
 # login here fails the guard on every pull request. M1 fills this from the registration sheet on main before
 # inviting anyone.
 logins:
   M1: afel6
+  M2: felbakary82-sys
+  M4: yousifaslan
+  M5: Abdulkader-Sabbagh
+  M7: 9i0s
 
 M2:
   - src/data/load_ehr_data.py
@@ -73,3 +77,11 @@ M7:
   - docs/report/sections/08_team_roles.md
   - docs/report/sections/09_references_ai_usage.md
   - docs/ai_usage/M7.md
+M8:
+  - eval/baselines/flat_readmission.py
+  - eval/run_all_benchmarks.py
+  - eval/results/readmission_flat.json
+  - eval/results/report_tables.md
+  - tests/acceptance/pending/M8
+  - docs/report/sections/05_6_readmission.md
+  - docs/ai_usage/M8.md
