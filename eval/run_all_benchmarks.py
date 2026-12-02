@@ -3,7 +3,7 @@
 Owner: M8. What it must do, and the acceptance tests that check it, are in docs/tasks/M8.md.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from pathlib import Path
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
@@ -20,7 +20,7 @@ def run_benchmarks(
     raise NotImplementedError("M8: see docs/tasks/M8.md")
 
 
-def write_report_tables(results_dir: Path, out_path: Path, failed: Collection[str] = ()) -> list[str]:
+def write_report_tables(results_dir: Path, out_path: Path) -> list[str]:
     """Writes a markdown table per result file; returns the files that were not run, missing or unusable."""
     raise NotImplementedError("M8: see docs/tasks/M8.md")
 

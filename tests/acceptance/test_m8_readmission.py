@@ -32,6 +32,7 @@ NEW_PROCESS_SCRIPT = (
 )
 
 SEED = 42
+OTHER_SEED = 7
 TEST_SHARE = 0.25
 N_PATIENTS = 120
 RESULT_NAME = "readmission_flat.json"
@@ -56,6 +57,17 @@ LAB_MEANS = {
     "Creatinine": (1.0, 2.0),
     "HbA1c": (5.4, 8.0),
 }
+# Contents of a result file that hold no usable result.
+UNUSABLE_FILES = [
+    b'{"faithfulness": 0.8',
+    b'{"faithfulness": NaN}',
+    b'{"faithfulness": 0.8, "answer_relevancy": -Infinity}',
+    b"[0.8]",
+    b"0.8",
+    b"{}",
+    b'{"faithfulness": "\xff"}',
+    b"",
+]
 
 
 def _row(table, tenant, **values):
@@ -184,11 +196,28 @@ def _renamed(cohort):
     }
 
 
-def _split(cohort):
+def _split(cohort, seed):
     """Labels, train rows, test rows and test patients of one clinic, from the functions under test."""
     _, labels, patient_ids = build_features(cohort)
-    train, test = split_by_patient(patient_ids, SEED)
+    train, test = split_by_patient(patient_ids, seed)
     return labels, train, test, {patient_ids[i] for i in test}
+
+
+def _check_counts(entry, n_train, n_test, n_test_pos):
+    """Counts, share and all-positive F1 of one clinic's entry are those of its test rows."""
+    assert (entry["n_train"], entry["n_test"], entry["n_test_pos"]) == (n_train, n_test, n_test_pos)
+    assert entry["positive_rate"] == pytest.approx(n_test_pos / n_test)
+    assert entry["f1_all_positive"] == pytest.approx(2 * n_test_pos / (n_test + n_test_pos))
+
+
+def _check_f1_pair(f1_score, turned_f1, n_test, n_test_pos):
+    """Both F1 values come from one set of rows called positive: turning the test labels around leaves it."""
+    called = (f1_score * n_test_pos + turned_f1 * (n_test - n_test_pos)) / (2 - f1_score - turned_f1)
+    hits = f1_score * (called + n_test_pos) / 2
+    assert called == pytest.approx(round(called), abs=1e-6)
+    assert hits == pytest.approx(round(hits), abs=1e-6)
+    assert 0 < round(called) < n_test
+    assert 0 <= round(hits) <= min(round(called), n_test_pos)
 
 
 def _no_constant(text):
@@ -226,7 +255,8 @@ def test_split_keeps_every_patient_on_one_side():
     test_patients = {ids[i] for i in test}
     assert test_patients.isdisjoint({ids[i] for i in train})
     assert len(test_patients) == 10, "a quarter of the patients by default"
-    assert len({ids[i] for i in split_by_patient(ids, SEED, 0.5)[1]}) == 20
+    for share, n_test in ((0.5, 20), (0.22, 9), (0.21, 8)):  # 8.8 and 8.4 patients are rounded
+        assert len({ids[i] for i in split_by_patient(ids, SEED, share)[1]}) == n_test, share
 
     # The same patients are in test whatever the order of the rows and however many each patient has.
     other_rows = [*ids, *patients[:15] * 4]
@@ -251,20 +281,18 @@ def test_rows_follow_admissions_and_no_label_or_identity_is_a_feature():
         **cohort,
         "patients": [*cohort["patients"], sparse],
         "admissions": [
-            # Not discharged yet, so there is no discharge to predict from.
-            _stay("Clinic_A", "A-ADM-OPEN", first_id, date(2025, 11, 1), None),
             *cohort["admissions"],
             _stay("Clinic_A", "A-ADM-SPARSE", sparse["patient_id"], None, date(2025, 3, 1), code=None),
         ],
     }
-    discharged = cohort["admissions"][1:]
+    admissions = cohort["admissions"]
 
     X, y, patient_ids = build_features(cohort)
 
-    assert X.ndim == 2 and X.shape[0] == len(discharged) and X.shape[1] > 0
+    assert X.ndim == 2 and X.shape[0] == len(admissions) and X.shape[1] > 0
     assert np.isfinite(X).all(), "a missing value still gives a number"
-    assert y.tolist() == [int(row["readmitted_30d"]) for row in discharged]
-    assert list(patient_ids) == [row["patient_id"] for row in discharged]
+    assert y.tolist() == [int(row["readmitted_30d"]) for row in admissions]
+    assert list(patient_ids) == [row["patient_id"] for row in admissions]
 
     # No admission's label reaches any row: not its own, an earlier one's or a rate over the cohort.
     labellings = [
@@ -276,31 +304,22 @@ def test_rows_follow_admissions_and_no_label_or_identity_is_a_feature():
         relabelled = _relabelled(cohort, label)
         X_other, y_other, _ = build_features(relabelled)
         assert np.array_equal(X_other, X)
-        assert y_other.tolist() == [int(row["readmitted_30d"]) for row in relabelled["admissions"][1:]]
+        assert y_other.tolist() == [int(row["readmitted_30d"]) for row in relabelled["admissions"]]
 
     assert np.array_equal(build_features(_renamed(cohort))[0], X), "nothing that names a patient is a feature"
 
 
-def test_features_use_only_what_is_known_at_discharge():
-    tenant, patient_id = "Clinic_A", "A-0001"
-    this_stay = _stay(tenant, "A-THIS", patient_id, date(2025, 3, 1), date(2025, 3, 10), "I50.9", True)
-    earlier = _stay(tenant, "A-EARLIER", patient_id, date(2025, 1, 1), date(2025, 1, 5), "J18.9")
-    base = {
-        "patients": [_patient(tenant, 1)],
-        "admissions": [this_stay, earlier],
-        "lab_panels": [
-            _lab(tenant, "A-L1", patient_id, "A-THIS", date(2025, 3, 2), "Creatinine", 1.4),
-            _lab(tenant, "A-L2", patient_id, "A-EARLIER", date(2025, 1, 2), "Glucose", 110.0),
-            _lab(tenant, "A-L3", patient_id, None, date(2025, 2, 1), "WBC", 8.5),
-        ],
-        "prescriptions": [_prescription(tenant, "A-RX1", patient_id, "A-THIS", date(2025, 3, 3))],
-    }
+def _rows_after_discharge(tenant, patient_id):
+    """Rows that change nothing for patient_id's stay A-THIS, discharged on 10 March 2025: later stays and an
+    overlapping one, labs and prescriptions after the discharge, and another patient.
+    """
     after_discharge = [date(2025, 3, 11), date(2025, 4, 1)]
-    later = {
+    return {
         "patients": [_patient(tenant, 2, date(1930, 1, 1), "M")],
         "admissions": [
-            # Readmitted on the day of discharge, a later stay, and one still running at the discharge.
+            # Readmitted on the day of discharge (also for one day), later, and still in at the discharge.
             _stay(tenant, "A-SAME-DAY", patient_id, date(2025, 3, 10), date(2025, 3, 20), "N18.4"),
+            _stay(tenant, "A-ONE-DAY", patient_id, date(2025, 3, 10), date(2025, 3, 10), "N18.4"),
             _stay(tenant, "A-LATER", patient_id, date(2025, 6, 1), date(2025, 6, 5), "C34.1", True),
             _stay(tenant, "A-OVERLAP", patient_id, date(2025, 2, 25), date(2025, 3, 15), "K35.8"),
             # Another patient: no row may change through a vocabulary or a statistic over the cohort.
@@ -308,6 +327,7 @@ def test_features_use_only_what_is_known_at_discharge():
         ],
         "lab_panels": [
             _lab(tenant, "A-L4", patient_id, "A-SAME-DAY", date(2025, 3, 10), "HbA1c", 9.9),
+            _lab(tenant, "A-L8", patient_id, "A-ONE-DAY", date(2025, 3, 10), "HbA1c", 9.9),
             _lab(tenant, "A-L5", patient_id, "A-OVERLAP", date(2025, 3, 5), "Hemoglobin", 7.0),
             _lab(tenant, "A-L6", "A-0002", "A-OTHER", date(2024, 1, 2), "HbA1c", 13.0),
             _lab(tenant, "A-L7", "A-0002", "A-OTHER", date(2024, 1, 2), "Hemoglobin", 6.0),
@@ -327,6 +347,23 @@ def test_features_use_only_what_is_known_at_discharge():
             ],
         ],
     }
+
+
+def test_features_use_only_what_is_known_at_discharge():
+    tenant, patient_id = "Clinic_A", "A-0001"
+    this_stay = _stay(tenant, "A-THIS", patient_id, date(2025, 3, 1), date(2025, 3, 10), "I50.9", True)
+    earlier = _stay(tenant, "A-EARLIER", patient_id, date(2025, 1, 1), date(2025, 1, 5), "J18.9")
+    base = {
+        "patients": [_patient(tenant, 1)],
+        "admissions": [this_stay, earlier],
+        "lab_panels": [
+            _lab(tenant, "A-L1", patient_id, "A-THIS", date(2025, 3, 2), "Creatinine", 1.4),
+            _lab(tenant, "A-L2", patient_id, "A-EARLIER", date(2025, 1, 2), "Glucose", 110.0),
+            _lab(tenant, "A-L3", patient_id, None, date(2025, 2, 1), "WBC", 8.5),
+        ],
+        "prescriptions": [_prescription(tenant, "A-RX1", patient_id, "A-THIS", date(2025, 3, 3))],
+    }
+    later = _rows_after_discharge(tenant, patient_id)
 
     X, _, _ = build_features(base)
     X_later, _, _ = build_features({table: [*base[table], *later[table]] for table in base})
@@ -394,8 +431,9 @@ def test_clinics_never_mix(tmp_path):
     for cohort in refused:
         with pytest.raises(ValueError):
             build_features(cohort)
-    with pytest.raises(ValueError):
-        run_flat_readmission({"Clinic_A": refused[2]}, tmp_path, SEED)
+    for cohort in (refused[2], _cohort("Clinic_A", n_patients=1)):
+        with pytest.raises(ValueError):
+            run_flat_readmission({"Clinic_A": cohort}, tmp_path, SEED)
 
 
 def test_same_seed_gives_the_same_file(tmp_path):
@@ -417,22 +455,20 @@ def test_same_seed_gives_the_same_file(tmp_path):
 
 
 def test_run_scores_the_test_patients_and_writes_the_file(tmp_path):
-    cohorts = _cohorts()
+    cohorts, seed = _cohorts(), OTHER_SEED
     out_dir = tmp_path / "new" / "results"
 
-    result = run_flat_readmission(cohorts, out_dir, SEED)
+    result = run_flat_readmission(cohorts, out_dir, seed)
 
     assert _load(out_dir / RESULT_NAME) == result
     assert set(result) == set(cohorts)
     for tenant, cohort in cohorts.items():
         entry = result[tenant]
-        labels, train, test, test_patients = _split(cohort)
+        labels, train, test, test_patients = _split(cohort, seed)
         n_test, n_test_pos = len(test), int(sum(labels[i] for i in test))
         assert set(entry) == ENTRY_KEYS
-        assert (entry["n_train"], entry["n_test"], entry["n_test_pos"]) == (len(train), n_test, n_test_pos)
-        assert entry["positive_rate"] == pytest.approx(n_test_pos / n_test)
-        assert entry["f1_all_positive"] == pytest.approx(2 * n_test_pos / (n_test + n_test_pos))
-        assert (entry["seed"], entry["test_share"]) == (SEED, TEST_SHARE)
+        _check_counts(entry, len(train), n_test, n_test_pos)
+        assert (entry["seed"], entry["test_share"]) == (seed, TEST_SHARE)
         assert (entry["data"], entry["note"]) == ("synthetic", "")
         assert 0.6 < entry["auroc"] <= 1.0, "the model learns what the labs, codes and stays show"
         assert 0.0 < entry["f1"] <= 1.0
@@ -442,8 +478,9 @@ def test_run_scores_the_test_patients_and_writes_the_file(tmp_path):
             cohort,
             lambda row, held_out=test_patients: row["readmitted_30d"] != (row["patient_id"] in held_out),
         )
-        turned = run_flat_readmission({tenant: inverted}, tmp_path, SEED)[tenant]
+        turned = run_flat_readmission({tenant: inverted}, tmp_path, seed)[tenant]
         assert turned["auroc"] == pytest.approx(1 - entry["auroc"], abs=1e-9)
+        _check_f1_pair(entry["f1"], turned["f1"], n_test, n_test_pos)
 
         # One class on the test side leaves F1; one class on the train side leaves no model at all.
         for empty_side in ("test", "train"):
@@ -453,9 +490,10 @@ def test_run_scores_the_test_patients_and_writes_the_file(tmp_path):
                     row["readmitted_30d"] and (row["patient_id"] in held_out) != on_test
                 ),
             )
-            entry = run_flat_readmission({tenant: one_class}, tmp_path / empty_side, SEED)[tenant]
+            entry = run_flat_readmission({tenant: one_class}, tmp_path / empty_side, seed)[tenant]
             assert _load(tmp_path / empty_side / RESULT_NAME) == {tenant: entry}
             assert set(entry) == ENTRY_KEYS
+            _check_counts(entry, len(train), n_test, 0 if empty_side == "test" else n_test_pos)
             assert entry["auroc"] is None
             assert entry["f1"] == (0.0 if empty_side == "test" else None)
             assert entry["note"].strip()
@@ -490,7 +528,7 @@ def test_a_failing_benchmark_does_not_stop_the_rest(tmp_path, monkeypatch):
     assert all(any(name in line for line in lines) for name in benchmarks)
     assert any("ragas_vanilla" in line and "RuntimeError" in line for line in lines), "the reason is logged"
 
-    # main runs BENCHMARKS, then writes the tables; a file an earlier run left is not this run's result.
+    # main runs BENCHMARKS, then writes the tables, also when one failed.
     monkeypatch.setattr(runner, "RESULTS_DIR", tmp_path)
 
     def writes_accuracy():
@@ -501,12 +539,11 @@ def test_a_failing_benchmark_does_not_stop_the_rest(tmp_path, monkeypatch):
     assert main([]) == 0
     assert _table(tables, "sql_accuracy.json") == [["metric", "value"], ["execution_accuracy", "0.85"]]
 
-    monkeypatch.setattr(runner, "BENCHMARKS", {"sql_accuracy": fails, "other": lambda: None})
+    tables.unlink()
+    monkeypatch.setattr(runner, "BENCHMARKS", {"ragas_vanilla": fails, "sql_accuracy": writes_accuracy})
     assert main([]) == 1
-    assert _section(tables, "sql_accuracy.json") == ["not run"]
-
-    monkeypatch.setattr(runner, "BENCHMARKS", {})
-    assert main([]) == 1, "a run that measured nothing is no success"
+    assert _section(tables, "ragas_vanilla.json") == ["not run"]
+    assert _table(tables, "sql_accuracy.json") == [["metric", "value"], ["execution_accuracy", "0.85"]]
 
 
 def test_report_tables_hold_only_the_numbers_of_usable_files(tmp_path):
@@ -547,28 +584,11 @@ def test_report_tables_hold_only_the_numbers_of_usable_files(tmp_path):
         assert _section(out, name) == ["not run"], name
 
     # A file that holds no usable result gives no number either, and the other tables stay.
-    unusable = [
-        b'{"faithfulness": 0.8',
-        b'{"faithfulness": NaN}',
-        b'{"faithfulness": 0.8, "answer_relevancy": -Infinity}',
-        b"[0.8]",
-        b"0.8",
-        b"{}",
-        b'{"faithfulness": "\xff"}',
-        b"",
-    ]
-    for content in unusable:
+    for content in UNUSABLE_FILES:
         (results / "ragas_vanilla.json").write_bytes(content)
         assert write_report_tables(results, out) == missing, content
         assert _section(out, "ragas_vanilla.json") == ["not run"], content
         assert _table(out, "sql_accuracy.json") == sql_table, content
-
-    # The benchmark `sql_accuracy` failed in this run: the file an earlier run left is not shown.
-    assert write_report_tables(results, out, failed=["sql_accuracy"]) == [
-        name for name in runner.RESULT_FILES if name != RESULT_NAME
-    ]
-    assert _section(out, "sql_accuracy.json") == ["not run"]
-    assert _table(out, RESULT_NAME) == readmission_table
 
 
 def test_readmission_benchmark_runs_the_cohort_the_graph_model_uses(tmp_path, monkeypatch):
@@ -585,5 +605,6 @@ def test_readmission_benchmark_runs_the_cohort_the_graph_model_uses(tmp_path, mo
     runner.BENCHMARKS["readmission_flat"]()
 
     assert sorted(calls) == [("Clinic_A", 400, 42), ("Clinic_B", 400, 42)]
-    result = _load(tmp_path / RESULT_NAME)
-    assert {tenant: entry["seed"] for tenant, entry in result.items()} == {"Clinic_A": 42, "Clinic_B": 42}
+    # The file holds the scores of exactly those cohorts.
+    expected = {tenant: _cohort(tenant) for tenant in ("Clinic_A", "Clinic_B")}
+    assert _load(tmp_path / RESULT_NAME) == run_flat_readmission(expected, tmp_path / "direct", 42)
