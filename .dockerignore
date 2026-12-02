@@ -1,0 +1,46 @@
+# Secrets and history never reach the image.
+.git
+.gitignore
+.gitattributes
+.gitleaksignore
+.github
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+
+# Weights, downloads and results are made on the machine that runs the service.
+models
+**/*.pt
+**/*.pth
+**/*.ckpt
+**/*.safetensors
+**/*.gguf
+**/*.onnx
+**/*.pkl
+**/*.bin
+data/raw
+data/generated
+eval/results
+
+# Virtual environments and caches.
+.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage*
+
+# Not needed to run the services.
+tests
+docs
+eval/data
+Dockerfile
+.dockerignore
+docker-compose*.yml
+*.md
+
+# Local working folders.
+.superpowers
+.team
+.claude

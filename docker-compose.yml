@@ -1,7 +1,22 @@
-# Local services: Postgres 16 (row-level security per tenant) and Qdrant.
-# Copy .env.example to .env first; the database passwords come from it.
+# The whole application: Postgres 16 (row-level security per tenant), Qdrant, the gateway, the UI, and the one-shot
+# bootstrap run that fills the database and the index and trains the models. Copy .env.example to .env first, then
+# run `docker compose up`.
+#
+# The database passwords come from .env and are put into URLs below: use letters, digits, - . _ and ~ only.
+# A setting without a value below is taken from .env; inside the containers the addresses are service names.
 # Postgres creates the roles and runs src/data/schema.sql only on the first start of an empty volume:
 # after changing either file, rebuild with `docker compose down -v` then `docker compose up -d`.
+x-app: &app
+  image: aegismed-4m
+  pull_policy: never # built here, by the bootstrap service, never downloaded
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-app-database: &app-database
+  POSTGRES_URL: postgresql://aegis_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/aegismed
+  QDRANT_URL: http://qdrant:6333
+
 services:
   postgres:
     image: postgres:16
@@ -25,11 +40,98 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.20.2
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true" # an air-gapped service calls nobody
     ports:
       - "127.0.0.1:6333:6333"
     volumes:
       - qdrant_data:/qdrant/storage
 
+  # Runs once at every `docker compose up`, changes only what is missing, and exits. It is the one container of
+  # the application that gets the password of the role that owns the tables.
+  bootstrap:
+    <<: *app
+    build: .
+    command: ["python", "-m", "scripts.bootstrap"]
+    environment:
+      <<: *app-database
+      POSTGRES_OWNER_URL: postgresql://aegis_owner:${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD in .env}@postgres:5432/aegismed
+    volumes:
+      - models:/app/models
+      - model_cache:/home/aegis/.cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    restart: "no"
+
+  # Loads the models when it starts, so it waits for the bootstrap run to end; a run that failed does not stop it.
+  api:
+    <<: *app
+    environment:
+      <<: *app-database
+      MODE:
+      NVIDIA_NIM_API_KEY:
+      NIM_BASE_URL:
+      NIM_CHAT_MODEL:
+      NIM_VISION_MODEL:
+      OLLAMA_CHAT_MODEL:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+      HF_HUB_OFFLINE: "1" # the embedder comes from the cache the bootstrap run filled
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - models:/app/models:ro
+      - model_cache:/home/aegis/.cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      bootstrap:
+        condition: service_completed_successfully
+        required: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: on-failure:3
+
+  ui:
+    <<: *app
+    command:
+      - python
+      - -m
+      - streamlit
+      - run
+      - ui/app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+      - --browser.gatherUsageStats=false
+      - --client.showErrorDetails=none
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: on-failure:3
+
 volumes:
   pgdata:
   qdrant_data:
+  models:
+  model_cache:
