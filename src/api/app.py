@@ -94,7 +94,10 @@ def create_app(llm: LLMClient | None = None) -> FastAPI:
     """The gateway; `llm` takes the place of the configured model router and is taken to be ready."""
     settings = settings_or_exit()
     router = LLMRouter(settings)
-    app = FastAPI(title="AegisMed-4M", openapi_url=None, docs_url=None, redoc_url=None)
+    # A redirect to the path without its last slash would go to the host the request names.
+    app = FastAPI(
+        title="AegisMed-4M", openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False
+    )
     # Every prompt goes through the redactor, a given client's too.
     app.state.llm = RedactingLLM(llm or router, Redactor(partial(patient_names, settings.POSTGRES_URL)))
     app.add_middleware(Gateway, mode=settings.MODE)

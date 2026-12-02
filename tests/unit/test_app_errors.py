@@ -123,7 +123,10 @@ def test_no_log_line_holds_a_question_or_an_id(client, caplog, capfd):
         assert text not in caplog.text + out + err
 
 
-@pytest.mark.parametrize("method, path, status", [("GET", "/api/other", 404), ("GET", "/api/query", 405)])
+@pytest.mark.parametrize(
+    "method, path, status",
+    [("GET", "/api/other", 404), ("GET", "/api/query", 405), ("POST", "/api/query/", 404)],
+)
 def test_an_unknown_path_or_method_is_one_line(client, method, path, status):
     response = client.request(method, path, headers=headers())
 
