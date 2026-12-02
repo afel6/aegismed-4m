@@ -117,6 +117,10 @@ def test_a_phone_number_after_a_label_or_a_list_item_is_replaced(before, phone):
     assert redact(f"{before}{phone}") == f"{before}[PHONE]"
 
 
+def test_a_bracket_before_a_dotted_number_goes_with_it():
+    assert redact("(0.212) 555 12 34") == "[PHONE]"
+
+
 def test_text_after_a_phone_number_stays():
     assert redact(f"{PHONE}, 12 yaşında") == "[PHONE], 12 yaşında"
     assert redact(f"{PHONE} 12 yaşında") == "[PHONE] 12 yaşında"

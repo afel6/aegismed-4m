@@ -9,7 +9,7 @@ from src.core.errors import CrossTenantAccessError, TenantError
 from src.core.schemas import Mode, TenantContext, TenantID
 
 # docs/contracts/api.md: a tenant prefix, a hyphen, four or more digits; group 1 is the character before.
-_PATIENT_ID = re.compile(rf"(.?)({'|'.join(TENANT_PREFIX.values())})-[0-9]{{4,}}", re.DOTALL)
+_PATIENT_ID = re.compile(rf"(.?)({'|'.join(TENANT_PREFIX.values())})-[0-9]{{4,}}")
 
 
 def tenant_context(header: str | None, mode: Mode) -> TenantContext:
