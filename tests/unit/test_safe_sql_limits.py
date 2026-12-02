@@ -1,5 +1,11 @@
 """The SQL guard refuses what is too large to be a clinician's question, before anything slow reads it."""
 
+import json
+import subprocess
+import sys
+from bisect import bisect_left
+from pathlib import Path
+
 import pytest
 from test_safe_sql import TEN_TIMES, _nested
 
@@ -112,3 +118,200 @@ def test_the_parser_never_sees_a_statement_that_is_too_large(monkeypatch, sql):
     monkeypatch.setattr(SelectParser, "parse", lambda *args: pytest.fail("parsed"))
     with pytest.raises(UnsafeSQLError):
         guard_sql(sql, "Clinic_A")
+
+
+def _fits(sql):
+    try:
+        safe_sql._small_tokens(sql)
+    except UnsafeSQLError:
+        return False
+    return True
+
+
+def _widest(make):
+    """`make` of the largest count whose statement the parser still gets to see."""
+    return make(bisect_left(range(1, 1000), True, key=lambda count: not _fits(make(count))))
+
+
+def _list(term, count):
+    return ",".join([term] * count)
+
+
+def _sum(term, count):
+    return "||".join([term] * count)
+
+
+def _nests(opening, closing, levels=10, start="SELECT ", term="x", join=_list):
+    """`opening` in itself `levels` times, around as much as fits."""
+    return _widest(lambda n: start + opening * levels + join(term, n) + closing * levels)
+
+
+def _growing(innermost, column="s.x", tail=""):
+    """Two nested subqueries in FROM and the SELECT around them, each naming a column as often as fits."""
+
+    def make(n):
+        sql = innermost(n)
+        for _ in range(2):
+            sql = f"SELECT {_sum(column, n)} AS x FROM ({sql}) s{tail}"
+        return sql
+
+    return _widest(make)
+
+
+def _many_tables(join, columns="1", inside=""):
+    return _widest(
+        lambda n: (
+            f"SELECT {columns} FROM patients p" + "".join(join.format(f"j{i}") for i in range(n)) + inside
+        )
+    )
+
+
+def _scalars(levels):
+    def make(n):
+        sql = "SELECT sex FROM patients GROUP BY " + _list("1", n)
+        for _ in range(levels):
+            sql = f"SELECT ({sql}) GROUP BY {_list('1', n)}"
+        return sql
+
+    return _widest(make)
+
+
+def _shapes():
+    """Statements that take sqlglot long to read, each as large as the limits allow."""
+    for name in "varchar numeric text json struct enum object union regclass vector".split():
+        yield f"{name}(", _nests(f"{name}(", ")")
+        yield f"{name}( of a sum", _nests(f"{name}(", ")", term="1", join=_sum)
+    yield "two types", _nests("timestamp(date(", "))", levels=5)
+    for name in ("int[", "array["):
+        yield name, _nests(name, "]")
+    for name in ("struct", "array", "object"):
+        yield f"{name}<", _widest(lambda n, t=name: f"SELECT CAST(1 AS {f'{t}<' * n}int{'>' * n})")
+    for clause in ("LIMIT", "OFFSET"):
+        yield clause, _nests(f"SELECT now() {clause} (", ")", start="", term="1", join=_sum)
+    yield "distinct", _nests("count(DISTINCT 1, ", ")")
+    yield (
+        "alias chain",
+        _widest(
+            lambda n: (
+                "SELECT sex AS a0" + "".join(f",a{i}||a{i} AS a{i + 1}" for i in range(n)) + " FROM patients"
+            )
+        ),
+    )
+    yield "or", _widest(lambda n: "SELECT 1 FROM patients WHERE " + " OR ".join(["sex='a'"] * n))
+    yield "sum", _widest(lambda n: f"SELECT {_sum('sex', n)} FROM patients")
+    # Joins: without a condition, with one, over USING and NATURAL.
+    yield "join", _many_tables(" JOIN patients")
+    yield "join with aliases", _many_tables(" JOIN patients {}")
+    yield "join on", _many_tables(" JOIN patients {0} ON {0}.sex=p.sex")
+    yield "comma", _many_tables(",patients {}")
+    yield "using", _many_tables(" JOIN patients {} USING(sex)", columns="sex")
+    yield (
+        "using the same name",
+        _widest(lambda n: f"SELECT 1 FROM patients p JOIN patients q USING({_list('sex', n)})"),
+    )
+    # Subqueries in FROM whose columns multiply.
+    yield "grow", _growing(lambda n: f"SELECT {_sum('sex', n)} AS x FROM patients")
+    yield "grow apart", _growing(lambda n: f"SELECT {_sum('sex', n)} AS x FROM patients", tail=" OFFSET 0")
+    yield "grow constants", _growing(lambda n: f"SELECT {'+'.join(['1'] * n)} AS x")
+    yield "grow a number", _growing(lambda n: f"SELECT {'*'.join(['9' * 30] * n)} AS x")
+    yield "grow a text", _growing(lambda n: f"SELECT {_sum("'1e131071'::numeric::text", n)} AS x")
+    yield "grow between", _growing(lambda n: "SELECT true AS x", column="s.x BETWEEN false AND true")
+    levels = "SELECT {0} AS x FROM (SELECT {1} AS x FROM patients) s"
+    yield (
+        "grow unread",
+        _widest(lambda n: f"SELECT 1 FROM ({levels.format(_sum('s.x', n), _sum('sex', n))}) t"),
+    )
+    yield (
+        "grow in IN",
+        _widest(
+            lambda n: (
+                f"SELECT sex FROM patients WHERE sex IN ({levels.format(_sum('s.x', n), _sum('sex', n))})"
+            )
+        ),
+    )
+    # BETWEEN and IN, which Postgres writes out again for each value.
+    yield "between", "SELECT " + "(" * 10 + "1 BETWEEN 0 AND 2" + ") BETWEEN false AND true" * 10
+    yield (
+        "in",
+        _widest(
+            lambda n: (
+                f"SELECT {'(' * 9}readmitted_30d{f') IN ({_list("readmitted_30d", n)})' * 9} FROM admissions"
+            )
+        ),
+    )
+    short = "FROM (SELECT readmitted_30d x FROM admissions) s"
+    yield (
+        "in, short name",
+        _widest(lambda n: f"SELECT {'(' * 9}x{f') IN ({_list("x", n)})' * 9} {short}"),
+    )
+    yield (
+        "in, rows",
+        _widest(lambda n: f"SELECT {'(' * 8}1=1{f', true) IN ({_list("(true, true)", n)})' * 8}"),
+    )
+    # Stars and positions, which name the columns of the SELECT they stand in again.
+    yield "stars", _widest(lambda n: f"SELECT {_list('*', n)} FROM patients")
+    yield (
+        "stars over names",
+        _widest(lambda n: f"SELECT {_list('*', n)} FROM (SELECT {','.join(f'1 a{i}' for i in range(n))}) s"),
+    )
+    yield (
+        "stars over using",
+        _widest(
+            lambda n: (
+                f"SELECT {_list('*', n)} FROM patients p"
+                + "".join(f" JOIN patients j{i} USING(sex)" for i in range(n // 4 + 1))
+            )
+        ),
+    )
+    yield (
+        "stars over natural joins",
+        _widest(
+            lambda n: (
+                f"SELECT {_list('p.*', n)} FROM patients p"
+                + "".join(f" NATURAL JOIN patients j{i}" for i in range(n // 4 + 1))
+            )
+        ),
+    )
+    yield "positions", _widest(lambda n: f"SELECT {_sum('sex', n)} FROM patients GROUP BY {_list('1', n)}")
+    for levels in (2, 5):
+        yield f"positions in {levels + 1} SELECTs", _scalars(levels)
+    once = "SELECT (" * 5, ") GROUP BY 1" * 5
+    yield (
+        "one position in 6 SELECTs",
+        _widest(lambda n: f"{once[0]}SELECT {_sum('sex', n)} FROM patients GROUP BY 1{once[1]}"),
+    )
+
+
+TIME_EACH = """
+import json, sys, time
+from src.core.errors import UnsafeSQLError
+from src.core.safe_sql import guard_sql
+times = {}
+for name, sql in json.load(sys.stdin):
+    print(name, file=sys.stderr, flush=True)
+    started = time.process_time()
+    try:
+        guard_sql(sql, "Clinic_A")
+    except UnsafeSQLError:
+        pass
+    times[name] = time.process_time() - started
+print(json.dumps(times))
+"""
+
+
+def test_the_slowest_statements_are_refused_or_answered_within_a_second():
+    shapes = list(_shapes())
+    assert all(_fits(sql) for _, sql in shapes)
+    # A process of its own: no timeout inside this one could stop a parser that does not yield.
+    done = subprocess.run(
+        [sys.executable, "-c", TIME_EACH],
+        cwd=Path(__file__).parents[2],
+        input=json.dumps(shapes),
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+        timeout=180,
+    )
+    times = json.loads(done.stdout)
+    assert len(times) == len(shapes)
+    assert {name: seconds for name, seconds in times.items() if seconds >= 1} == {}

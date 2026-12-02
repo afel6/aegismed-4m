@@ -226,7 +226,7 @@ def _check_columns(tree: exp.Select) -> None:
         try:
             # A chain of aliases, each naming the last one twice, would double at each link when expanded.
             qualified = qualify(
-                _having_in_where(tree),
+                _names_copy(tree),
                 schema=_SCHEMA,
                 dialect=POSTGRES,
                 expand_alias_refs=False,
@@ -243,9 +243,21 @@ def _check_columns(tree: exp.Select) -> None:
     _check_alias_scopes(qualified)
 
 
-def _having_in_where(tree: exp.Select) -> exp.Select:
-    """A copy with each HAVING moved to WHERE: in HAVING qualify only looks names up if it expands aliases."""
+def _names_copy(tree: exp.Select) -> exp.Select:
+    """A copy that names the same columns, for qualify.
+
+    HAVING moves to WHERE: qualify only looks its names up if it expands aliases. A repeated star is dropped
+    and the positions in GROUP BY move to ORDER BY: qualify would write out all that each one stands for.
+    """
     copy = tree.copy()
+    for select in list(copy.find_all(exp.Select)):
+        columns = {node if node.is_star else id(node): node for node in select.expressions}
+        select.set("expressions", list(columns.values()))
+    for group in list(copy.find_all(exp.Group)):
+        positions = [exp.Ordered(this=node) for node in group.expressions if node.is_int]
+        if positions:
+            group.set("expressions", [node for node in group.expressions if not node.is_int])
+            group.parent.order_by(*positions, copy=False)
     for having in list(copy.find_all(exp.Having)):
         having.parent.where(having.this, copy=False)
         having.pop()
