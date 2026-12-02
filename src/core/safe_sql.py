@@ -98,7 +98,7 @@ _KEYWORDS = frozenset(
     "INNER OUTER CROSS LEFT RIGHT FULL NATURAL OVER ROWS RANGE GROUPS UNBOUNDED PRECEDING FOLLOWING"
     " FIRST NEXT".split()
 ) | {"CURRENT ROW"}
-_TEXT_NODES = (exp.Identifier, exp.Literal, exp.RawString, exp.UnicodeString)
+_MAX_NAME_BYTES = 63
 
 _CAST_TYPES = frozenset(exp.DataType.build(name, dialect=_POSTGRES).this for name in ALLOWED_CAST_TYPES)
 _TABLE_COLUMNS = frozenset().union(*SCHEMA_COLUMNS.values())
@@ -263,7 +263,9 @@ def _is_expected(node: exp.Expr, value: object) -> bool:
     """Whether `value` may stand in `node`: free text only in a name or a literal, else a known keyword."""
     if isinstance(value, bool):
         return True
-    if isinstance(node, _TEXT_NODES):
+    if isinstance(node, exp.Identifier):  # Postgres cuts a longer name, and two may become one
+        return isinstance(value, str) and len(value.encode(errors="surrogatepass")) <= _MAX_NAME_BYTES
+    if isinstance(node, (exp.Literal, exp.RawString, exp.UnicodeString)):
         return isinstance(value, str)
     if isinstance(node, exp.Var):  # a date part, or ALL in LIMIT ALL
         in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
@@ -307,17 +309,21 @@ def _check_columns(tree: exp.Select) -> None:
 def _check_derived_tables(tree: exp.Select) -> None:
     """A subquery in FROM gives each column a name Postgres gives it too: a column's own, `*` or an alias.
 
-    sqlglot names other columns in its own way ('x' is x, count(*) is _col_0). Postgres has no such column and
-    runs s.x as the function call x(s).
+    sqlglot names other columns in its own way ('x' is x, count(*) is _col_0) and takes the alias of a star,
+    which Postgres drops. Postgres has no such column and runs s.x as the function call x(s).
     """
     for clause in tree.find_all(exp.From, exp.Join):
         source = clause.this
         while isinstance(source, exp.Subquery):
             source = source.this
-        if isinstance(source, exp.Select) and not all(
-            isinstance(column, (exp.Column, exp.Star, exp.Alias)) for column in source.expressions
-        ):
+        if isinstance(source, exp.Select) and not all(map(_has_known_name, source.expressions)):
             raise UnsafeSQLError(_COLUMN_REFUSED)
+
+
+def _has_known_name(column: exp.Expr) -> bool:
+    if isinstance(column, exp.Alias):
+        return not column.this.unnest().is_star
+    return isinstance(column, (exp.Column, exp.Star))
 
 
 def _check_alias_scopes(qualified: exp.Select) -> None:
@@ -329,7 +335,7 @@ def _check_alias_scopes(qualified: exp.Select) -> None:
     """
     items = list(qualified.find_all(exp.Table, exp.Subquery))
     for column in qualified.find_all(exp.Column):
-        may_call = column.table and column.name not in _TABLE_COLUMNS
+        may_call = column.table and not column.is_star and column.name not in _TABLE_COLUMNS
         select = column.parent_select if may_call else None
         while select:
             for item in items:

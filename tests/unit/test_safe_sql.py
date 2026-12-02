@@ -139,6 +139,13 @@ REFUSED = [
     "SELECT 1 FROM patients p JOIN (SELECT count(*) FROM admissions) s ON true",
     "SELECT s.row_to_json FROM ((SELECT 'row_to_json' FROM patients)) s",
     "SELECT s.row_to_json FROM ((SELECT 'row_to_json' FROM patients) s CROSS JOIN admissions a)",
+    # Postgres expands an aliased star and drops the alias.
+    "SELECT x.row_to_json FROM (SELECT p.* AS row_to_json FROM patients p) x",
+    "SELECT x.row_to_json FROM (SELECT (p.*) AS row_to_json FROM patients p) x",
+    # Postgres cuts a name to 63 bytes, so these two aliases are one to it.
+    f"SELECT (SELECT {'s' * 63}1.row_to_json FROM patients {'s' * 63}2 LIMIT 1)"
+    f" FROM (SELECT sex AS row_to_json FROM patients) {'s' * 63}1",
+    f"SELECT full_name FROM patients {'ü' * 32}",
     # The same where Postgres takes the alias from an outer FROM: ON and a derived table see fewer items.
     "SELECT (SELECT 1 FROM admissions a JOIN admissions b ON s.row_to_json IS NULL"
     " JOIN (SELECT sex AS row_to_json FROM patients) s ON true LIMIT 1) FROM patients s",
@@ -331,6 +338,7 @@ ACCEPTED = [
     "SELECT s.n FROM (SELECT count(*) AS n FROM patients) s"
     " WHERE s.n > (SELECT s.n FROM (SELECT count(*) AS n FROM admissions) s)",
     "SELECT patients.n FROM (SELECT count(*) AS n FROM patients) patients",
+    "SELECT count(p.*), count(s.*) FROM patients p JOIN (SELECT sex AS x FROM patients) s ON s.x = p.sex",
     "SELECT lower(sex) AS g, (SELECT count(*) FROM admissions) AS k FROM patients ORDER BY g, k",
     "SELECT diagnosis, n FROM (SELECT diagnosis, count(*) AS n FROM admissions GROUP BY 1) s WHERE n > 1",
     "SELECT s.n FROM ((SELECT count(*) AS n FROM patients) s CROSS JOIN admissions a)",
