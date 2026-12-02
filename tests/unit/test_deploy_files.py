@@ -65,9 +65,14 @@ def test_the_start_order(services):
     for waiting in (bootstrap, api):
         assert waiting["postgres"] == {"condition": "service_healthy"}
         assert waiting["qdrant"] == {"condition": "service_started"}
-    # The gateway loads the models when it starts; a bootstrap run that failed does not keep it from starting.
+    # The gateway looks for the models when it starts; a failed bootstrap run does not keep it from starting.
     assert api["bootstrap"] == {"condition": "service_completed_successfully", "required": False}
     assert ui == {"api": {"condition": "service_healthy"}}
+
+
+def test_the_gateway_and_the_ui_are_checked_for_health(services):
+    assert "http://127.0.0.1:8000/api/health" in services["api"]["healthcheck"]["test"][-1]
+    assert "http://127.0.0.1:8501/_stcore/health" in services["ui"]["healthcheck"]["test"][-1]
 
 
 def test_a_failing_bootstrap_is_not_restarted(services):
@@ -105,5 +110,7 @@ def test_the_image_runs_the_gateway_as_a_user_without_rights():
 
 def test_secrets_history_and_weights_stay_out_of_the_build():
     ignored = _text(".dockerignore").splitlines()
-    for pattern in (".git", ".venv", "**/.env*", "models", "eval/results", "**/__pycache__", "tests"):
-        assert pattern in ignored
+    secrets_and_data = {".git", "**/.env*", "models", "eval/results"}
+    caches = {".venv", "**/__pycache__", "**/.pytest_cache", "**/.ruff_cache"}
+    not_needed = {"tests", ".superpowers", ".team"}
+    assert secrets_and_data | caches | not_needed <= set(ignored)
