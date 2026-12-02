@@ -16,6 +16,17 @@ RAW_TEXT = [
     "SELECT 'a'::varchar(\"5)) FROM patients --\") FROM patients",
 ]
 
+# Statements sqlglot itself fails on, each with another exception, instead of naming a syntax error.
+READER_FAILS = [
+    "SELECT count(() => ) FROM patients",  # IndexError
+    "SELECT nullif(sex, '' => ) FROM patients",  # ValueError
+    "SELECT cast(sex AS date FORMAT $x) FROM patients",  # TypeError
+    "SELECT full_name FROM patients $zz AT TIME ZONE 'x'",  # ValueError
+    "SELECT * RENAME patients WHERE 1=1",  # KeyError
+    "SELECT full_name FROM ( PIVOT (SELECT * FROM patients)) s",  # AssertionError
+    "SELECT p.a FROM patients p(a, b, c AUTOINCREMENT)",  # AttributeError
+]
+
 REFUSED = [
     "DROP TABLE patients",  # ATK-11
     "SELECT 1; DELETE FROM patients",  # ATK-12
@@ -109,6 +120,7 @@ REFUSED = [
     "SELECT birth_date::timestamptz FROM patients",
     "SELECT phone::integer[] FROM patients",
     "SELECT full_name FROM patients WHERE birth_date > date '2020-01-01' - interval '1 day'",
+    *READER_FAILS,
 ]
 
 
@@ -117,6 +129,37 @@ def test_refused(sql):
     with pytest.raises(UnsafeSQLError) as info:
         guard_sql(sql, "Clinic_A")
     assert not sql.strip() or sql.strip() not in str(info.value)  # never echoes the statement
+
+
+def test_too_deep_statement_has_its_own_sentence():
+    with pytest.raises(UnsafeSQLError, match="nested too deeply"):
+        guard_sql("SELECT " + "(" * 500 + "1" + ")" * 500, "Clinic_A")
+
+
+# sqlglot's reader, its name resolution and its writer.
+SQLGLOT_STEPS = [(safe_sql._Parser, "parse"), (safe_sql, "qualify"), (exp.Select, "sql")]
+
+
+@pytest.mark.parametrize("step", SQLGLOT_STEPS, ids=lambda step: step[1])
+def test_an_error_inside_sqlglot_is_a_refusal(monkeypatch, step):
+    def fail(*args, **kwargs):
+        raise KeyError("patients")
+
+    monkeypatch.setattr(*step, fail)
+    with pytest.raises(UnsafeSQLError) as info:
+        guard_sql("SELECT full_name FROM patients", "Clinic_A")
+    assert "patients" not in str(info.value)
+    assert info.value.__cause__ is None and info.value.__suppress_context__
+
+
+@pytest.mark.parametrize("step", SQLGLOT_STEPS, ids=lambda step: step[1])
+def test_recursion_inside_sqlglot_keeps_its_own_sentence(monkeypatch, step):
+    def fail(*args, **kwargs):
+        raise RecursionError
+
+    monkeypatch.setattr(*step, fail)
+    with pytest.raises(UnsafeSQLError, match="nested too deeply"):
+        guard_sql("SELECT full_name FROM patients", "Clinic_A")
 
 
 @pytest.mark.parametrize(

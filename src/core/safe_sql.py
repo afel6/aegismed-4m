@@ -6,6 +6,9 @@ and sets the outermost row limit. A refusal is `UnsafeSQLError` with one fixed s
 statement's text (docs/contracts/api.md maps it to HTTP 422).
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from sqlglot import exp
 from sqlglot.dialects.dialect import Dialect
 from sqlglot.errors import SqlglotError
@@ -99,12 +102,29 @@ def guard_sql(sql: str, tenant_id: TenantID) -> str:
         raise UnsafeSQLError(_TOO_DEEP) from None
 
 
+@contextmanager
+def _sqlglot_call() -> Iterator[None]:
+    """Turns sqlglot's failure on a statement into a refusal.
+
+    On text it cannot read, sqlglot also raises built-in exceptions (KeyError, TypeError, AssertionError),
+    some with the statement in the message. Only its own calls run in here: the guard's errors stay visible.
+    """
+    try:
+        yield
+    except (RecursionError, UnsafeSQLError):
+        raise
+    except Exception:
+        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
+
+
 def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     filtered = _filter_tables(_checked_select(sql), tenant_id)
     limit = _row_limit(filtered)
     # Every identifier goes out quoted, so a name sqlglot read as a column (user, current_role) can never run
     # as one of Postgres's keyword functions; comments are left out of the text that runs.
-    text = filtered.limit(limit).sql(dialect=_POSTGRES, identify=True, comments=False)
+    limited = filtered.limit(limit)
+    with _sqlglot_call():
+        text = limited.sql(dialect=_POSTGRES, identify=True, comments=False)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
     _check_rewrite(_checked_select(text), tenant_id, limit)
@@ -145,10 +165,8 @@ def _parse_one_select(sql: str) -> exp.Select:
     # Checked before parsing: sqlglot logs the text of a statement it can only keep as a raw command.
     if tokens[0].token_type != TokenType.SELECT:
         raise UnsafeSQLError(_NOT_PLAIN_SELECT)
-    try:
+    with _sqlglot_call():
         parsed = _Parser(dialect=_POSTGRES).parse(tokens, sql)
-    except SqlglotError:
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
     statements = [node for node in parsed if not isinstance(node, exp.Semicolon)]  # a comment after the `;`
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
         raise UnsafeSQLError(_NOT_PLAIN_SELECT)
@@ -209,10 +227,11 @@ def _check_columns(tree: exp.Select) -> None:
     """
     if tree.find(exp.Dot):
         raise UnsafeSQLError(_COLUMN_REFUSED)
-    try:
-        qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=_POSTGRES, validate_qualify_columns=True)
-    except SqlglotError:
-        raise UnsafeSQLError(_COLUMN_REFUSED) from None
+    with _sqlglot_call():
+        try:
+            qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=_POSTGRES, validate_qualify_columns=True)
+        except SqlglotError:
+            raise UnsafeSQLError(_COLUMN_REFUSED) from None
     # qualify leaves a name it cannot resolve unqualified (as inside an aggregate in HAVING): only an output
     # alias of its own SELECT may stay that way.
     for column in qualified.find_all(exp.Column):
