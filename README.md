@@ -46,12 +46,12 @@ M1 updates this table as pull requests merge.
 | Knowledge-graph triple builder | `src/kg/build_triples.py` | M5 | Stub; acceptance tests pending |
 | Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py` | M6 | Stub; acceptance tests pending |
 | Streamlit UI, API client, security audit | `ui/`, `scripts/security_audit.py` | M7 | Stub; acceptance tests pending |
+| Readmission baseline, benchmark runner | `eval/baselines/flat_readmission.py`, `eval/run_all_benchmarks.py` | M8 | Stub; acceptance tests pending |
 | FastAPI gateway, tenant middleware, PII redactor, LLM router | — | M1 | Lands with the core plan |
 | SQL guard | — | M1 | Lands with the core plan |
 | RDL readmission model | — | M1 | Lands with the core plan |
 | AtlasKV-lite | — | M1 | Lands with the core plan |
 | LangGraph supervisor | — | M1 | Lands with the core plan |
-| Benchmark runner (`eval/run_all_benchmarks.py`) | — | M1 | Lands with the core plan |
 
 ## Setup
 
