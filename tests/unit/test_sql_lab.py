@@ -6,8 +6,8 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from gateway_client import OTHER_CLINIC_LINE, TENANT_LINE, detail, gateway_environment, headers
-from pipeline_fakes import Part, answer_sql_question, fake_run_sql, install_sql_part
+from gateway_client import OTHER_CLINIC_LINE, PII, TENANT_LINE, detail, gateway_environment, headers
+from pipeline_fakes import Part, answer_sql_question, fake_run_sql, install_parts, install_sql_part
 
 from src.api.app import create_app
 from src.core.errors import LLMUnavailableError, UnsafeSQLError, VisionParseError
@@ -311,6 +311,15 @@ def test_a_bad_tenant_comes_before_any_other_problem(client, path):
     response = client.post(path, content=b"\xff", headers={**headers("Clinic_C"), "content-type": "x/y"})
 
     assert (response.status_code, detail(response)) == (400, TENANT_LINE)
+
+
+def test_the_model_the_sql_part_is_given_redacts_for_the_cloud(environment, llm):
+    environment.setenv("MODE", "CLOUD_NIM")
+    install_sql_part(environment)
+    app = install_parts(create_app(llm=llm))
+
+    assert ask_sql(TestClient(app), {"question": f"Who is {PII}?"}).status_code == 200
+    assert llm.calls[0]["messages"] == [{"role": "user", "content": "Who is [ID] [PHONE] [EMAIL] [NAME]?"}]
 
 
 def test_the_model_a_lab_part_is_given_redacts_for_the_cloud(environment, llm):

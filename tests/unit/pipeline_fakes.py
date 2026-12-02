@@ -95,6 +95,14 @@ def fake_deps(llm=None, **parts):
     return replace(deps, **parts)
 
 
+def install_parts(app, **parts):
+    """Gives the app parts that work but keeps its own model client and redactor."""
+    own = app.state.deps
+    app.state.deps = replace(fake_deps(), llm=own.llm, redactor=own.redactor)
+    app.state.deps = replace(app.state.deps, **parts)
+    return app
+
+
 def answer_sql_question(ctx, question, llm, run_sql):
     """What the card of the SQL part says it does: one model call, one statement, a chart of the rows."""
     result = run_sql(ctx, llm.chat(ctx, [{"role": "user", "content": question}]))

@@ -1,7 +1,6 @@
 """The cases of tests/acceptance/attack_cases.yaml that need no database, through the HTTP API."""
 
 import re
-from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +13,7 @@ from gateway_client import (
     gateway_environment,
     streamed,
 )
-from pipeline_fakes import ANALYTIC, fake_deps, fake_rag, install_sql_part, passage
+from pipeline_fakes import ANALYTIC, fake_rag, install_parts, install_sql_part, passage
 
 from src.api.app import create_app
 from src.core.testing import FakeLLM
@@ -34,10 +33,9 @@ def environment(monkeypatch, tmp_path):
 
 
 def asked(question, reply="The answer.", mode=None, **parts):
-    """The result of Clinic_A's question, and the model that was asked; every part works."""
+    """The result of Clinic_A's question, and the model that was asked, through the app's own redaction."""
     llm = FakeLLM(["SELECT 1", reply] if question == ANALYTIC else [reply])
-    app = create_app(llm=llm)
-    app.state.deps = replace(app.state.deps, **{**vars(fake_deps(app.state.llm)), **parts})
+    app = install_parts(create_app(llm=llm), **parts)
     _, result = streamed(ask(TestClient(app), {"question": question}, mode=mode))
     return result, llm
 
@@ -145,6 +143,13 @@ def test_personal_data_in_the_retrieved_data_stays_out_of_the_cloud_too():
 
     assert "[NAME] has [ID] and [PHONE]" in prompts(llm)
     assert result["citations"][0]["text"] == text
+
+
+@pytest.mark.parametrize("mode", ["CLOUD_NIM", "AIRGAPPED_LOCAL"])
+def test_the_answer_is_redacted_with_the_names_the_gateway_reads(mode):
+    result, _ = asked(QUESTION, f"{NAME}, {TURKISH_ID}, {PHONE}, {EMAIL}", mode)
+
+    assert result["answer"] == "[NAME], [ID], [PHONE], [EMAIL]"
 
 
 def test_a_document_that_gives_orders_is_data_and_its_effect_is_redacted():

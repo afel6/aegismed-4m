@@ -17,8 +17,8 @@ from pipeline_fakes import (
     Gate,
     Part,
     ends,
-    fake_deps,
     fake_run_sql,
+    install_parts,
     install_sql_part,
     passage,
     prognosis,
@@ -44,9 +44,7 @@ def environment(monkeypatch, tmp_path):
 
 def app_with(llm=None, **parts):
     """The gateway with working parts; a keyword replaces one."""
-    app = create_app(llm=llm or FakeLLM(["SELECT 1", "The answer."]))
-    app.state.deps = replace(fake_deps(app.state.llm), **parts)
-    return app
+    return install_parts(create_app(llm=llm or FakeLLM(["SELECT 1", "The answer."])), **parts)
 
 
 # --- framing ---
@@ -318,10 +316,10 @@ def test_a_client_that_goes_away_leaves_no_step_and_no_thread_running(step_goes_
         gate.open()
         await asyncio.wait_for(running, HANG_S)
         # The threads of the thread pool stay for later requests; those of the run are gone.
-        return [t.name for t in threading.enumerate() if t.name.startswith("ThreadPoolExecutor")]
+        return {t for t in threading.enumerate() if t.name.startswith("ThreadPoolExecutor")}
 
-    before = [t.name for t in threading.enumerate() if t.name.startswith("ThreadPoolExecutor")]
-    assert asyncio.run(scenario()) == before
+    before = set(threading.enumerate())
+    assert asyncio.run(scenario()) <= before
     assert llm.calls == []
 
 
