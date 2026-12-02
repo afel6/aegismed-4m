@@ -19,6 +19,7 @@ logins:
   M4: yousifaslan
   M5: Abdulkader-Sabbagh
   M7: 9i0s
+  M8: aahmad88ahmad-bit
 
 M2:
   - src/data/load_ehr_data.py
