@@ -16,6 +16,7 @@ from gateway_client import (
     gateway_environment,
     headers,
 )
+from model_server import HANG_S
 
 from src.api import app as app_module
 from src.api.app import create_app
@@ -31,7 +32,6 @@ from src.core.errors import (
 from src.core.testing import FakeLLM
 
 REPO = Path(__file__).resolve().parents[2]
-HANG_S = 120  # only catches a hang
 
 
 @pytest.fixture(autouse=True)

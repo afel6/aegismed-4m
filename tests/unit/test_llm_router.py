@@ -162,7 +162,7 @@ def test_a_proxy_setting_is_ignored_in_air_gapped_mode(router, nim, ollama, monk
 
 
 @pytest.mark.parametrize("ctx, key", [(CLOUD, KEY), (LOCAL, "ollama")])
-def test_another_providers_secrets_in_the_environment_are_not_sent(router, servers, monkeypatch, ctx, key):
+def test_another_providers_key_organization_and_project_are_not_sent(router, servers, monkeypatch, ctx, key):
     monkeypatch.setenv("OPENAI_ORG_ID", "other-org")
     monkeypatch.setenv("OPENAI_PROJECT_ID", "other-project")
     monkeypatch.setenv(
