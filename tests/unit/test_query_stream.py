@@ -16,7 +16,6 @@ from pipeline_fakes import (
     EVERY,
     Gate,
     Part,
-    ends,
     fake_run_sql,
     install_parts,
     install_sql_part,
@@ -83,6 +82,7 @@ def test_the_steps_come_in_pipeline_order_and_the_result_repeats_them():
         (step, status) for step in EVERY for status in ("started", "done")
     ]
     assert result["events"] == steps
+    ClinicalQueryResponse.model_validate(result)
 
 
 def test_every_event_of_a_request_has_its_trace_id_and_no_other_request_has_it():
@@ -321,11 +321,3 @@ def test_a_client_that_goes_away_leaves_no_step_and_no_thread_running(step_goes_
     before = set(threading.enumerate())
     assert asyncio.run(scenario()) <= before
     assert llm.calls == []
-
-
-def test_the_steps_end_in_the_same_order_for_the_client_as_for_the_run():
-    steps, result = streamed(ask(TestClient(app_with()), BODY))
-
-    parsed = [PipelineStepEvent.model_validate(step) for step in steps]
-    assert list(ends(parsed)) == EVERY
-    assert ClinicalQueryResponse.model_validate(result).events == parsed

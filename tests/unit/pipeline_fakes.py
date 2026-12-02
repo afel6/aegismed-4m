@@ -31,8 +31,8 @@ TRIPLE = Triple(
 )
 
 
-def passage(text="Sepsis needs antibiotics.", tenant="SHARED", doc_id="PMQA-1"):
-    return Passage(doc_id=doc_id, tenant_id=tenant, text=text, score=0.5, source="pubmedqa")
+def passage(text="Sepsis needs antibiotics.", tenant="SHARED", doc_id="PMQA-1", source="pubmedqa"):
+    return Passage(doc_id=doc_id, tenant_id=tenant, text=text, score=0.5, source=source)
 
 
 def prognosis(ctx, patient_id):
