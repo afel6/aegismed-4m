@@ -15,6 +15,8 @@
 # inviting anyone.
 logins:
   M1: afel6
+  M2: felbakary82-sys
+  M7: 9i0s
 
 M2:
   - src/data/load_ehr_data.py
