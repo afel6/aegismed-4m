@@ -10,8 +10,9 @@ The steps, always in this order:
 4. embedder  the embedding model is downloaded, so that the service never has to.
 5. train     each clinic gets its readmission model, trained on its own rows.
 
-What is already there is left as it is, so a second run is safe. Each task prints one line. A part that is not
-finished yet is "not ready"; a failure is one line on stderr, the run goes on and the exit code is 1.
+What is already there is left as it is, so a second run is safe. Each task prints that it starts and what it
+did. A part that is not finished yet is "not ready"; a failure is one line on stderr, the run goes on and the
+exit code is 1.
 """
 
 import argparse
@@ -144,8 +145,8 @@ def train(tenant: TenantID, settings: Settings) -> str:
     else:
         return ALREADY_THERE
     rows = _clinic_rows(settings, tenant)
-    if not rows["admissions"]:
-        raise NotReady("the database holds no admissions of this clinic yet")
+    if not all(rows.values()):  # a model of a half-seeded clinic would be kept by every later run
+        raise NotReady("the database does not hold all of this clinic's rows yet")
     save_model(train_tenant(rows, SEED), settings.MODELS_DIR)
     return "model trained"
 

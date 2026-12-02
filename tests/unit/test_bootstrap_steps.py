@@ -230,9 +230,26 @@ def test_a_clinic_without_rows_is_not_ready_and_the_other_is_trained(parts, caps
     code, results = _run(capsys, "train")
     assert code == 0
     assert results == {
-        "train Clinic_A": "not ready, the database holds no admissions of this clinic yet",
+        "train Clinic_A": "not ready, the database does not hold all of this clinic's rows yet",
         "train Clinic_B": "model trained",
     }
+
+
+@pytest.mark.parametrize("table", SCHEMA_COLUMNS)
+def test_a_half_seeded_clinic_gets_no_model_until_it_is_seeded_whole(parts, capsys, table):
+    half = {**make_cohort("Clinic_B", n_patients=2), table: []}
+    parts.database.update({"Clinic_A": make_cohort("Clinic_A", n_patients=3), "Clinic_B": half})
+    code, results = _run(capsys, "seed", "train")
+    assert code == 1 and results["seed"].startswith("failed, Clinic_B is only partly seeded")
+    assert results["train Clinic_A"] == "model trained"
+    assert results["train Clinic_B"] == "not ready, the database does not hold all of this clinic's rows yet"
+    assert not model_path(get_settings().MODELS_DIR, "Clinic_B").exists()
+
+    parts.database["Clinic_B"] = {}
+    code, results = _run(capsys, "seed", "train")
+    assert code == 0 and results["seed"].endswith("rows added for Clinic_B")
+    assert results["train Clinic_B"] == "model trained"
+    assert load_model(get_settings().MODELS_DIR, "Clinic_B").seed == 42
 
 
 def test_a_damaged_model_is_named_and_not_replaced(parts, capsys):
