@@ -8,9 +8,9 @@ from src.core.constants import TENANT_PREFIX
 from src.core.errors import CrossTenantAccessError, TenantError
 from src.core.schemas import Mode, TenantContext, TenantID
 
-# docs/contracts/api.md: a tenant prefix, a hyphen, four or more digits. A letter or digit before the prefix
-# makes another word ("SUB-0001"), so it is no patient id.
-_PATIENT_ID = re.compile(rf"(?<![^\W_])({'|'.join(TENANT_PREFIX.values())})-[0-9]{{4,}}")
+# docs/contracts/api.md: a tenant prefix, a hyphen, four or more digits. A letter before the prefix makes
+# another word ("SUB-0001"), so it is no patient id; a digit does not ("A-0001B-0002" holds two).
+_PATIENT_ID = re.compile(rf"(?<![^\W\d_])({'|'.join(TENANT_PREFIX.values())})-[0-9]{{4,}}")
 
 
 def tenant_context(header: str | None, mode: Mode) -> TenantContext:

@@ -55,6 +55,8 @@ def test_any_other_header_is_a_tenant_error(header):
         ("Clinic_A", "patient_B-0001"),
         ("Clinic_A", "X-B-0001"),
         ("Clinic_A", "A-0001 and B-0002"),
+        ("Clinic_A", "9B-0001"),
+        ("Clinic_A", "A-0001B-0002"),
         ("Clinic_A", "first line\nB-0001"),
     ],
 )
@@ -80,7 +82,6 @@ def test_every_text_is_checked():
         "b-0001",
         "SUB-0001",
         "ÇB-0001",
-        "9B-0001",
         "B 0001",
         "C-0001",
         "hepatitis B",
