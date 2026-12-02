@@ -177,6 +177,7 @@ def _answer(state: _State, deps: Deps) -> _Outcome:
         knowledge=state.get("knowledge", ""),
         sql=state.get("sql"),
         passages=state.get("passages", ()),
+        redact=state["redact"] if state["ctx"].mode == "CLOUD_NIM" else str,
     )
     reply = _ready(deps.llm).chat(state["ctx"], messages)
     answer = released(state["ctx"], reply, state["redact"])

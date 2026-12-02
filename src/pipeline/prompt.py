@@ -5,7 +5,7 @@ that the data cannot hold.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from src.core.llm_router import MAX_PROMPT_CHARS
 from src.core.schemas import Passage, RDLPrognosis, SQLChartResponse
@@ -45,12 +45,17 @@ def answer_messages(
     knowledge: str = "",
     sql: SQLChartResponse | None = None,
     passages: Sequence[Passage] = (),
+    redact: Callable[[str], str] = str,
 ) -> list[dict[str, str]]:
-    """The chat messages, at most MAX_PROMPT_CHARS characters in all: a long block is cut, never left open."""
+    """The chat messages, at most MAX_PROMPT_CHARS characters in all: a long block is cut, never left open.
+
+    `redact` runs before the cut: part of a name or a number is none the redactor would know.
+    """
+    question = redact(question)
     room = MAX_PROMPT_CHARS - len(SYSTEM_PROMPT) - len(question)
     blocks = []
     for name, lines in _data(prognosis, knowledge, sql, passages):
-        block = _block(name, lines, room)
+        block = _block(name, redact("\n".join(map(_plain, lines))), room)
         room -= len(block)
         blocks += [{"role": "user", "content": block}] if block else []
     return [
@@ -82,11 +87,15 @@ def _data(
     ]
 
 
-def _block(name: str, lines: Sequence[str], room: int) -> str:
-    """The lines between the marks, cut to `room` characters with the marks; no text gives no block."""
+def _block(name: str, text: str, room: int) -> str:
+    """The text between the marks, cut to `room` characters with the marks; no text gives no block.
+
+    It is cut after a word: half of one could be a patient's name, and its label is longer than it.
+    """
     begin, end = f'<data name="{name}">\n', "\n</data>"
-    text = "\n".join(map(_plain, lines))[: max(0, room - len(begin) - len(end))]
-    return f"{begin}{text}{end}" if text else ""
+    size = max(0, room - len(begin) - len(end))
+    shown = text if len(text) <= size else text[:size].rpartition(" ")[0]
+    return f"{begin}{shown}{end}" if shown else ""
 
 
 def _plain(line: str) -> str:
