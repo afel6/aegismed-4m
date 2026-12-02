@@ -22,8 +22,6 @@ from src.core.schemas import Mode, TenantContext
 from src.core.settings import Settings
 
 log = logging.getLogger(__name__)
-# At its debug level the client library logs whole requests.
-logging.getLogger("openai").setLevel(logging.WARNING)
 
 # The longest a model call may take, from its start to the last byte of the reply.
 LLM_TIMEOUT_S = 120.0
