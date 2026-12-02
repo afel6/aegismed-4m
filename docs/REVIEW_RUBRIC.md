@@ -5,7 +5,8 @@ M1 grades every pull request from a member branch (`m<n>-<topic>`) against the i
 ## Grade
 
 - Each item scores 0–10. An item that does not apply is left out: item 3 when the pull request changes no code and
-  no pending flag (a report-section or docs-only pull request), item 7 when it changes no report section.
+  no pending flag (a report-section or docs-only pull request), item 7 when it changes no report section,
+  no `eval/results/readmission_flat.json` and no `eval/results/report_tables.md`.
 - The grade of the pull request is the mean of the scored items, 0–10.
 - **Merge at a grade of 8 or more with no item under 6.** Otherwise M1 lists what to fix, and the member pushes the
   fixes to the same branch for another review.
@@ -23,11 +24,25 @@ its own.
 | 4 | No secrets, weights or large files | No API keys, `.env`, model weights, files over 5 MB or real patient data. |
 | 5 | Code readable | Names say what the code does, functions are under 50 lines, and errors are raised or handled explicitly, never silenced. |
 | 6 | AI usage row present | The pull request's AI usage table has a row (Tool, What for, Part, Member, How checked) for each tool used, and `docs/ai_usage/M<n>.md` has the same rows. |
-| 7 | Report section has no unmeasured numbers | Every measured number (a score, rate, accuracy, time or count of results) in a changed `docs/report/sections/` file comes from a file in `eval/results/`; none is typed by hand. |
+| 7 | Report section has no unmeasured numbers | Every measured number (a score, rate, accuracy, time or count of results) in a changed `docs/report/sections/` file comes from a file in `eval/results/`; none is typed by hand. `eval/results/report_tables.md` is no source: a number there counts only when the JSON file its section names holds it. When the pull request changes `readmission_flat.json` or `report_tables.md`, the rerun below gives the same files. |
+
+The rerun of item 7: on a clean `main` that holds M8's merged code, after `scripts/grade_pr.py` has fetched the head
+commit, M1 puts the pull request's two files in the index only, deletes `main`'s own copies, if any, and writes both
+files again:
+
+```bash
+git restore --source <head sha> --staged eval/results &&
+rm -f eval/results/readmission_flat.json eval/results/report_tables.md &&
+python -c "from eval import run_all_benchmarks as r; r.BENCHMARKS['readmission_flat'](); r.write_report_tables(r.RESULTS_DIR, r.RESULTS_DIR / 'report_tables.md')" &&
+git diff --exit-code -- eval/results
+```
+
+The chain must exit 0 and show no difference; then M1 brings `main` back to a clean tree. Result files of code
+that is not merged cannot be checked this way: they come in a later pull request.
 
 ## Rejected whatever the checks say
 
-- A pull request from a member branch (M2-M7) that changes anything under `.github/**` is rejected, whatever its
+- A pull request from a member branch (M2-M8) that changes anything under `.github/**` is rejected, whatever its
   checks say: a workflow in the pull request can report a passing check under the name of a required one.
 - A pull request whose pasted acceptance-test output shows `SKIPPED` for the member's own tests is rejected.
 
@@ -36,7 +51,7 @@ its own.
 A member's branch can carry its own workflows, and any collaborator can push to it. A pull request into a member's own
 branch runs that branch's copy of ci.yml for the same branch and commit, and a workflow on any branch can create a check
 run named `ci` or `ownership` on any commit: the checks GitHub shows do not prove that the tests ran or that the guard
-passed. M1, the repository owner, merges every M2–M7 pull request by hand, and only once these steps hold on its last
+passed. M1, the repository owner, merges every M2–M8 pull request by hand, and only once these steps hold on its last
 commit (a new push starts them over).
 
 Before inviting anyone, M1 fills every member's GitHub login in the `logins` map of `docs/OWNERSHIP.yaml` on `main`: a
@@ -57,7 +72,7 @@ prints one line, PASS, FAIL or N-A, for each of these steps, stopping at the fir
 5. ownership: `main`'s `scripts/check_ownership.py` passes the head commit against `main`'s commit.
 6. ci: the newest `ci.yml` workflow run for a pull request from the head branch at the head commit succeeded.
    grade_pr then reads the head branch's pull requests and their events again, so one opened during grading is seen.
-7. member flag: on an M2–M7 branch, PASS once the head commit has nothing at `tests/acceptance/pending/M<n>`, N-A while
+7. member flag: on an M2–M8 branch, PASS once the head commit has nothing at `tests/acceptance/pending/M<n>`, N-A while
    it has (a file, folder, link or submodule there all keep the member's tests expected failures: no task claimed yet)
    and on `core-*` and `m1-*` branches.
 
@@ -75,7 +90,7 @@ pass, so let jq compare names, as the commands below do, never your eye. First r
 
 ```bash
 gh pr view <number> --json headRefOid,headRefName \
-  --jq '.headRefOid, .headRefName, (.headRefName | test("^(m[1-7]|core)-[a-z0-9-]+$"))'
+  --jq '.headRefOid, .headRefName, (.headRefName | test("^(m[1-8]|core)-[a-z0-9-]+$"))'
 ```
 
 The first line is `<head sha>` and the second `<head branch>`. Go on only when the third line is `true`: the branch is
