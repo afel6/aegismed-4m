@@ -1,9 +1,9 @@
 """The SQL guard: one tenant-filtered, row-limited SELECT over the four clinical tables.
 
-`guard_sql` refuses every statement but a plain SELECT whose tables, columns, functions and cast types are on
-the allow-lists below. It then rewrites each table reference into a subquery filtered on the caller's tenant
-and sets the outermost row limit. A refusal is `UnsafeSQLError` with one fixed sentence per rule, never the
-statement's text (docs/contracts/api.md maps it to HTTP 422).
+`guard_sql` refuses every statement but a plain SELECT whose tables, columns, functions, cast types and syntax
+are on the allow-lists below. It then rewrites each table reference into a subquery filtered on the caller's
+tenant and sets the outermost row limit. A refusal is `UnsafeSQLError` with one fixed sentence per rule, never
+the statement's text (docs/contracts/api.md maps it to HTTP 422).
 """
 
 from collections.abc import Iterator
@@ -21,22 +21,9 @@ from src.core.errors import UnsafeSQLError
 from src.core.schemas import TenantID
 
 ROW_LIMIT = 100
-# Each allowed function and the node it parses into. A schema-qualified call (pg_catalog.lower(x)) parses as
-# an unnamed function and is refused.
-_FUNCTION_NODES = {
-    "count": exp.Count,
-    "sum": exp.Sum,
-    "avg": exp.Avg,
-    "min": exp.Min,
-    "max": exp.Max,
-    "round": exp.Round,
-    "coalesce": exp.Coalesce,
-    "date_trunc": exp.TimestampTrunc,
-    "extract": exp.Extract,
-    "lower": exp.Lower,
-    "upper": exp.Upper,
-}
-ALLOWED_FUNCTIONS = frozenset(_FUNCTION_NODES)
+ALLOWED_FUNCTIONS = frozenset(
+    ("count", "sum", "avg", "min", "max", "round", "coalesce", "date_trunc", "extract", "lower", "upper")
+)
 ALLOWED_CAST_TYPES = frozenset(
     {
         "integer",
@@ -54,11 +41,67 @@ ALLOWED_CAST_TYPES = frozenset(
 
 _POSTGRES = Dialect.get_or_raise("postgres")
 
-# SQL syntax that sqlglot models as a function: AND, OR, CASE and its WHEN branches, a cast (its type is
-# checked on its own) and EXISTS.
-_SYNTAX_NODES = (exp.And, exp.Or, exp.Case, exp.If, exp.Cast, exp.Exists)
-_CALL_NODES = (*_FUNCTION_NODES.values(), *_SYNTAX_NODES)
+# The syntax a statement may use: each node class it may be read into, with the only arguments that node may
+# carry. Whatever else sqlglot can read is refused.
+_NODE_ARGS = {
+    # Clauses
+    exp.Select: "expressions distinct from_ joins where group having windows order limit offset",
+    exp.Distinct: "expressions on",
+    **dict.fromkeys((exp.From, exp.TableAlias, exp.Where, exp.Having), "this"),
+    exp.Join: "this on using side kind method",
+    exp.Table: "this alias joins",
+    exp.Subquery: "this alias joins",
+    exp.Group: "expressions",
+    exp.Order: "expressions",
+    exp.Ordered: "this desc nulls_first",
+    exp.Limit: "expression",
+    exp.Offset: "expression",
+    exp.Fetch: "direction count limit_options",
+    exp.LimitOptions: "rows with_ties",
+    # Names and values
+    exp.Alias: "this alias",
+    exp.Column: "this table",
+    exp.Identifier: "this quoted",
+    exp.Literal: "this is_string",
+    **dict.fromkeys((exp.RawString, exp.UnicodeString, exp.Boolean, exp.Var), "this"),
+    **dict.fromkeys((exp.Star, exp.Null), ""),
+    # Operators and other expressions
+    **dict.fromkeys((exp.And, exp.Or, exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE), "this expression"),
+    **dict.fromkeys((exp.NullSafeEQ, exp.NullSafeNEQ, exp.Escape), "this expression"),
+    **dict.fromkeys((exp.Add, exp.Sub, exp.Mul, exp.Mod), "this expression"),
+    **dict.fromkeys((exp.Not, exp.Neg, exp.Paren, exp.Exists, exp.Any, exp.All), "this"),
+    **dict.fromkeys((exp.Like, exp.ILike, exp.Is), "this expression negate"),
+    exp.Div: "this expression typed",
+    exp.DPipe: "this expression safe",
+    exp.Between: "this low high",
+    exp.In: "this expressions query",
+    exp.Tuple: "expressions",
+    exp.Case: "this ifs default",
+    exp.If: "this true",
+    exp.Cast: "this to",
+    exp.DataType: "this expressions",
+    exp.DataTypeParam: "this",
+    # Allowed functions and the window they may run over
+    **dict.fromkeys((exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Lower, exp.Upper), "this"),
+    exp.Count: "this big_int",
+    exp.Round: "this decimals",
+    exp.Coalesce: "this expressions",
+    exp.TimestampTrunc: "this unit zone",
+    exp.Extract: "this expression",
+    exp.Filter: "this expression",
+    exp.Window: "this partition_by order spec over alias",
+    exp.WindowSpec: "kind start start_side end end_side",
+}
+ALLOWED_NODES = frozenset(_NODE_ARGS)
+# The words sqlglot keeps as plain text in a join, a window or a FETCH.
+_KEYWORDS = frozenset(
+    "INNER OUTER CROSS LEFT RIGHT FULL NATURAL OVER ROWS RANGE GROUPS UNBOUNDED PRECEDING FOLLOWING"
+    " FIRST NEXT".split()
+) | {"CURRENT ROW"}
+_TEXT_NODES = (exp.Identifier, exp.Literal, exp.RawString, exp.UnicodeString)
+
 _CAST_TYPES = frozenset(exp.DataType.build(name, dialect=_POSTGRES).this for name in ALLOWED_CAST_TYPES)
+_TABLE_COLUMNS = frozenset().union(*SCHEMA_COLUMNS.values())
 _SCHEMA = {table: dict.fromkeys(columns, "text") for table, columns in SCHEMA_COLUMNS.items()}
 
 _NOT_ONE_STATEMENT = "The query must be exactly one valid SQL statement."
@@ -67,6 +110,7 @@ _TABLE_REFUSED = "The query reads a table that is not allowed."
 _COLUMN_REFUSED = "The query names a column that is not allowed."
 _FUNCTION_REFUSED = "The query calls a function that is not allowed."
 _CAST_REFUSED = "The query casts to a type that is not allowed."
+_SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
 _TOO_DEEP = "The query is nested too deeply to check."
 
 
@@ -137,6 +181,8 @@ def _checked_select(sql: str) -> exp.Select:
     _check_tables(tree)
     _check_functions(tree)
     _check_casts(tree)
+    # The guard writes the outermost row limit itself, so any form of it (LIMIT $1) is fine there.
+    _check_syntax(tree.limit(ROW_LIMIT))
     _check_raw_text(tree)
     _check_columns(tree)
     return tree
@@ -189,7 +235,7 @@ def _check_tables(tree: exp.Select) -> None:
 
 def _check_functions(tree: exp.Select) -> None:
     for node in tree.find_all(exp.Func):
-        if not isinstance(node, _CALL_NODES):
+        if type(node) not in ALLOWED_NODES:
             raise UnsafeSQLError(_FUNCTION_REFUSED)
 
 
@@ -200,38 +246,54 @@ def _check_casts(tree: exp.Select) -> None:
             raise UnsafeSQLError(_CAST_REFUSED)
 
 
-def _check_raw_text(tree: exp.Select) -> None:
-    """Refuses the parts sqlglot writes out without quotes, unless they are a bare word or a whole number.
+def _check_syntax(tree: exp.Select) -> None:
+    """Every node is of an allowed class and carries only the arguments and values that class may have."""
+    for node in tree.walk():
+        if type(node) not in ALLOWED_NODES:
+            raise UnsafeSQLError(_SYNTAX_REFUSED)
+        for key, value in node.args.items():
+            if value is None or value is False or value == []:
+                continue
+            values = value if isinstance(value, list) else [value]
+            if key not in _NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
+                raise UnsafeSQLError(_SYNTAX_REFUSED)
 
-    An OPERATOR(...) may name any operator and is refused whole. A UESCAPE clause is refused as well: sqlglot
-    builds a pattern from its text and can fail on it.
+
+def _is_expected(node: exp.Expr, value: object) -> bool:
+    """Whether `value` may stand in `node`: free text only in a name or a literal, else a known keyword."""
+    if isinstance(value, bool):
+        return True
+    if isinstance(node, _TEXT_NODES):
+        return isinstance(value, str)
+    if isinstance(node, exp.Var):  # a date part, or ALL in LIMIT ALL
+        in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
+        return in_place and isinstance(value, str) and value.isidentifier()
+    return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in _KEYWORDS)
+
+
+def _check_raw_text(tree: exp.Select) -> None:
+    """Refuses an EXTRACT part that is not one bare word and a type parameter that is not a whole number.
+
+    sqlglot writes both out without quotes.
     """
-    if tree.find(exp.Operator):
-        raise UnsafeSQLError(_FUNCTION_REFUSED)
-    if tree.find(exp.Placeholder) or any(
-        text.args.get("escape") for text in tree.find_all(exp.UnicodeString)
-    ):
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
     for extract in tree.find_all(exp.Extract):
-        if not isinstance(extract.this, (exp.Var, exp.Literal)) or not extract.name.isidentifier():
+        if not extract.name.isidentifier():
             raise UnsafeSQLError(_FUNCTION_REFUSED)
     for param in tree.find_all(exp.DataTypeParam):
-        if param.args.get("expression") or not param.this.is_int:
+        if not param.this.is_int:
             raise UnsafeSQLError(_CAST_REFUSED)
 
 
 def _check_columns(tree: exp.Select) -> None:
-    """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias.
-
-    A field of a row, as in (p).full_name, is refused: Postgres also reads that form as a function call.
-    """
-    if tree.find(exp.Dot):
-        raise UnsafeSQLError(_COLUMN_REFUSED)
+    """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias."""
+    _check_derived_tables(tree)
     with _sqlglot_call():
         try:
             qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=_POSTGRES, validate_qualify_columns=True)
         except SqlglotError:
             raise UnsafeSQLError(_COLUMN_REFUSED) from None
+    if qualified.find(exp.TableColumn):  # a whole row
+        raise UnsafeSQLError(_COLUMN_REFUSED)
     # qualify leaves a name it cannot resolve unqualified (as inside an aggregate in HAVING): only an output
     # alias of its own SELECT may stay that way.
     for column in qualified.find_all(exp.Column):
@@ -239,6 +301,49 @@ def _check_columns(tree: exp.Select) -> None:
         aliases = {projection.alias_or_name for projection in select.expressions} if select else set()
         if not column.table and column.name not in aliases:
             raise UnsafeSQLError(_COLUMN_REFUSED)
+    _check_alias_scopes(qualified)
+
+
+def _check_derived_tables(tree: exp.Select) -> None:
+    """A subquery in FROM gives each column a name Postgres gives it too: a column's own, `*` or an alias.
+
+    sqlglot names other columns in its own way ('x' is x, count(*) is _col_0). Postgres has no such column and
+    runs s.x as the function call x(s).
+    """
+    for clause in tree.find_all(exp.From, exp.Join):
+        source = clause.this
+        while isinstance(source, exp.Subquery):
+            source = source.this
+        if isinstance(source, exp.Select) and not all(
+            isinstance(column, (exp.Column, exp.Star, exp.Alias)) for column in source.expressions
+        ):
+            raise UnsafeSQLError(_COLUMN_REFUSED)
+
+
+def _check_alias_scopes(qualified: exp.Select) -> None:
+    """A name that only a subquery has must be a column of every FROM item its qualifier could mean.
+
+    sqlglot and Postgres do not see the same FROM items in JOIN ... ON and in a derived table. An alias used
+    again in a SELECT further out may then mean either item, and Postgres calls a function for a name the item
+    does not have. The columns of the four tables are not names of functions.
+    """
+    items = list(qualified.find_all(exp.Table, exp.Subquery))
+    for column in qualified.find_all(exp.Column):
+        may_call = column.table and column.name not in _TABLE_COLUMNS
+        select = column.parent_select if may_call else None
+        while select:
+            for item in items:
+                same_name = item.parent_select is select and item.alias_or_name == column.table
+                if same_name and column.name not in _column_names(item):
+                    raise UnsafeSQLError(_COLUMN_REFUSED)
+            select = select.parent_select
+
+
+def _column_names(item: exp.Expr) -> list[str]:
+    """The columns of a FROM item; a parenthesized join counts as its first item."""
+    while isinstance(item, exp.Subquery):
+        item = item.this
+    return item.named_selects if isinstance(item, exp.Select) else SCHEMA_COLUMNS[item.name]
 
 
 def _filter_tables(tree: exp.Select, tenant_id: TenantID) -> exp.Select:

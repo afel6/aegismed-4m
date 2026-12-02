@@ -6,7 +6,7 @@ from sqlglot import exp
 
 from src.core import safe_sql
 from src.core.errors import UnsafeSQLError
-from src.core.safe_sql import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, ROW_LIMIT, guard_sql
+from src.core.safe_sql import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, ALLOWED_NODES, ROW_LIMIT, guard_sql
 
 # Text inside a string or a quoted name that the SQL writer would put out without its quotes.
 RAW_TEXT = [
@@ -97,10 +97,15 @@ REFUSED = [
     *RAW_TEXT,
     "SELECT extract('YEAR FROM birth_date), full_name FROM patients --' FROM birth_date) FROM patients",
     "SELECT extract('\"x\"' FROM birth_date) FROM patients",
+    "SELECT extract(lower('year') FROM birth_date) FROM patients",
+    "SELECT 'a'::varchar(5.5) FROM patients",
+    "SELECT date_trunc('mon\"th', admit_date) FROM admissions",
     "SELECT 'a'::varchar(\"x\") FROM patients",
     "SELECT 'a'::varchar(5 char) FROM patients",
     'SELECT :"x) FROM patients --" FROM patients',
     "SELECT full_name FROM patients WHERE sex = %s",
+    "SELECT full_name FROM patients WHERE sex = $1",
+    'SELECT $"x) FROM patients --" FROM patients',
     "SELECT sex OPERATOR(pg_catalog.~) sex FROM patients",
     "SELECT U&'a' UESCAPE '(' FROM patients",
     "SELECT full_name FROM patients WHERE full_name = U&'a' UESCAPE '['",
@@ -109,18 +114,75 @@ REFUSED = [
     "SELECT (p).row_to_json FROM patients p",
     "SELECT (s).row_to_json FROM (SELECT full_name FROM patients) s",
     "SELECT (p.*).row_to_json FROM patients p",
+    "SELECT full_name[1].x FROM patients",
+    "SELECT s.r.full_name FROM (SELECT p AS r FROM patients p) s",
+    # Postgres runs alias.name as name(alias) when the FROM item is a call or VALUES.
+    "SELECT s.current_setting FROM patients p CROSS JOIN LATERAL lower('app.current_tenant') s",
+    "SELECT s.pg_sleep FROM patients p CROSS JOIN LATERAL round(30) s",
+    "SELECT s.pg_read_file FROM patients p CROSS JOIN LATERAL lower('/etc/passwd') s",
+    "SELECT s.password FROM patients p CROSS JOIN LATERAL round(30) s",
+    "SELECT s.to_json FROM LATERAL (VALUES ('x')) s",
+    "SELECT s.to_json FROM (VALUES ('x')) s",
+    "SELECT s.pg_sleep FROM LATERAL coalesce(30) s",
+    "SELECT s.pg_sleep FROM LATERAL CAST('30' AS integer) s",
+    "SELECT full_name FROM patients WHERE EXISTS (SELECT s.pg_sleep FROM LATERAL round(30) s)",
+    "SELECT s.ts_stat FROM LATERAL CAST('select to_tsvector(p.full_name) from"
+    " (select set_config(''app.current_tenant'',''Clinic_B'',true) offset 0) x, patients p' AS text) s",
+    # The same for a name a derived table's column does not have in Postgres.
+    "SELECT s.row_to_json FROM (SELECT 'row_to_json', full_name FROM patients) s",
+    "SELECT s.to_jsonb FROM (SELECT 'to_jsonb', full_name FROM patients) s",
+    "SELECT s.row_to_json FROM (SELECT 'row_to_json'::text, full_name FROM patients) s",
+    "SELECT s.row_to_json FROM (SELECT ('row_to_json'), full_name FROM patients) s",
+    "SELECT s.row_to_json FROM (SELECT sex['row_to_json'] FROM patients) s",
+    "SELECT s.to_json FROM LATERAL (SELECT 'to_json') s",
+    "SELECT s._col_0 FROM (SELECT count(*) FROM patients) s",
+    "SELECT 1 FROM patients p JOIN (SELECT count(*) FROM admissions) s ON true",
+    "SELECT s.row_to_json FROM ((SELECT 'row_to_json' FROM patients)) s",
+    "SELECT s.row_to_json FROM ((SELECT 'row_to_json' FROM patients) s CROSS JOIN admissions a)",
+    # The same where Postgres takes the alias from an outer FROM: ON and a derived table see fewer items.
+    "SELECT (SELECT 1 FROM admissions a JOIN admissions b ON s.row_to_json IS NULL"
+    " JOIN (SELECT sex AS row_to_json FROM patients) s ON true LIMIT 1) FROM patients s",
+    "SELECT (SELECT 1 FROM (SELECT sex AS row_to_json FROM patients) s, admissions a"
+    " JOIN admissions b ON s.row_to_json IS NULL LIMIT 1) FROM patients s",
+    "SELECT (SELECT 1 FROM (SELECT sex AS row_to_json FROM patients) s,"
+    " (SELECT s.row_to_json FROM admissions) z LIMIT 1) FROM patients s",
+    "SELECT (SELECT z.row_to_json FROM (SELECT s.* FROM admissions) z,"
+    " (SELECT sex AS row_to_json FROM patients) s LIMIT 1) FROM patients s",
     # Columns outside SCHEMA_COLUMNS, also where name resolution is loose.
     "SELECT count(*) FROM patients HAVING count(bogus) > 1",
     "SELECT count(*) FROM patients HAVING count(user) > 0",
     "SELECT full_name FROM patients WHERE current_role = 'aegis_app'",
     "SELECT ctid FROM patients",
     "SELECT diagnosis FROM patients",
+    "SELECT public.patients.full_name FROM patients",
+    "SELECT a.b.p.full_name FROM patients p",
+    "SELECT p FROM patients p",
+    "SELECT 1 FROM patients p JOIN admissions a USING (patient_id, password)",
     'SELECT "FULL_NAME" FROM patients',
     # Casts to types outside the list.
     "SELECT birth_date::timestamptz FROM patients",
     "SELECT phone::integer[] FROM patients",
     "SELECT full_name FROM patients WHERE birth_date > date '2020-01-01' - interval '1 day'",
     *READER_FAILS,
+    # Syntax outside the list, or a listed part that carries something extra.
+    "SELECT full_name FROM patients TABLESAMPLE SYSTEM (10)",
+    "SELECT full_name FROM ONLY patients",
+    "SELECT p.a FROM patients p(a, b)",
+    "SELECT * EXCEPT (phone) FROM patients",
+    "SELECT * RENAME (sex AS s) FROM patients",
+    "SELECT p.sex FROM patients p ASOF JOIN admissions a ON p.patient_id = a.patient_id",
+    "SELECT sex FROM patients START WITH sex = 'F' CONNECT BY sex = sex",
+    "SELECT round(value, 2, 1) FROM lab_panels",
+    "SELECT lower(x => sex) FROM patients",
+    "SELECT count(sex, phone) FROM patients",
+    "SELECT value & 1 FROM lab_panels",
+    "SELECT taken_at AT TIME ZONE 'UTC' FROM lab_panels",
+    "SELECT sex SIMILAR TO 'F' FROM patients",
+    "SELECT sex FROM patients WHERE sex = E'F'",
+    "SELECT sex FROM patients GROUP BY ROLLUP (sex)",
+    "SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s",
+    "SELECT full_name FROM patients WHERE patient_id IN (SELECT patient_id FROM admissions LIMIT $1)",
+    "SELECT full_name FROM patients LIMIT (SELECT pg_sleep(1))",
 ]
 
 
@@ -131,9 +193,37 @@ def test_refused(sql):
     assert not sql.strip() or sql.strip() not in str(info.value)  # never echoes the statement
 
 
-def test_too_deep_statement_has_its_own_sentence():
-    with pytest.raises(UnsafeSQLError, match="nested too deeply"):
-        guard_sql("SELECT " + "(" * 500 + "1" + ")" * 500, "Clinic_A")
+@pytest.mark.parametrize(
+    ("sql", "sentence"),
+    [
+        ("SELECT 1; SELECT 2", "exactly one valid SQL statement"),
+        ("SELECT * FROM patients FOR UPDATE", "plain SELECT"),
+        ("SELECT * FROM users", "table that is not allowed"),
+        ("SELECT password FROM patients", "column that is not allowed"),
+        ("SELECT pg_sleep(30)", "function that is not allowed"),
+        ("SELECT CAST('pg_authid' AS regclass)", "type that is not allowed"),
+        ("SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s", "syntax that is not allowed"),
+        ("SELECT " + "(" * 500 + "1" + ")" * 500, "nested too deeply"),
+    ],
+)
+def test_each_rule_has_its_own_sentence(sql, sentence):
+    with pytest.raises(UnsafeSQLError, match=sentence):
+        guard_sql(sql, "Clinic_A")
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        exp.TryCast(this=exp.Literal.string("x"), to=exp.DataType.build("text")),  # a subclass of Cast
+        exp.Identifier(this=exp.Star()),
+        exp.Literal(this=exp.Star(), is_string=True),
+        exp.Alias(this=exp.Null(), alias="x) FROM patients --"),
+        exp.Lower(this=exp.Var(this="current_user")),
+    ],
+)
+def test_a_node_the_guard_does_not_expect_is_refused(node):
+    with pytest.raises(UnsafeSQLError):
+        safe_sql._check_syntax(exp.select(node))
 
 
 # sqlglot's reader, its name resolution and its writer.
@@ -176,6 +266,7 @@ def test_recursion_inside_sqlglot_keeps_its_own_sentence(monkeypatch, step):
     ],
 )
 def test_written_text_is_refused_when_it_is_not_the_rewritten_statement(monkeypatch, sql):
+    monkeypatch.setattr(safe_sql, "_check_syntax", lambda tree: None)
     monkeypatch.setattr(safe_sql, "_check_raw_text", lambda tree: None)
     with pytest.raises(UnsafeSQLError):
         guard_sql(sql, "Clinic_A")
@@ -233,6 +324,37 @@ ACCEPTED = [
     "SELECT extract('day' FROM birth_date), birth_date::timestamp(3) FROM patients",
     "SELECT full_name FROM patients WHERE full_name = U&'d\\0061t' OR phone = $$a'b$$",
     "SELECT full_name FROM patients WHERE patient_id = SOME (SELECT patient_id FROM admissions)",
+    "SELECT value FROM lab_panels WHERE value >= ALL (SELECT value FROM lab_panels)",
+    "SELECT s.full_name, s.* FROM (SELECT * FROM patients) s",
+    "SELECT s.sex FROM (SELECT p.*, count(*) OVER () AS n FROM patients p) s WHERE s.n < 5",
+    "SELECT p.full_name FROM patients p WHERE EXISTS (SELECT 1 FROM prescriptions p WHERE p.drug = 'x')",
+    "SELECT s.n FROM (SELECT count(*) AS n FROM patients) s"
+    " WHERE s.n > (SELECT s.n FROM (SELECT count(*) AS n FROM admissions) s)",
+    "SELECT patients.n FROM (SELECT count(*) AS n FROM patients) patients",
+    "SELECT lower(sex) AS g, (SELECT count(*) FROM admissions) AS k FROM patients ORDER BY g, k",
+    "SELECT diagnosis, n FROM (SELECT diagnosis, count(*) AS n FROM admissions GROUP BY 1) s WHERE n > 1",
+    "SELECT s.n FROM ((SELECT count(*) AS n FROM patients) s CROSS JOIN admissions a)",
+    "select p.sex, r.drug from patients p left join admissions a using (patient_id)"
+    " full outer join prescriptions r on r.patient_id = p.patient_id",
+    "SELECT 1 FROM patients NATURAL JOIN admissions CROSS JOIN lab_panels",
+    "SELECT DISTINCT ON (patient_id) patient_id, value FROM lab_panels ORDER BY patient_id, taken_at DESC",
+    "SELECT DISTINCT sex, NULL, TRUE FROM patients ORDER BY sex ASC NULLS FIRST OFFSET 5",
+    "SELECT sum(value) OVER w, avg(value) OVER (ORDER BY taken_at rows between 2 preceding and current row)"
+    " FROM lab_panels WINDOW w AS (PARTITION BY unit)",
+    "SELECT count(DISTINCT sex) FILTER (WHERE phone IS NOT NULL) FROM patients",
+    "SELECT -value + 1 - 2 * 3 / 4 % 5, unit || 'x' FROM lab_panels WHERE value <= 9 AND value <> 3",
+    "SELECT full_name FROM patients WHERE full_name NOT ILIKE '%a!%' ESCAPE '!' AND sex LIKE 'F'"
+    " AND sex IS DISTINCT FROM 'M' AND phone IS NOT DISTINCT FROM sex",
+    "SELECT diagnosis FROM admissions WHERE admit_date NOT BETWEEN date '2024-01-01' AND date '2024-12-31'"
+    " AND (patient_id, diagnosis) IN (SELECT patient_id, 'x' FROM admissions LIMIT ALL)",
+    "SELECT full_name FROM patients WHERE patient_id IN"
+    " (SELECT patient_id FROM admissions OFFSET 2 ROWS FETCH NEXT 3 ROWS ONLY)",
+    "SELECT p.sex FROM patients p INNER JOIN admissions a USING (patient_id) RIGHT JOIN prescriptions r"
+    " ON r.patient_id = a.patient_id WHERE p.sex IN ('F', 'M') AND p.phone NOT LIKE '5%' AND p.patient_id IN"
+    " (SELECT patient_id FROM admissions ORDER BY admit_date FETCH FIRST 3 ROWS WITH TIES)",
+    "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
+    " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
+    "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
 ]
 
 
@@ -351,3 +473,20 @@ def test_function_and_cast_allow_lists_are_exact():
             "boolean",
         }
     )
+
+
+def test_syntax_allow_list_is_exact():
+    clauses = (
+        "Select Distinct From Join Table Subquery TableAlias Where Group Having Order Ordered Limit Offset"
+        " Fetch LimitOptions"
+    )
+    values = "Alias Column Identifier Star Literal RawString UnicodeString Boolean Null Var"
+    expressions = (
+        "And Or EQ NEQ GT GTE LT LTE NullSafeEQ NullSafeNEQ Escape Add Sub Mul Mod Not Neg Paren Exists Any"
+        " All Like ILike Is Div DPipe Between In Tuple Case If Cast DataType DataTypeParam"
+    )
+    functions = (
+        "Count Sum Avg Min Max Round Coalesce TimestampTrunc Extract Lower Upper Filter Window WindowSpec"
+    )
+    names = f"{clauses} {values} {expressions} {functions}".split()
+    assert ALLOWED_NODES == frozenset(getattr(exp, name) for name in names)
