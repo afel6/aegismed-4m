@@ -352,6 +352,17 @@ def test_context_is_cut_from_its_end_and_the_rest_stays_whole():
     assert messages == before
 
 
+def test_a_system_message_after_the_context_stays_whole_too():
+    context = {"role": "user", "content": "c" * MAX_PROMPT_CHARS}
+    system, question = {"role": "system", "content": "s" * 100}, {"role": "user", "content": "q" * 100}
+
+    assert fit_prompt([context, system, question]) == [
+        {"role": "user", "content": "c" * (MAX_PROMPT_CHARS - 200)},
+        system,
+        question,
+    ]
+
+
 @pytest.mark.parametrize("roles", [["system", "user"], ["user"]])
 def test_a_prompt_too_long_without_its_context_is_refused(router, nim, roles):
     messages = [{"role": role, "content": "x"} for role in roles[:-1]]

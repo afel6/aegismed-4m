@@ -35,8 +35,8 @@ def test_an_id_touching_letters_is_replaced():
     "text",
     [
         "10000000147",  # the last digit is wrong
-        "10000000156",  # the tenth digit is wrong
-        "02345678901",  # starts with 0
+        "10000000157",  # the tenth digit is wrong, the last one fits it
+        "01000000090",  # both check digits are right, but it starts with 0
         "1000000014",  # ten digits
         f"1{VALID_ID}",  # inside a longer number
         f"{VALID_ID}1",
@@ -167,7 +167,7 @@ def test_a_stored_name_is_text_not_a_pattern():
 
 
 def test_empty_stored_names_match_nothing():
-    assert redact("HbA1c 7.2", [None, "", "  ", " "]) == "HbA1c 7.2"
+    assert redact("HbA1c: 7.2 %, ok", [None, "", "  ", " "]) == "HbA1c: 7.2 %, ok"
 
 
 def test_a_one_word_name_matches_only_as_a_word():
