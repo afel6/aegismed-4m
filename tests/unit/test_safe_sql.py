@@ -68,6 +68,9 @@ GROWING = [
     "SELECT s.*, s.* FROM (" * 14 + "SELECT sex FROM patients" + ") s" * 14,
 ]
 
+# Each alias names the one before it twice.
+ALIAS_CHAIN = "SELECT sex AS a0" + "".join(f", a{i}||a{i} AS a{i + 1}" for i in range(20)) + " FROM patients"
+
 # Type names of other databases, quoted names and types off the list.
 FOREIGN_TYPES = [
     f"SELECT CAST(unit AS {name}) FROM lab_panels"
@@ -231,6 +234,21 @@ REFUSED = [
     "SELECT p FROM patients p",
     "SELECT 1 FROM patients p JOIN admissions a USING (patient_id, password)",
     'SELECT "FULL_NAME" FROM patients',
+    # A qualifier that names nothing in FROM.
+    "SELECT zz.full_name FROM patients",
+    "SELECT zz.pg_sleep FROM patients",
+    "SELECT full_name FROM patients GROUP BY zz.sex",
+    "SELECT full_name FROM patients ORDER BY zz.sex",
+    "SELECT count(*) FROM patients HAVING max(zz.sex) = 'F'",
+    # An output alias stands for its column only in GROUP BY, ORDER BY and DISTINCT ON.
+    "SELECT sex AS a, a AS b FROM patients",
+    "SELECT sex AS a, (SELECT a) AS b FROM patients",
+    "SELECT lower(sex) AS a, count(DISTINCT a) FROM patients",
+    "SELECT value AS a, sum(value) OVER (ORDER BY a) FROM lab_panels",
+    "SELECT value AS a, sum(value) OVER w FROM lab_panels WINDOW w AS (PARTITION BY a)",
+    "SELECT lower(sex) AS a FROM patients WHERE a = 'f'",
+    "SELECT count(*) AS a FROM patients HAVING a > 1",
+    "SELECT count(*) AS a FROM patients p JOIN admissions d ON a > 1",
     # Casts to types outside the list.
     "SELECT birth_date::timestamptz FROM patients",
     "SELECT phone::integer[] FROM patients",
@@ -285,6 +303,7 @@ def test_refused_statement_is_not_logged(sql, caplog):
         (GROWING[3], "more than 2 subqueries in FROM"),
         ("SELECT * FROM users", "table that is not allowed"),
         ("SELECT password FROM patients", "column that is not allowed"),
+        ("SELECT sex AS a, a AS b FROM patients", "column that is not allowed"),
         ("SELECT pg_sleep(30)", "function that is not allowed"),
         ("SELECT CAST('pg_authid' AS regclass)", "type that is not allowed"),
         ("SELECT unit::string FROM lab_panels", "type that is not allowed"),
@@ -335,6 +354,7 @@ READ_TWICE = {
     "offset": "SELECT now() OFFSET (" * 40 + "1" + ")" * 40,
     "join": "SELECT 1 FROM patients" + " JOIN patients" * 40,
     "distinct": "SELECT " + "count(DISTINCT 1, " * 16 + "1" + ")" * 16,
+    "alias": ALIAS_CHAIN,
 }
 
 EXPECT_REFUSAL = """
@@ -486,6 +506,11 @@ ACCEPTED = [
     "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
     " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
     "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
+    "SELECT DISTINCT ON (m) lower(sex) AS m FROM patients ORDER BY m, lower(m) DESC",
+    "SELECT s.m FROM (SELECT lower(sex) AS m FROM patients GROUP BY m) s GROUP BY s.m",
+    "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"
+    " AND EXISTS (SELECT 1 FROM admissions a WHERE a.patient_id = max(p.patient_id)) ORDER BY max(phone)",
+    "SELECT sex AS full_name, full_name AS n FROM patients",  # a column, whatever else has its name
     # A name that is a type elsewhere is still a name.
     "SELECT value AS number, unit string, 'x' AS text FROM lab_panels",
     "SELECT number + 1, string || 'x', s.number FROM"

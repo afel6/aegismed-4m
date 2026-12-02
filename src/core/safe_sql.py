@@ -14,6 +14,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.qualify import qualify
+from sqlglot.optimizer.qualify_columns import validate_qualify_columns
 from sqlglot.tokens import Token, TokenType
 
 from src.core.constants import SCHEMA_COLUMNS
@@ -23,11 +24,11 @@ from src.core.sql_parser import (
     ALLOWED_CAST_TYPES,
     ALLOWED_FUNCTIONS,
     ALLOWED_NODES,
-    KEYWORDS,
     NODE_ARGS,
     NOT_PLAIN_SELECT,
     POSTGRES,
     SelectParser,
+    is_expected,
 )
 
 __all__ = ["ALLOWED_CAST_TYPES", "ALLOWED_FUNCTIONS", "ALLOWED_NODES", "ROW_LIMIT", "guard_sql"]
@@ -45,8 +46,6 @@ MAX_DERIVED_DEPTH = 2
 
 _OPENING = frozenset({TokenType.L_PAREN, TokenType.L_BRACKET, TokenType.L_BRACE})
 _CLOSING = frozenset({TokenType.R_PAREN, TokenType.R_BRACKET, TokenType.R_BRACE})
-
-_MAX_NAME_BYTES = 63
 
 _CAST_TYPES = frozenset(exp.DataType.build(name, dialect=POSTGRES).this for name in ALLOWED_CAST_TYPES)
 _TABLE_COLUMNS = frozenset().union(*SCHEMA_COLUMNS.values())
@@ -240,22 +239,8 @@ def _check_syntax(tree: exp.Select) -> None:
             if value is None or value is False or value == []:
                 continue
             values = value if isinstance(value, list) else [value]
-            if key not in NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
+            if key not in NODE_ARGS[type(node)].split() or not all(is_expected(node, v) for v in values):
                 raise UnsafeSQLError(_SYNTAX_REFUSED)
-
-
-def _is_expected(node: exp.Expr, value: object) -> bool:
-    """Whether `value` may stand in `node`: free text only in a name or a literal, else a known keyword."""
-    if isinstance(value, bool):
-        return True
-    if isinstance(node, exp.Identifier):  # Postgres cuts a longer name, and two may become one
-        return isinstance(value, str) and len(value.encode(errors="surrogatepass")) <= _MAX_NAME_BYTES
-    if isinstance(node, (exp.Literal, exp.RawString, exp.UnicodeString)):
-        return isinstance(value, str)
-    if isinstance(node, exp.Var):  # a date part, or ALL in LIMIT ALL
-        in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
-        return in_place and isinstance(value, str) and value.isidentifier()
-    return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in KEYWORDS)
 
 
 def _check_raw_text(tree: exp.Select) -> None:
@@ -272,23 +257,54 @@ def _check_raw_text(tree: exp.Select) -> None:
 
 
 def _check_columns(tree: exp.Select) -> None:
-    """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias."""
+    """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias.
+
+    An output alias may stand in GROUP BY, ORDER BY and DISTINCT ON, as in Postgres.
+    """
     _check_derived_tables(tree)
     with _sqlglot_call():
         try:
-            qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=POSTGRES, validate_qualify_columns=True)
+            # A chain of aliases, each naming the last one twice, would double at each link when expanded.
+            qualified = qualify(
+                _having_in_where(tree),
+                schema=_SCHEMA,
+                dialect=POSTGRES,
+                expand_alias_refs=False,
+                validate_qualify_columns=False,
+            )
+            _drop_output_aliases(qualified)
+            validate_qualify_columns(qualified)
         except SqlglotError:
             raise UnsafeSQLError(_COLUMN_REFUSED) from None
     if qualified.find(exp.TableColumn):  # a whole row
         raise UnsafeSQLError(_COLUMN_REFUSED)
-    # qualify leaves a name it cannot resolve unqualified (as inside an aggregate in HAVING): only an output
-    # alias of its own SELECT may stay that way.
-    for column in qualified.find_all(exp.Column):
-        select = column.parent_select
-        aliases = {projection.alias_or_name for projection in select.expressions} if select else set()
-        if not column.table and column.name not in aliases:
-            raise UnsafeSQLError(_COLUMN_REFUSED)
+    if not all(column.table for column in qualified.find_all(exp.Column)):
+        raise UnsafeSQLError(_COLUMN_REFUSED)
     _check_alias_scopes(qualified)
+
+
+def _having_in_where(tree: exp.Select) -> exp.Select:
+    """A copy with each HAVING moved to WHERE: in HAVING qualify only looks names up if it expands aliases."""
+    copy = tree.copy()
+    for having in list(copy.find_all(exp.Having)):
+        having.parent.where(having.this, copy=False)
+        having.pop()
+    return copy
+
+
+def _drop_output_aliases(qualified: exp.Select) -> None:
+    for column in list(qualified.find_all(exp.Column)):
+        select = column.parent_select
+        in_place = not column.table and _clause(column, select) in ("group", "order", "distinct")
+        if in_place and column.name in select.named_selects:
+            column.replace(exp.null())
+
+
+def _clause(node: exp.Expr, select: exp.Select) -> str:
+    """The part of `select` that `node` stands in."""
+    while node.parent is not select:
+        node = node.parent
+    return node.arg_key
 
 
 def _derived_selects(tree: exp.Select) -> Iterator[exp.Select]:

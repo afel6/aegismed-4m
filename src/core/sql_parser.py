@@ -79,10 +79,11 @@ NODE_ARGS = {
 }
 ALLOWED_NODES = frozenset(NODE_ARGS)
 # The words sqlglot keeps as plain text in a join, a window or a FETCH.
-KEYWORDS = frozenset(
+_KEYWORDS = frozenset(
     "INNER OUTER CROSS LEFT RIGHT FULL NATURAL OVER ROWS RANGE GROUPS UNBOUNDED PRECEDING FOLLOWING"
     " FIRST NEXT".split()
 ) | {"CURRENT ROW"}
+_MAX_NAME_BYTES = 63
 
 # The names Postgres itself has for the allowed types.
 _TYPE_NAMES = ALLOWED_CAST_TYPES | {
@@ -106,6 +107,20 @@ NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
 
 _TYPE_SIZE = re.compile(r" \([^)]*\)")
 _TYPE_TOKENS = frozenset(POSTGRES.tokenize(name)[0].token_type for name in ALLOWED_CAST_TYPES)
+
+
+def is_expected(node: exp.Expr, value: object) -> bool:
+    """Whether `value` may stand in `node`: free text only in a name or a literal, else a known keyword."""
+    if isinstance(value, bool):
+        return True
+    if isinstance(node, exp.Identifier):  # Postgres cuts a longer name, and two may become one
+        return isinstance(value, str) and len(value.encode(errors="surrogatepass")) <= _MAX_NAME_BYTES
+    if isinstance(node, (exp.Literal, exp.RawString, exp.UnicodeString)):
+        return isinstance(value, str)
+    if isinstance(node, exp.Var):  # a date part, or ALL in LIMIT ALL
+        in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
+        return in_place and isinstance(value, str) and value.isidentifier()
+    return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in _KEYWORDS)
 
 
 class SelectParser(POSTGRES.parser_class):
