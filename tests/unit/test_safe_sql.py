@@ -564,6 +564,8 @@ ACCEPTED = [
     " (SELECT patient_id, count(*) AS n FROM admissions GROUP BY patient_id) a WHERE a.n > 2)",
     "SELECT (SELECT (SELECT sex.full_name FROM patients p LIMIT 1) FROM admissions a LIMIT 1)"
     " FROM patients sex",
+    "SELECT (SELECT s.q FROM (SELECT sex.n AS q FROM patients p) s LIMIT 1)"
+    " FROM (SELECT count(*) AS n FROM patients) sex",
     "SELECT DISTINCT ON (m) lower(sex) AS m FROM patients ORDER BY m, lower(m) DESC",
     "SELECT s.m FROM (SELECT lower(sex) AS m FROM patients GROUP BY m) s GROUP BY s.m",
     "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"

@@ -225,10 +225,9 @@ def _check_columns(tree: exp.Select) -> None:
     for position in positions:
         _check_position(*position)
     # alias.name is a field of a column to sqlglot when a table further in has a column of the alias's name.
-    whole_row = any(
-        isinstance(node, exp.TableColumn) or (isinstance(node, exp.Dot) and node.name not in _TABLE_COLUMNS)
-        for node in nodes
-    )
+    for dot in [node for node in nodes if isinstance(node, exp.Dot)]:
+        columns.append(dot.replace(exp.column(dot.expression, dot.this.this)))
+    whole_row = any(isinstance(node, exp.TableColumn) for node in nodes)
     if whole_row or not all(column.table for column in columns):
         raise UnsafeSQLError(_COLUMN_REFUSED)
     _check_alias_scopes(columns, [node for node in nodes if isinstance(node, (exp.Table, exp.Subquery))])
@@ -339,6 +338,8 @@ def _check_alias_scope(column: exp.Column, items: list[exp.Expr]) -> None:
         node = node.parent
     # A subquery never sees itself, only an item further out that has its name.
     named = [i for i in items if i.alias_or_name == column.table and id(i.this) not in around]
+    if not named:
+        raise UnsafeSQLError(_COLUMN_REFUSED)
     node = column
     while select := node.parent_select:
         here = [item for item in named if item.parent_select is select]
