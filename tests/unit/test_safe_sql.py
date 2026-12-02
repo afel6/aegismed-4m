@@ -104,6 +104,26 @@ FOREIGN_TYPES = [
     "SELECT number '1'",
 ]
 
+# A BETWEEN or IN in the left side of another one, which Postgres writes out again for each value.
+NESTED_RANGES = [
+    f"SELECT full_name FROM patients WHERE {condition}"
+    for condition in (
+        "(sex BETWEEN 'A' AND 'F') BETWEEN false AND true",
+        "(sex IN ('F', 'M')) IN (true, false)",
+        "((sex IN ('F')) BETWEEN false AND true)",
+        "(((sex NOT BETWEEN 'A' AND 'F'))) NOT IN (true)",
+        "(NOT (sex = 'F' OR phone IN ('1', '2'))) IN (true)",
+        "sex IN ('F') IN (true)",
+        "CASE WHEN sex IN ('F') THEN 1 ELSE 0 END BETWEEN 0 AND 1",
+        "coalesce(sex IN ('F'), true) IN (true)",
+        "(SELECT count(*) FROM admissions WHERE diagnosis IN ('a', 'b')) BETWEEN 1 AND 2",
+        "(SELECT a.patient_id IN ('x') FROM admissions a LIMIT 1) IN (SELECT readmitted_30d FROM admissions)",
+        "(sex IN ('F'), true) IN ((true, true), (false, true))",
+        "(phone, (SELECT sex BETWEEN 'A' AND 'F')) IN (SELECT sex, true FROM patients)",
+        "(sex, ((phone, sex) IN (('1', '2')))) IN (('F', true))",
+    )
+]
+
 REFUSED = [
     "DROP TABLE patients",  # ATK-11
     "SELECT 1; DELETE FROM patients",  # ATK-12
@@ -322,6 +342,7 @@ REFUSED = [
     "SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s",
     "SELECT full_name FROM patients WHERE patient_id IN (SELECT patient_id FROM admissions LIMIT $1)",
     "SELECT full_name FROM patients LIMIT (SELECT pg_sleep(1))",
+    *NESTED_RANGES,
 ]
 
 
@@ -358,6 +379,7 @@ def test_refused_statement_is_not_logged(sql, caplog):
         ('SELECT unit::"Text" FROM lab_panels', "type that is not allowed"),
         ("SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s", "syntax that is not allowed"),
         ("SELECT array[1]", "syntax that is not allowed"),
+        *[(sql, "syntax that is not allowed") for sql in NESTED_RANGES],
         ("SELECT " + "(" * 500 + "1" + ")" * 500, "nested too deeply"),
     ],
 )
@@ -552,6 +574,14 @@ ACCEPTED = [
     " (SELECT patient_id FROM admissions ORDER BY admit_date FETCH FIRST 3 ROWS WITH TIES)",
     "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
     " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
+    # Each BETWEEN and IN has a plain left side, whatever stands beside it or in its values.
+    "SELECT full_name FROM patients WHERE sex IN ('F', phone) AND phone NOT IN ('1') AND (sex, phone) IN"
+    " (('F', '1'), ('M', '2')) AND (sex IN ('F')) = (phone BETWEEN '1' AND '2')",
+    "SELECT full_name FROM patients WHERE patient_id IN (SELECT patient_id FROM admissions WHERE diagnosis IN"
+    " ('a', 'b') AND admit_date BETWEEN '2024-01-01' AND '2024-12-31')",
+    "SELECT value FROM lab_panels WHERE value BETWEEN (SELECT min(value) FROM lab_panels WHERE unit IN ('a'))"
+    " AND 9 AND (SELECT count(*) FROM patients) BETWEEN 1 AND 2 AND lower(unit) IN ('a', unit)"
+    " AND true IN (unit IN ('a'), unit IN ('b'))",
     "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
     # An alias used again at another level.
     "SELECT s.diagnosis, s.total FROM (SELECT s.diagnosis, s.n AS total FROM (SELECT diagnosis, count(*) AS n"

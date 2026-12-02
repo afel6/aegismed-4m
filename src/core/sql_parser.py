@@ -131,7 +131,10 @@ def _is_expected(node: exp.Expr, value: object) -> bool:
 
 
 def check_syntax(tree: exp.Select) -> None:
-    """Every node is of an allowed class and carries only the arguments and values that class may have."""
+    """Every node is of an allowed class and carries only the arguments and values that class may have.
+
+    The left side of BETWEEN and IN holds no other BETWEEN or IN.
+    """
     for node in tree.walk():
         if type(node) not in ALLOWED_NODES:
             raise UnsafeSQLError(SYNTAX_REFUSED)
@@ -141,6 +144,9 @@ def check_syntax(tree: exp.Select) -> None:
             values = value if isinstance(value, list) else [value]
             if key not in NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
                 raise UnsafeSQLError(SYNTAX_REFUSED)
+    # Postgres writes the left side out again for each value, so nested ones would multiply.
+    if any(node.this.find(exp.Between, exp.In) for node in tree.find_all(exp.Between, exp.In)):
+        raise UnsafeSQLError(SYNTAX_REFUSED)
 
 
 class SelectParser(POSTGRES.parser_class):
