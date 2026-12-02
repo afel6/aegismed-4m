@@ -3,9 +3,9 @@
 import logging
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import date
-from itertools import batched, chain
+from itertools import chain
 
 from src.core.constants import TENANT_PREFIX
 from src.core.errors import LLMUnavailableError
@@ -25,18 +25,18 @@ _DASHES = (
 )
 _RUN = re.compile(rf"(?:[\d{_SPACES}{_DASHES}./()+]|,(?=\d))++")
 _PREFIX = re.compile(r"(?<!\d)\+|\A\D*00")
-_OPENING = re.compile(r"\D*(?:\+\d{2}|0\d{3})")  # a country code, a Turkish area code
-# A run from its first '+', '(' or digit to its last digit; a ')' after that stays.
+# A stretch from its first '+', '(' or digit to its last digit; a ')' after that stays.
 _NUMBER = re.compile(r"(?:[+(]\D*)?\d(?:.*\d)?", re.DOTALL)
 _MIN_DIGITS = 10
 _MIN_PREFIXED_DIGITS = 8
 
-# Never part of a run: a patient id (no letter or digit before it) and a date, also with the time after it.
-# A date whose own separator joins it to one more digit is a piece of a longer number.
+# These stay in a phone number: a patient id (no letter or digit before it) and a date of 1900 to 2099, also
+# with the time after it. A date whose own separator joins it to one more digit is a piece of a longer number.
 _PATIENT_ID = rf"(?<![^\W_])(?:{'|'.join(TENANT_PREFIX.values())})-[0-9]{{4,6}}"
+_DAY, _YEAR = "[0-9]{2}", "(?:19|20)[0-9]{2}"
 _DATE = "|".join(
-    rf"(?<!\d{sep})[0-9]{{{first}}}{sep}[0-9]{{2}}{sep}[0-9]{{{last}}}(?!{sep}\d)"
-    for sep, first, last in [(r"\.", 2, 4), ("/", 2, 4), ("-", 2, 4), ("-", 4, 2)]
+    rf"(?<!\d{sep}){first}{sep}[0-9]{{2}}{sep}{last}(?!{sep}\d)"
+    for sep, first, last in [(r"\.", _DAY, _YEAR), ("/", _DAY, _YEAR), ("-", _DAY, _YEAR), ("-", _YEAR, _DAY)]
 )
 _TIME = r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?"
 _KEPT = re.compile(rf"(?:{_PATIENT_ID}|(?<!\d)(?P<date>{_DATE})(?:(?:\s+|T){_TIME})?)(?!\d)")
@@ -114,46 +114,39 @@ def _replace(text: str, names: re.Pattern[str] | None) -> str:
 
 def _finds(text: str, names: re.Pattern[str] | None) -> Iterator[tuple[int, int, str]]:
     yield from ((*found.span(), "[EMAIL]") for found in _EMAIL.finditer(text))
-    yield from ((*span, "[ID]") for span in _turkish_ids(text, 0, len(text)))
+    yield from ((*span, "[ID]") for span in _turkish_ids(text))
     yield from ((*span, "[PHONE]") for span in _phones(text))
     if names:
         yield from ((*found.span(), "[NAME]") for found in names.finditer(_fold(text)))
 
 
 def _phones(text: str) -> Iterator[tuple[int, int]]:
-    """Every run that is a phone number, whole, but for the Turkish ids in it.
+    """Every run that is a phone number, but for the patient ids, dates and Turkish ids in it.
 
-    A patient id or a date ends a run, and the next one starts after it. Accepted cost: a long series of
-    lab values is such a run too.
+    What is left of the run goes whatever its length. Accepted cost: a long series of lab values is such a
+    run too, and so are the values beside a patient id or a date.
     """
-    for start, stop in _between(_kept(text), 0, len(text)):
-        for run in _RUN.finditer(text, start, stop):
-            if _is_phone(run):
-                yield from _numbers(text, *run.span())
+    rest = _without_kept(text)
+    for run in _RUN.finditer(text):
+        if _is_phone(run.group()):
+            for stretch in _RUN.finditer(rest, *run.span()):
+                if _digits(stretch.group()):
+                    yield _NUMBER.search(rest, *stretch.span()).span()
 
 
-def _numbers(text: str, start: int, stop: int) -> Iterator[tuple[int, int]]:
-    for first, last in _between(_turkish_ids(text, start, stop), start, stop):
-        if _digits(text[first:last]):
-            yield _NUMBER.search(text, first, last).span()
+def _is_phone(run: str) -> bool:
+    """Ten digits or more, or eight or more when '00' comes first or from a '+' that follows no digit."""
+    prefix = _PREFIX.search(run)
+    prefixed = _digits(run[prefix.start() :]) if prefix else 0
+    return _digits(run) >= _MIN_DIGITS or prefixed >= _MIN_PREFIXED_DIGITS
 
 
-def _between(spans: Iterable[tuple[int, int]], start: int, stop: int) -> Iterator[tuple[int, int]]:
-    """The spans from start to stop that the given ones leave."""
-    return batched([start, *chain.from_iterable(spans), stop], 2)
-
-
-def _is_phone(run: re.Match[str]) -> bool:
-    """Ten digits or more, or eight or more when '00' comes first or from a '+' that follows no digit.
-
-    Fewer digits too when the run opens like a phone number and a date cuts it short.
-    """
-    written = run.group()
-    prefix = _PREFIX.search(written)
-    prefixed = _digits(written[prefix.start() :]) if prefix else 0
-    cut_by_date = run.string[run.end() : run.end() + 1].isdecimal()  # a run takes every other digit
-    opens = cut_by_date and _OPENING.match(written)
-    return _digits(written) >= _MIN_DIGITS or prefixed >= _MIN_PREFIXED_DIGITS or bool(opens)
+def _without_kept(text: str) -> str:
+    """The text with an 'x' for each character of its patient ids, dates and Turkish ids."""
+    chars = list(text)
+    for start, stop in chain(_kept(text), _turkish_ids(text)):
+        chars[start:stop] = "x" * (stop - start)
+    return "".join(chars)
 
 
 def _kept(text: str) -> Iterator[tuple[int, int]]:
@@ -161,22 +154,21 @@ def _kept(text: str) -> Iterator[tuple[int, int]]:
 
 
 def _is_real(written: str) -> bool:
-    """The date's day exists, and its year starts with no 0 (as a Turkish area code does)."""
     parts = re.split(r"\D", written)
     year, month, day = parts if len(parts[0]) == len("YYYY") else reversed(parts)
     try:
         date(int(year), int(month), int(day))
     except ValueError:
         return False
-    return not year.startswith("0")
+    return True
 
 
 def _digits(text: str) -> int:
     return sum(map(str.isdecimal, text))
 
 
-def _turkish_ids(text: str, start: int, stop: int) -> Iterator[tuple[int, int]]:
-    return (found.span() for found in _ID.finditer(text, start, stop) if _is_turkish_id(found.group()))
+def _turkish_ids(text: str) -> Iterator[tuple[int, int]]:
+    return (found.span() for found in _ID.finditer(text) if _is_turkish_id(found.group()))
 
 
 def _is_turkish_id(number: str) -> bool:

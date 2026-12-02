@@ -187,14 +187,7 @@ def test_a_turkish_id_in_a_run_keeps_its_label(text, replaced):
 @pytest.mark.parametrize(
     "text",
     [
-        "A-0001 120/80",
-        "B-0042 120/80",
-        "patient A-0001 2026",
-        "A-123456 120/80",
         "A-0001 2026-11-20",
-        "A-0001, B-0002; A-0003/A-0004 120/80",
-        "(A-0001) 120/80 72",
-        "_A-0001 120/80_",
         "20.11.2026 14:30",
         "20/11/2026 14:30",
         "20-11-2026 14:30",
@@ -205,32 +198,43 @@ def test_a_turkish_id_in_a_run_keeps_its_label(text, replaced):
         "20.11.2026-01.12.2026",
         "2026-11-20/2026-12-01",
         "29.02.2024 14:30",
-        "2026-11-20 120/80",
-        "14:30 20.11.2026",
-        "08:00 20.11.2026 120/80",
         "Blood group A+ 2026-11-20",
         "HBsAg (+) 2026-11-20",
         "Protein + 20.11.2026",
-        "Na+ 140 20.11.2026",
-        "Glucose 210 20.11.2026",
-        "Creatinine 0.95 20.11.2026",
-        "Grade +2 20.11.2026",
-        "010 20.11.2026",
-        "WBC 10500 20.11.2026",
+        "A-1234 120/80",  # nine digits, no 00 first: no phone number
+        "5 20.11.2026",
+        "0532 A-0001",
     ],
 )
-def test_a_patient_id_or_a_date_is_no_part_of_a_phone_number(text):
+def test_a_patient_id_or_a_date_stays(text):
     assert redact(text) == text
 
 
 @pytest.mark.parametrize(
     "text, replaced",
     [
-        ("0532 12.01.2026", "[PHONE] 12.01.2026"),  # a phone number followed by a date
+        ("A-0532 123 45 67", "A-0532 [PHONE]"),
+        ("A-0001 120/80", "A-0001 [PHONE]"),
+        ("B-0042 120/80", "B-0042 [PHONE]"),
+        ("A-123456 120/80", "A-123456 [PHONE]"),
+        ("patient A-0001 2026", "patient A-0001 [PHONE]"),
+        ("A-0001, B-0002; A-0003/A-0004 120/80", "A-0001, B-0002; A-0003/A-0004 [PHONE]"),
+        ("(A-0001) 120/80 72", "(A-0001) [PHONE]"),
+        ("_A-0001 120/80_", "_A-0001 [PHONE]_"),
+        ("A-0001 +677 12345", "A-0001 [PHONE]"),
+        ("A-0001 20.11.2026 5", "A-0001 20.11.2026 [PHONE]"),
+        (f"A-0001 {VALID_ID} 20.11.2026", "A-0001 [ID] 20.11.2026"),
+        (f"{PHONE}-A-0001-{PHONE}", "[PHONE]-A-0001-[PHONE]"),
+        ("0532 12.01.2026", "[PHONE] 12.01.2026"),
+        ("0 532 12.01.2026", "[PHONE] 12.01.2026"),
         ("0532 123 12.01.2026", "[PHONE] 12.01.2026"),
         ("(0532) 12.01.2026", "[PHONE]) 12.01.2026"),
+        ("(532) 123 12.01.2026", "[PHONE] 12.01.2026"),
+        ("0532,12.01.2026", "[PHONE],12.01.2026"),
         ("+90 532 12.01.2026", "[PHONE] 12.01.2026"),
-        ("0532 A-0001", "0532 A-0001"),
+        ("+1 415 12.01.2026", "[PHONE] 12.01.2026"),
+        ("+45 20-11-2026", "[PHONE] 20-11-2026"),
+        ("0532 123 45 67,20.11.2026,0212 555 12 34", "[PHONE],20.11.2026,[PHONE]"),
         (f"{PHONE} 20.11.2026", "[PHONE] 20.11.2026"),
         (f"20.11.2026 {PHONE}", "20.11.2026 [PHONE]"),
         (f"20.11.2026 14:30 {PHONE}", "20.11.2026 14:30 [PHONE]"),
@@ -239,15 +243,23 @@ def test_a_patient_id_or_a_date_is_no_part_of_a_phone_number(text):
         ("2026-11-20T14:30:59 0532 123 45 67", "2026-11-20T14:30:59 [PHONE]"),
         ("20.11.2026 \n14:30 1234567890", "20.11.2026 \n14:30 [PHONE]"),
         ("20.11.2026 23:59 1234567890", "20.11.2026 23:59 [PHONE]"),
-        ("20.11.2026 24:00 1234567890", "20.11.2026 24:[PHONE]"),  # no time
-        ("20.11.2026 14:60 1234567890", "20.11.2026 14:[PHONE]"),
-        (f"{PHONE}-A-0001-{PHONE}", "[PHONE]-A-0001-[PHONE]"),
-        ("0532 123 45 67,20.11.2026,0212 555 12 34", "[PHONE],20.11.2026,[PHONE]"),
-        ("A-0001 +677 12345", "A-0001 [PHONE]"),  # a run starts again after the id
-        (f"A-0001 {VALID_ID} 20.11.2026", "A-0001 [ID] 20.11.2026"),
+        ("20.11.2026 14:30:00 120/80 5", "20.11.2026 14:30:00 [PHONE]"),
+        ("20.11.2026 24:00 1234567890", "20.11.2026 [PHONE]:[PHONE]"),  # no time
+        ("20.11.2026 14:60 1234567890", "20.11.2026 [PHONE]:[PHONE]"),
+        ("14:30 20.11.2026", "14:[PHONE] 20.11.2026"),  # a time before the date
+        ("08:00 20.11.2026 120/80", "08:[PHONE] 20.11.2026 [PHONE]"),
+        ("01.01.1900 14", "01.01.1900 [PHONE]"),
+        ("31.12.2099 14", "31.12.2099 [PHONE]"),
+        ("2026-11-20 120/80", "2026-11-20 [PHONE]"),
+        ("Na+ 140 20.11.2026", "Na[PHONE] 20.11.2026"),
+        ("Glucose 210 20.11.2026", "Glucose [PHONE] 20.11.2026"),
+        ("Creatinine 0.95 20.11.2026", "Creatinine [PHONE] 20.11.2026"),
+        ("Grade +2 20.11.2026", "Grade [PHONE] 20.11.2026"),
+        ("010 20.11.2026", "[PHONE] 20.11.2026"),
+        ("WBC 10500 20.11.2026", "WBC [PHONE] 20.11.2026"),
     ],
 )
-def test_a_phone_number_beside_a_patient_id_or_a_date_is_replaced(text, replaced):
+def test_all_else_in_a_phone_number_is_replaced_whatever_its_length(text, replaced):
     assert redact(text) == replaced
 
 
@@ -255,14 +267,22 @@ def test_a_phone_number_beside_a_patient_id_or_a_date_is_replaced(text, replaced
     "text, replaced",
     [
         ("0212-555-12-34", "[PHONE]"),
-        ("+49-30-12-3456", "[PHONE]"),  # the separator of the date joins more digits to it
+        ("+47 12-03-4567", "[PHONE]"),  # no year of 1900 to 2099
+        ("31.12.1899 14", "[PHONE]"),
+        ("01.01.2100 14", "[PHONE]"),
+        ("0212-11-22 345", "[PHONE]"),
+        ("30-12-0212 34", "[PHONE]"),
+        ("+49-30-12-3456", "[PHONE]"),
+        ("+49-30-12-2045", "[PHONE]"),  # the separator of the date joins more digits to it
+        ("20-11-2026-25-11-2026", "[PHONE]"),
+        ("30-12-2045-78", "[PHONE]"),
         ("30-12-3456-78", "[PHONE]"),
+        ("30/12/2045/78", "[PHONE]"),
         ("30/12/3456/78", "[PHONE]"),
+        ("30.12.2045.78", "[PHONE]"),
         ("30.12.3456.78", "[PHONE]"),
         ("12-2026-11-20", "[PHONE]"),
         ("2026-11-20-12", "[PHONE]"),
-        ("0212-11-22 345", "[PHONE]"),  # no year starts with a 0
-        ("30-12-0212 34", "[PHONE]"),
         ("20.11/2026 14", "[PHONE]"),
         ("2026/11/20 14", "[PHONE]"),
         ("120.11.2026 14", "[PHONE]"),
@@ -279,12 +299,12 @@ def test_a_phone_number_beside_a_patient_id_or_a_date_is_replaced(text, replaced
         ("A-1234567 890", "A-[PHONE]"),
         ("C-0001 120/80", "C-[PHONE]"),
         ("a-0001 120/80", "a-[PHONE]"),
-        ("A\u20110001 120/80", "A\u2011[PHONE]"),
-        ("A-\u0660\u0660\u0660\u0661 120/80 7", "A-[PHONE]"),
+        ("A‑0001 120/80", "A‑[PHONE]"),
+        ("A-٠٠٠١ 120/80 7", "A-[PHONE]"),
         ("SUB-0001 120/80", "SUB-[PHONE]"),
-        ("\u00c7B-0001 120/80", "\u00c7B-[PHONE]"),
+        ("ÇB-0001 120/80", "ÇB-[PHONE]"),
         ("5A-0001 120/80", "5A-[PHONE]"),
-        ("\u00b2A-0001 120/80", "\u00b2A-[PHONE]"),
+        ("²A-0001 120/80", "²A-[PHONE]"),
     ],
 )
 def test_other_shapes_are_part_of_a_phone_number(text, replaced):
