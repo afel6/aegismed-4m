@@ -239,6 +239,14 @@ REFUSED = [
     " (SELECT s.row_to_json FROM admissions) z LIMIT 1) FROM patients s",
     "SELECT (SELECT z.row_to_json FROM (SELECT s.* FROM admissions) z,"
     " (SELECT sex AS row_to_json FROM patients) s LIMIT 1) FROM patients s",
+    # An alias spelled like a column of a table further in: sqlglot reads alias.name as that column's field.
+    "SELECT (SELECT (SELECT sex.pg_typeof FROM patients p LIMIT 1) FROM admissions a LIMIT 1)"
+    " FROM patients sex",
+    "SELECT (SELECT s.q FROM (SELECT diagnosis.row_to_json AS q FROM admissions a) s LIMIT 1)"
+    " FROM patients diagnosis",
+    "SELECT 1 FROM patients sex WHERE EXISTS (SELECT 1 FROM admissions a WHERE EXISTS"
+    " (SELECT 1 FROM patients p WHERE sex.to_json IS NULL))",
+    "SELECT sex.pg_typeof FROM patients",
     # A subquery in FROM does not see itself, but the outer FROM item of the same name.
     "SELECT (SELECT s.y FROM (SELECT s.row_to_json AS y FROM admissions) s LIMIT 1) FROM patients s",
     # sqlglot calls a subquery without an alias _0; Postgres gives it no name.
@@ -545,6 +553,8 @@ ACCEPTED = [
     " (SELECT t.n AS total FROM (SELECT count(*) AS n FROM admissions GROUP BY diagnosis) t) t",
     "SELECT a.diagnosis FROM admissions a WHERE a.patient_id IN (SELECT a.patient_id FROM"
     " (SELECT patient_id, count(*) AS n FROM admissions GROUP BY patient_id) a WHERE a.n > 2)",
+    "SELECT (SELECT (SELECT sex.full_name FROM patients p LIMIT 1) FROM admissions a LIMIT 1)"
+    " FROM patients sex",
     "SELECT DISTINCT ON (m) lower(sex) AS m FROM patients ORDER BY m, lower(m) DESC",
     "SELECT s.m FROM (SELECT lower(sex) AS m FROM patients GROUP BY m) s GROUP BY s.m",
     "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"

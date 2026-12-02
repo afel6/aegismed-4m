@@ -238,7 +238,11 @@ def _check_columns(tree: exp.Select) -> None:
             validate_qualify_columns(qualified)
         except SqlglotError:
             raise UnsafeSQLError(_COLUMN_REFUSED) from None
-    whole_row = any(isinstance(node, exp.TableColumn) for node in nodes)
+    # alias.name is a field of a column to sqlglot when a table further in has a column of the alias's name.
+    whole_row = any(
+        isinstance(node, exp.TableColumn) or (isinstance(node, exp.Dot) and node.name not in _TABLE_COLUMNS)
+        for node in nodes
+    )
     if whole_row or not all(column.table for column in columns):
         raise UnsafeSQLError(_COLUMN_REFUSED)
     _check_alias_scopes(columns, [node for node in nodes if isinstance(node, (exp.Table, exp.Subquery))])
