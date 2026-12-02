@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from gateway_client import clean_environment
 from pydantic import ValidationError
 
 from src.core.settings import Settings, get_settings
@@ -10,14 +11,9 @@ DB_PASSWORD = "db-secret"
 
 
 @pytest.fixture(autouse=True)
-def clean_environment(monkeypatch, tmp_path):
-    """No setting in the environment, no .env file in the working folder, an empty cache."""
-    for name in Settings.model_fields:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.chdir(tmp_path)
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
+def environment(monkeypatch, tmp_path):
+    with clean_environment(monkeypatch, tmp_path):
+        yield
 
 
 def test_defaults_need_no_environment():

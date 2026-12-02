@@ -27,7 +27,7 @@ from src.core.pii import RedactingLLM, Redactor
 from src.core.ports import LLMClient
 from src.core.rows import patient_names
 from src.core.schemas import Mode, TenantContext
-from src.core.settings import get_settings
+from src.core.settings import settings_or_exit
 from src.core.tenancy import check_patient_ids, tenant_context
 
 log = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ class Gateway:
 
 def create_app(llm: LLMClient | None = None) -> FastAPI:
     """The gateway; `llm` takes the place of the configured model router and is taken to be ready."""
-    settings = get_settings()
+    settings = settings_or_exit()
     router = LLMRouter(settings)
     app = FastAPI(title="AegisMed-4M", openapi_url=None, docs_url=None, redoc_url=None)
     # Every prompt goes through the redactor, a given client's too.

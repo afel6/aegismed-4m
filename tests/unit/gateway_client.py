@@ -7,19 +7,27 @@ from src.core.settings import Settings, get_settings
 QUESTION = "Why is the readmission risk high?"
 TENANT_LINE = "X-Tenant-ID must be exactly Clinic_A or Clinic_B."
 OTHER_CLINIC_LINE = "The request names a patient of another clinic."
-PII = "10000000146 +90 532 123 45 67 ayse.yilmaz@example.com Ayşe Yılmaz"
+PII_VALUES = ("10000000146", "+90 532 123 45 67", "ayse.yilmaz@example.com", "Ayşe Yılmaz")
+PII = " ".join(PII_VALUES)
 
 
 @contextmanager
 def clean_environment(monkeypatch, tmp_path):
-    """Only the settings a test sets. The model address is not local, so no model is ever asked."""
+    """No setting in the environment, no .env file in the working folder, an empty cache."""
     for name in Settings.model_fields:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("OLLAMA_BASE_URL", "http://model.invalid/v1")
     monkeypatch.chdir(tmp_path)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@contextmanager
+def gateway_environment(monkeypatch, tmp_path):
+    """Only the settings a test sets. The model address is not local, so no model is ever asked."""
+    with clean_environment(monkeypatch, tmp_path):
+        monkeypatch.setenv("OLLAMA_BASE_URL", "http://model.invalid/v1")
+        yield
 
 
 def headers(tenant="Clinic_A", mode=None):

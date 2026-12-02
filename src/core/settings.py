@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.core.schemas import Mode
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     NIM_VISION_MODEL: str = "meta/llama-3.2-11b-vision-instruct"
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434/v1"
     OLLAMA_CHAT_MODEL: str = "qwen2.5:3b"
-    # The app role's url; it can hold a password, so it is left out of every text form.
+    # The app role's url; it can hold a password, so repr and str leave it out.
     POSTGRES_URL: str = Field(default="postgresql://aegis_app@127.0.0.1:5432/aegismed", repr=False)
     QDRANT_URL: str = "http://127.0.0.1:6333"
     MODELS_DIR: Path = Path("models")
@@ -33,3 +33,15 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """The service's settings, read once."""
     return Settings()
+
+
+def settings_or_exit() -> Settings:
+    """`get_settings` for the start of a program: settings that cannot be used end it with one plain line."""
+    try:
+        return get_settings()
+    except ValidationError as error:
+        problem = error.errors(include_input=False, include_url=False)[0]
+        line = f"Invalid setting {problem['loc'][0]}: {problem['msg']}."
+    except (UnicodeDecodeError, OSError):  # of all the settings, only the .env file is a file that is read
+        line = "The .env file could not be read: it must be UTF-8 text that the service may open."
+    raise SystemExit(line)

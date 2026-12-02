@@ -5,11 +5,12 @@ from fastapi.testclient import TestClient
 from gateway_client import (
     OTHER_CLINIC_LINE,
     PII,
+    PII_VALUES,
     QUESTION,
     TENANT_LINE,
     ask,
-    clean_environment,
     detail,
+    gateway_environment,
     headers,
 )
 
@@ -24,7 +25,7 @@ NOT_READY = "The assistant is not ready yet."
 
 @pytest.fixture(autouse=True)
 def environment(monkeypatch, tmp_path):
-    with clean_environment(monkeypatch, tmp_path):
+    with gateway_environment(monkeypatch, tmp_path):
         yield monkeypatch
 
 
@@ -251,7 +252,7 @@ def test_a_422_line_never_repeats_the_request(client):
     response = ask(client, {"question": f"{PII} " * 100, "patient_id": ["secret"]})
 
     assert response.status_code == 422
-    for text in (*PII.split(), "secret"):
+    for text in (*PII_VALUES, "secret"):
         assert text not in response.text
 
 
