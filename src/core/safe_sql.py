@@ -26,6 +26,7 @@ from src.core.sql_parser import (
     FUNCTION_REFUSED,
     NOT_ONE_STATEMENT,
     NOT_PLAIN_SELECT,
+    NUMBER_REFUSED,
     POSTGRES,
     check_sendable,
     check_syntax,
@@ -61,7 +62,6 @@ _TOO_DEEP = "The query is nested too deeply to check."
 _TOO_LONG = f"The query is longer than {MAX_SQL_CHARS} characters."
 _TOO_MANY_TOKENS = f"The query has more than {MAX_TOKENS} words and symbols."
 _BRACKETS_TOO_DEEP = "The brackets of the query are nested too deeply."
-_NUMBER_REFUSED = "The query has a number that is too long or in exponent form."
 _NUMBER_FORM_REFUSED = "The query has a number with a separator, a prefix or a letter."
 _TOO_MANY_SELECTS = f"The query has more than {MAX_SELECTS} SELECTs."
 _DERIVED_TOO_DEEP = f"The query nests more than {MAX_DERIVED_DEPTH} subqueries in FROM."
@@ -118,7 +118,7 @@ def _check_number(number: Token, after: str) -> None:
     """A number is short, in decimal digits and not joined to a word: sqlglot reads 1_000 as 1 AS _000."""
     plain = number.token_type == TokenType.NUMBER
     if plain and ("e" in number.text.lower() or sum(map(str.isdigit, number.text)) > MAX_NUMBER_DIGITS):
-        raise UnsafeSQLError(_NUMBER_REFUSED)
+        raise UnsafeSQLError(NUMBER_REFUSED)
     if not plain or after.isalnum() or after == "_":
         raise UnsafeSQLError(_NUMBER_FORM_REFUSED)
 
