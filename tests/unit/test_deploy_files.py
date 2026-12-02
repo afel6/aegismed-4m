@@ -65,7 +65,7 @@ def test_the_start_order(services):
     for waiting in (bootstrap, api):
         assert waiting["postgres"] == {"condition": "service_healthy"}
         assert waiting["qdrant"] == {"condition": "service_started"}
-    # The gateway loads the models when it starts; a failed run of the bootstrap does not keep it from starting.
+    # The gateway loads the models when it starts; a bootstrap run that failed does not keep it from starting.
     assert api["bootstrap"] == {"condition": "service_completed_successfully", "required": False}
     assert ui == {"api": {"condition": "service_healthy"}}
 

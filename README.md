@@ -52,6 +52,7 @@ M1 updates this table as pull requests merge.
 | RDL readmission model | — | M1 | Lands with the core plan |
 | AtlasKV-lite | — | M1 | Lands with the core plan |
 | LangGraph supervisor | — | M1 | Lands with the core plan |
+| Bootstrap script, container image, application services | `scripts/bootstrap.py`, `Dockerfile`, `docker-compose.yml` | M1 | Built; image build and fresh start not yet run |
 
 ## Setup
 
@@ -79,7 +80,71 @@ port with a compose override file and change the port in your `.env` URLs.
 their own free key at https://build.nvidia.com and puts it only in their local `.env`. `AIRGAPPED_LOCAL` mode uses a
 local Ollama at `OLLAMA_BASE_URL`.
 
-**Run the app:** the full app run command lands with the core plan.
+## Run the app
+
+Docker and, for the air-gapped mode, Ollama on the host (`ollama pull qwen2.5:3b`) are all it needs:
+
+```bash
+cp .env.example .env
+docker compose up
+```
+
+Then open the UI at http://127.0.0.1:8501; the gateway answers at http://127.0.0.1:8000/api/health. Every port is
+published on this machine only. After pulling new code use `docker compose up --build`.
+
+Compose starts Postgres and Qdrant, then a one-shot `bootstrap` run, then the gateway and the UI. The bootstrap prints
+one line per task and adds only what is missing, so each later start finds everything "already there":
+
+| Step | What it does |
+|------|--------------|
+| `seed` | puts both clinics' synthetic records into the database |
+| `index` | puts the clinics' protocols and the shared PubMedQA corpus into Qdrant |
+| `triples` | builds `data/med_triples.parquet` when it is missing |
+| `embedder` | downloads the embedding model, so that the service never has to |
+| `train` | trains one readmission model per clinic on that clinic's rows |
+
+`docker compose run --rm bootstrap python -m scripts.bootstrap --only seed train` runs some steps again, `--skip` leaves
+some out. The gateway loads the models when it starts: follow it with `docker compose restart api`.
+
+**A part that is not merged yet** does not stop the start. Its tasks say "not ready", the bootstrap still succeeds, and
+the gateway and `/api/health` run without it. Without `src/data/load_ehr_data.py` (M2) there are no records, documents or
+trained models; without `src/rag/tenant_rag.py` (M3) there is no document index; without `ui/` (M7) the page only shows
+an error. After a merge, `docker compose up --build` completes what was missing.
+
+**The demo data** is there when the bootstrap says `seed: … rows added for Clinic_A, Clinic_B` or
+`seed: already there for Clinic_A, Clinic_B`. Clinic_A's patients are `A-0001` to `A-0400`, Clinic_B's `B-0001` to
+`B-0400`. There is no login: the clinic chosen in the UI is sent as `X-Tenant-ID`. Ask about `A-0001` as Clinic_B and
+the gateway refuses with `403`. An answer describes the data as read for that request; a change made meanwhile is not
+in it.
+
+**Air-gapped mode** is the default (`MODE=AIRGAPPED_LOCAL`): the only model is the local Ollama. An air-gapped deployment
+leaves `NVIDIA_NIM_API_KEY` empty, because the mode can be chosen per request (the `X-Mode` header, the UI's toggle) and a
+key would make the cloud mode work. The first start needs the internet once: for the images, the embedding model and
+PubMedQA. Later starts download nothing once every task says "already there" or "ready".
+
+Without containers, with Postgres and Qdrant up and `.env` in place, each in its own terminal:
+
+```bash
+.venv/Scripts/python -m scripts.bootstrap
+.venv/Scripts/python -m uvicorn --factory src.api.app:create_app --port 8000
+.venv/Scripts/python -m streamlit run ui/app.py
+```
+
+### Troubleshooting
+
+- **A port is taken** (5432, 6333, 8000 or 8501): stop the other program, or publish ours elsewhere with a
+  `docker-compose.override.yml`, for example `ports: !override ["127.0.0.1:8010:8000"]` under `services: api:`.
+- **`"models_loaded": false`**: Ollama is not running or has no `qwen2.5:3b`. Start it and run `ollama pull qwen2.5:3b`.
+  On Linux it listens on 127.0.0.1 only, which a container cannot reach: start it with `OLLAMA_HOST=172.17.0.1` (Docker's
+  bridge address; `ollama pull` needs it too).
+- **The first start is slow**: it builds the image (PyTorch is most of it), downloads, indexes about 1000 documents on
+  the CPU and trains two models. The gateway and the UI come up only after that; `docker compose logs -f bootstrap`
+  shows where it is.
+- **A bootstrap task failed**: its line says what to check. The gateway starts all the same, without that part. Fix the
+  cause, then run `docker compose run --rm bootstrap` and `docker compose restart api`.
+- **The database refuses the password**: the passwords of `.env` are set on the first start of an empty volume, and they
+  are put into URLs: use letters, digits, `-`, `.`, `_` and `~` only. `docker compose down -v` starts over; it deletes the
+  data, the index and the models, which the next start builds again.
 
 ## Team
 

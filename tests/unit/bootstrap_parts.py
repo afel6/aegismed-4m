@@ -14,7 +14,7 @@ from src.core.settings import get_settings
 from src.core.testing import HashEmbedder
 from src.rdl.model import ReadmissionGNN, TrainedModel
 
-SECRET = "s3cret-words"
+SECRET = "db-secret"
 OWNER_URL = f"postgresql://aegis_owner:{SECRET}@db.test/aegismed"
 APP_URL = f"postgresql://aegis_app:{SECRET}@db.test/aegismed"
 COLLECTION = "aegismed"
