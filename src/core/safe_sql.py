@@ -9,6 +9,7 @@ refusal is `UnsafeSQLError` with one fixed sentence per rule, never the statemen
 
 from collections import Counter
 from collections.abc import Iterator
+from string import digits
 
 from sqlglot import exp
 from sqlglot.optimizer.qualify import qualify
@@ -26,6 +27,7 @@ from src.core.sql_parser import (
     NOT_ONE_STATEMENT,
     NOT_PLAIN_SELECT,
     POSTGRES,
+    check_sendable,
     check_syntax,
     parse_one_select,
     sqlglot_call,
@@ -60,6 +62,7 @@ _TOO_LONG = f"The query is longer than {MAX_SQL_CHARS} characters."
 _TOO_MANY_TOKENS = f"The query has more than {MAX_TOKENS} words and symbols."
 _BRACKETS_TOO_DEEP = "The brackets of the query are nested too deeply."
 _NUMBER_REFUSED = "The query has a number that is too long or in exponent form."
+_NUMBER_FORM_REFUSED = "The query has a number with a separator, a prefix or a letter."
 _TOO_MANY_SELECTS = f"The query has more than {MAX_SELECTS} SELECTs."
 _DERIVED_TOO_DEEP = f"The query nests more than {MAX_DERIVED_DEPTH} subqueries in FROM."
 
@@ -84,7 +87,7 @@ def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     limited = filtered.limit(limit)
     with sqlglot_call():
         text = limited.sql(dialect=POSTGRES, identify=True, comments=False)
-    _check_sendable(text)
+    check_sendable(text)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
     _check_rewrite(_checked_select(parse_one_select(text, tokenize(text))), tenant_id, limit)
@@ -106,10 +109,18 @@ def _small_tokens(sql: str) -> list[Token]:
             depth = max(0, depth - 1)
     if len(tokens) > MAX_TOKENS:
         raise UnsafeSQLError(_TOO_MANY_TOKENS)
-    for number in (token.text for token in tokens if token.token_type == TokenType.NUMBER):
-        if "e" in number.lower() or sum(map(str.isdigit, number)) > MAX_NUMBER_DIGITS:
-            raise UnsafeSQLError(_NUMBER_REFUSED)
+    for number in (token for token in tokens if sql[token.start] in digits):
+        _check_number(number, after=sql[number.end + 1 : number.end + 2])
     return tokens
+
+
+def _check_number(number: Token, after: str) -> None:
+    """A number is short, in decimal digits and not joined to a word: sqlglot reads 1_000 as 1 AS _000."""
+    plain = number.token_type == TokenType.NUMBER
+    if plain and ("e" in number.text.lower() or sum(map(str.isdigit, number.text)) > MAX_NUMBER_DIGITS):
+        raise UnsafeSQLError(_NUMBER_REFUSED)
+    if not plain or after.isalnum() or after == "_":
+        raise UnsafeSQLError(_NUMBER_FORM_REFUSED)
 
 
 def _check_nesting(tree: exp.Select) -> None:
@@ -123,16 +134,6 @@ def _check_nesting(tree: exp.Select) -> None:
             select = select.parent_select
         if depth > MAX_DERIVED_DEPTH:
             raise UnsafeSQLError(_DERIVED_TOO_DEEP)
-
-
-def _check_sendable(text: str) -> None:
-    """Postgres takes UTF-8 text and reads it up to the first NUL."""
-    try:
-        text.encode()
-    except UnicodeEncodeError:
-        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
-    if "\0" in text:
-        raise UnsafeSQLError(NOT_ONE_STATEMENT)
 
 
 def _checked_select(tree: exp.Select) -> exp.Select:

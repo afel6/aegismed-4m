@@ -274,3 +274,13 @@ def parse_one_select(sql: str, tokens: list[Token]) -> exp.Select:
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
         raise UnsafeSQLError(NOT_PLAIN_SELECT)
     return normalize_identifiers(statements[0], dialect=POSTGRES)
+
+
+def check_sendable(text: str) -> None:
+    """Postgres takes UTF-8 text and reads it up to the first NUL."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
+    if "\0" in text:
+        raise UnsafeSQLError(NOT_ONE_STATEMENT)

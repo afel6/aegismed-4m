@@ -19,6 +19,7 @@ TOO_LONG = "longer than 2000 characters"
 TOO_MANY_TOKENS = "more than 600 words and symbols"
 BRACKETS_TOO_DEEP = "brackets of the query are nested too deeply"
 NUMBER_REFUSED = "number that is too long or in exponent form"
+NUMBER_FORM_REFUSED = "number with a separator, a prefix or a letter"
 TOO_MANY_SELECTS = "more than 6 SELECTs"
 DERIVED_TOO_DEEP = "more than 2 subqueries in FROM"
 
@@ -75,6 +76,11 @@ def test_the_limits():
         _number("9" * 15 + "." + "9" * 15),
         _number("'1e400'"),
         _number(f"'{'9' * 31}'"),
+        # A number that ends before the next word, and a digit inside a name, a string or a comment.
+        "SELECT value > 1000 FROM lab_panels",
+        "SELECT 1000 AS _000, 17 o17, 1/**/a FROM patients",
+        'SELECT sex AS a1_0, sex AS "0x1F", sex AS "1_000" FROM patients -- 1_000',
+        "SELECT '1_000', '0x1F', 1.5, 1., .5, 1+1 FROM patients WHERE 1=1",
     ],
 )
 def test_the_largest_statement_is_accepted(sql):
@@ -104,9 +110,18 @@ def test_the_largest_statement_is_accepted(sql):
         (f"SELECT t.y FROM (SELECT ({_nested(2, 's.x')} LIMIT 1) AS y) t", DERIVED_TOO_DEEP),
         *[(_number(n), NUMBER_REFUSED) for n in ("1e400", "1E400", "1e-5", "1e+5", "1.5e3", ".5e3", "1.e5")],
         (_number("1e"), NUMBER_REFUSED),
+        (_number("1e1_0"), NUMBER_REFUSED),
         (_number("9" * 31), NUMBER_REFUSED),
         (_number("9" * 16 + "." + "9" * 15), NUMBER_REFUSED),
         ("SELECT full_name FROM patients LIMIT 1e2", NUMBER_REFUSED),
+        *[(_number(n), NUMBER_FORM_REFUSED) for n in "1_000 1_000.5 1.5_0 .5_0 1_ 0x1F 0X1f 0x1_F".split()],
+        *[(_number(n), NUMBER_FORM_REFUSED) for n in "0o17 0O17 0b11 0B11 0x 0xg 0b2 0o 5d 1.x 1é".split()],
+        *[(f"SELECT {n}", NUMBER_FORM_REFUSED) for n in ("1_000", "0x1F", "0o17", "0b11", "1abc")],
+        ("SELECT value FROM lab_panels WHERE value > 1_000", NUMBER_FORM_REFUSED),
+        ("SELECT sex AS 0x FROM patients", NUMBER_FORM_REFUSED),
+        ("SELECT full_name FROM patients LIMIT 1_0", NUMBER_FORM_REFUSED),
+        ("SELECT full_name FROM patients LIMIT 5OFFSET 2", NUMBER_FORM_REFUSED),
+        ("SELECT 1FROM patients", NUMBER_FORM_REFUSED),
     ],
 )
 def test_a_statement_past_a_limit_is_refused_with_its_own_sentence(sql, sentence):
