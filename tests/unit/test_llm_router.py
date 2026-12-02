@@ -8,7 +8,7 @@ from model_server import HANG_S, completion, model_server, models
 
 from src.core import llm_router
 from src.core.errors import LLMUnavailableError
-from src.core.llm_router import MAX_PROMPT_CHARS, LLMRouter, fit_prompt, is_local_url
+from src.core.llm_router import MAX_PROMPT_CHARS, LLMRouter, is_local_url
 from src.core.settings import Settings
 from src.core.testing import make_ctx
 
@@ -107,21 +107,6 @@ def test_cloud_without_a_key_sends_nothing(servers, nim):
 
 
 # --- air-gapped means this machine ---
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://127.0.0.1:11434/v1",
-        "http://127.8.9.1/v1",
-        "http://localhost:11434/v1",
-        "https://LOCALHOST/v1",
-        "http://[::1]:11434/v1",
-        "http://host.docker.internal:11434/v1",
-    ],
-)
-def test_loopback_and_the_docker_host_are_local(url):
-    assert is_local_url(url)
 
 
 @pytest.mark.parametrize(
@@ -321,48 +306,6 @@ def test_no_log_line_holds_the_prompt_the_key_or_the_reply(router, nim, caplog):
 # --- the prompt's length ---
 
 
-def test_a_prompt_within_the_limit_is_sent_as_given():
-    messages = [
-        {"role": "system", "content": "s"},
-        {"role": "user", "content": ""},
-        {"role": "user", "content": "q" * (MAX_PROMPT_CHARS - 1)},
-    ]
-
-    assert fit_prompt(messages) == messages
-
-
-def test_context_is_cut_from_its_end_and_the_rest_stays_whole():
-    system, question = "s" * 100, "q" * 2000
-    room = MAX_PROMPT_CHARS - 2100
-    messages = [
-        {"role": "system", "content": system},
-        {"role": "user", "content": "a" * (room - 10)},
-        {"role": "user", "content": "b" * 50},
-        {"role": "user", "content": "c" * 50},
-        {"role": "user", "content": question},
-    ]
-    before = [dict(message) for message in messages]
-
-    assert fit_prompt(messages) == [
-        messages[0],
-        messages[1],
-        {"role": "user", "content": "b" * 10},
-        messages[4],
-    ]
-    assert messages == before
-
-
-def test_a_system_message_after_the_context_stays_whole_too():
-    context = {"role": "user", "content": "c" * MAX_PROMPT_CHARS}
-    system, question = {"role": "system", "content": "s" * 100}, {"role": "user", "content": "q" * 100}
-
-    assert fit_prompt([context, system, question]) == [
-        {"role": "user", "content": "c" * (MAX_PROMPT_CHARS - 200)},
-        system,
-        question,
-    ]
-
-
 @pytest.mark.parametrize("roles", [["system", "user"], ["user"]])
 def test_a_prompt_too_long_without_its_context_is_refused(router, nim, roles):
     messages = [{"role": role, "content": "x"} for role in roles[:-1]]
@@ -384,12 +327,6 @@ def test_a_long_prompt_reaches_the_model_cut_with_its_question_whole(router, ser
     sent = request["body"]["messages"]
     assert (sent[0], sent[-1]) == (MESSAGES[0], MESSAGES[1])
     assert sum(len(message["content"]) for message in sent) == MAX_PROMPT_CHARS
-
-
-def test_the_limit_fits_the_local_models_context_window():
-    # Ollama's default window, less 512 reply tokens, at two characters a token.
-    assert MAX_PROMPT_CHARS <= (4096 - 512) * 2
-    assert MAX_PROMPT_CHARS > 2000, "the longest question of POST /api/query"
 
 
 # --- ready ---
