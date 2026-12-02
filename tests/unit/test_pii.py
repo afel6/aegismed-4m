@@ -2,22 +2,16 @@ import unicodedata
 
 import psycopg
 import pytest
+from redaction import CLOUD, PHONE, VALID_ID, redact
 
 from src.core.errors import LLMUnavailableError
 from src.core.pii import RedactingLLM, Redactor
 from src.core.testing import FakeLLM, make_ctx
 
 NAMES = {"Clinic_A": ["Ayşe Yılmaz", "İbrahim Işık"], "Clinic_B": ["Deniz Kaya"]}
-VALID_ID = "10000000146"
-PHONE = "+90 532 123 45 67"
 EMAIL = "ayse.yilmaz@example.com"
-CLOUD = make_ctx("Clinic_A", "CLOUD_NIM")
 LOCAL = make_ctx("Clinic_A", "AIRGAPPED_LOCAL")
 DOTTED_LOWER = "İbrahim".lower()  # i and U+0307, as str.lower and a browser write it
-
-
-def redact(text, names=(), ctx=CLOUD):
-    return Redactor(lambda _: names).redact(ctx, text)
 
 
 # --- Turkish ids ---

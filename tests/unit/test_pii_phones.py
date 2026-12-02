@@ -6,18 +6,10 @@ from pathlib import Path
 
 import pytest
 from model_server import HANG_S
-
-from src.core.pii import Redactor
-from src.core.testing import make_ctx
+from redaction import PHONE, VALID_ID, redact
 
 REPO = Path(__file__).resolve().parents[2]
-VALID_ID = "10000000146"
-PHONE = "+90 532 123 45 67"
 MAX_RUN_S = 1.0  # processor time for a run of 100,000 characters
-
-
-def redact(text):
-    return Redactor(lambda _: ()).redact(make_ctx("Clinic_A", "CLOUD_NIM"), text)
 
 
 # --- what is a phone number ---
@@ -104,6 +96,7 @@ def test_phone_number_is_replaced(phone):
         ("+677 12345", "[PHONE]"),  # eight digits from the plus
         ("+677 1234", "+677 1234"),
         ("00 12 34 56", "[PHONE]"),  # eight digits, a 00 first
+        ("Tel: 00 12 34 56", "Tel: [PHONE]"),
         ("-(00 12 34 56)", "-[PHONE])"),
         ("00 12 34 5", "00 12 34 5"),
         ("(+677) 12345", "[PHONE]"),  # after a separator
@@ -181,9 +174,120 @@ def test_text_around_a_run_stays(text, replaced):
         (f"{VALID_ID} / (({VALID_ID}))", "[ID] / (([ID]))"),
         (f"5 {VALID_ID} 120/80", "[PHONE] [ID] [PHONE]"),  # the rest of a run with ten digits or more
         (f"+49 {VALID_ID}", "[PHONE] [ID]"),
+        (f"{VALID_ID}, 5 mg, {PHONE}", "[ID], 5 mg, [PHONE]"),
     ],
 )
 def test_a_turkish_id_in_a_run_keeps_its_label(text, replaced):
+    assert redact(text) == replaced
+
+
+# --- patient ids and dates ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A-0001 120/80",
+        "B-0042 120/80",
+        "patient A-0001 2026",
+        "A-123456 120/80",
+        "A-0001 2026-11-20",
+        "A-0001, B-0002; A-0003/A-0004 120/80",
+        "(A-0001) 120/80 72",
+        "_A-0001 120/80_",
+        "20.11.2026 14:30",
+        "20/11/2026 14:30",
+        "20-11-2026 14:30",
+        "2026-11-20 14:30",
+        "2026-11-20 14:30:00",
+        "2026-11-20T14:30:00 120/80",
+        "20.11.2026 - 01.12.2026",
+        "20.11.2026-01.12.2026",
+        "2026-11-20/2026-12-01",
+        "29.02.2024 14:30",
+        "2026-11-20 120/80",
+        "14:30 20.11.2026",
+        "08:00 20.11.2026 120/80",
+        "Blood group A+ 2026-11-20",
+        "HBsAg (+) 2026-11-20",
+        "Protein + 20.11.2026",
+        "Na+ 140 20.11.2026",
+        "Glucose 210 20.11.2026",
+        "Creatinine 0.95 20.11.2026",
+        "Grade +2 20.11.2026",
+        "010 20.11.2026",
+        "WBC 10500 20.11.2026",
+    ],
+)
+def test_a_patient_id_or_a_date_is_no_part_of_a_phone_number(text):
+    assert redact(text) == text
+
+
+@pytest.mark.parametrize(
+    "text, replaced",
+    [
+        ("0532 12.01.2026", "[PHONE] 12.01.2026"),  # a phone number followed by a date
+        ("0532 123 12.01.2026", "[PHONE] 12.01.2026"),
+        ("(0532) 12.01.2026", "[PHONE]) 12.01.2026"),
+        ("+90 532 12.01.2026", "[PHONE] 12.01.2026"),
+        ("0532 A-0001", "0532 A-0001"),
+        (f"{PHONE} 20.11.2026", "[PHONE] 20.11.2026"),
+        (f"20.11.2026 {PHONE}", "20.11.2026 [PHONE]"),
+        (f"20.11.2026 14:30 {PHONE}", "20.11.2026 14:30 [PHONE]"),
+        ("20.11.2026 14:30 0532 123 45 67", "20.11.2026 14:30 [PHONE]"),
+        ("2026-11-20 14:30:59 0532 123 45 67", "2026-11-20 14:30:59 [PHONE]"),
+        ("2026-11-20T14:30:59 0532 123 45 67", "2026-11-20T14:30:59 [PHONE]"),
+        ("20.11.2026 \n14:30 1234567890", "20.11.2026 \n14:30 [PHONE]"),
+        ("20.11.2026 23:59 1234567890", "20.11.2026 23:59 [PHONE]"),
+        ("20.11.2026 24:00 1234567890", "20.11.2026 24:[PHONE]"),  # no time
+        ("20.11.2026 14:60 1234567890", "20.11.2026 14:[PHONE]"),
+        (f"{PHONE}-A-0001-{PHONE}", "[PHONE]-A-0001-[PHONE]"),
+        ("0532 123 45 67,20.11.2026,0212 555 12 34", "[PHONE],20.11.2026,[PHONE]"),
+        ("A-0001 +677 12345", "A-0001 [PHONE]"),  # a run starts again after the id
+        (f"A-0001 {VALID_ID} 20.11.2026", "A-0001 [ID] 20.11.2026"),
+    ],
+)
+def test_a_phone_number_beside_a_patient_id_or_a_date_is_replaced(text, replaced):
+    assert redact(text) == replaced
+
+
+@pytest.mark.parametrize(
+    "text, replaced",
+    [
+        ("0212-555-12-34", "[PHONE]"),
+        ("+49-30-12-3456", "[PHONE]"),  # the separator of the date joins more digits to it
+        ("30-12-3456-78", "[PHONE]"),
+        ("30/12/3456/78", "[PHONE]"),
+        ("30.12.3456.78", "[PHONE]"),
+        ("12-2026-11-20", "[PHONE]"),
+        ("2026-11-20-12", "[PHONE]"),
+        ("0212-11-22 345", "[PHONE]"),  # no year starts with a 0
+        ("30-12-0212 34", "[PHONE]"),
+        ("20.11/2026 14", "[PHONE]"),
+        ("2026/11/20 14", "[PHONE]"),
+        ("120.11.2026 14", "[PHONE]"),
+        ("20.11.20261 14", "[PHONE]"),
+        ("12026-11-20 14", "[PHONE]"),
+        ("2026-11-201 14", "[PHONE]"),
+        ("00.11.2026 14", "[PHONE]"),
+        ("32.11.2026 14", "[PHONE]"),
+        ("31.11.2026 14", "[PHONE]"),
+        ("29.02.2026 14", "[PHONE]"),
+        ("20.00.2026 14", "[PHONE]"),
+        ("2026-13-20 14", "[PHONE]"),
+        ("A-001 1234567", "A-[PHONE]"),
+        ("A-1234567 890", "A-[PHONE]"),
+        ("C-0001 120/80", "C-[PHONE]"),
+        ("a-0001 120/80", "a-[PHONE]"),
+        ("A\u20110001 120/80", "A\u2011[PHONE]"),
+        ("A-\u0660\u0660\u0660\u0661 120/80 7", "A-[PHONE]"),
+        ("SUB-0001 120/80", "SUB-[PHONE]"),
+        ("\u00c7B-0001 120/80", "\u00c7B-[PHONE]"),
+        ("5A-0001 120/80", "5A-[PHONE]"),
+        ("\u00b2A-0001 120/80", "\u00b2A-[PHONE]"),
+    ],
+)
+def test_other_shapes_are_part_of_a_phone_number(text, replaced):
     assert redact(text) == replaced
 
 
@@ -228,9 +332,7 @@ def test_clinical_text_stays_as_it_is(text):
         ("08:00 120 80 72 98", "08:[PHONE]"),
         ("08.00 120 80 72 98", "[PHONE]"),
         ("8,00 120 80 72 98", "[PHONE]"),
-        ("20.11.2026 14:30", "[PHONE]:30"),  # a date and the hour after it: ten digits
-        ("A-0001 2026-11-20", "A-[PHONE]"),
-        ("A-0001 120/80", "A-[PHONE]"),  # nine digits, a 00 first
+        ("20.11.2026 120 80 72 98 4", "20.11.2026 [PHONE]"),  # ten digits beside the date
     ],
 )
 def test_accepted_cost_a_long_series_of_values_becomes_a_phone_label(text, replaced):
@@ -246,7 +348,8 @@ from src.core.testing import make_ctx
 
 redact = Redactor(lambda _: ()).for_tenant(make_ctx("Clinic_A", "CLOUD_NIM"))
 seconds = []
-for unit in ["1", "1 ", "1,", "+1", "00 ", "(", "+", ",", " ", "(1)", "{VALID_ID} ", "{VALID_ID}(("]:
+for unit in ["1", "1 ", "1,", "+1", "00 ", "(", "+", ",", " ", "(1)", "{VALID_ID} ", "{VALID_ID}((",
+             "A-0001 ", "20.11.2026 ", "20.11.2026 14:30 ", "20.11.2026" + " " * 999]:
     text = (unit * 100_000)[:100_000]
     for run in (text, "12345678" + text, "{VALID_ID}" + text, text + "x"):
         began = time.process_time()
