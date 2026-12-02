@@ -1,13 +1,22 @@
 # AegisMed-4M
 
 A multi-tenant clinical assistant for two clinics, `Clinic_A` (İstinye University Hospital) and `Clinic_B` (Ankara
-Research Clinic), that never lets one clinic's data reach the other clinic's answers. It is a team project for SWE015
-Introduction to LLMs (İstinye University) and combines four parts:
+Research Clinic), that never lets one clinic's data reach the other clinic's answers.
+
+**AegisMed-4M is the next step after SovereignFin-3M.** SovereignFin-3M proved the pattern in finance: one question,
+three engines, one cited answer — retrieval over documents, a knowledge graph, and a guarded database, routed by a
+LangGraph supervisor. AegisMed-4M takes that same architecture into healthcare, where the stakes are higher: patient
+data, strict isolation between clinics, and safety evidence, not just accuracy. It combines four parts:
 
 1. **RDL**: a RelGNN-style graph model over the relational EHR tables predicts 30-day readmission risk.
 2. **AtlasKV-lite**: AtlasKV-inspired biomedical knowledge-graph triples, pruned per question, go into the prompt.
 3. **Vision**: a scanned lab report becomes validated biomarker JSON.
 4. **Agent**: a LangGraph supervisor routes to tenant-filtered retrieval and guarded text-to-SQL, with PII redaction.
+
+It started as a team project for SWE015 Introduction to LLMs (İstinye University), but it is built to outlive the
+course: the same local-first, cited-answer, measured-everything discipline as SovereignFin-3M, applied to a domain
+where a wrong or leaked answer costs far more than a wrong number. Every claim in this repo is meant to be measured —
+RAGAS for retrieval, execution accuracy for SQL, and 25 attack tests for tenant isolation — not asserted.
 
 It runs in two modes: `CLOUD_NIM` (NVIDIA NIM) and `AIRGAPPED_LOCAL` (Ollama on the local machine). All patient data
 is synthetic.
@@ -40,14 +49,14 @@ M1 updates this table as pull requests merge.
 | HTTP and SSE API contract | `docs/contracts/api.md` | M1 | Done, frozen |
 | Database schema, roles and row-level security | `src/data/schema.sql`, `infra/postgres/`, `docker-compose.yml` | M1 | Done |
 | CI, ownership check, merge check, PR template, review rubric | `.github/`, `scripts/check_ownership.py`, `scripts/grade_pr.py`, `docs/REVIEW_RUBRIC.md` | M1 | Done |
-| Synthetic EHR + PubMedQA loader | `src/data/load_ehr_data.py` | M2 | Stub; acceptance tests pending |
+| Synthetic EHR + PubMedQA loader | `src/data/load_ehr_data.py` | M2 | In review — PR #16 |
 | Tenant-filtered retrieval, Vanilla RAG baseline, RAGAS script | `src/rag/tenant_rag.py`, `eval/baselines/vanilla_rag.py`, `eval/run_ragas.py` | M3 | Stub; acceptance tests pending |
 | Lab-report parser and test images | `src/vision/vision_parser.py`, `scripts/make_lab_images.py` | M4 | Stub; acceptance tests pending |
 | Knowledge-graph triple builder | `src/kg/build_triples.py` | M5 | Stub; acceptance tests pending |
 | Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py` | M6 | Stub; acceptance tests pending |
-| Streamlit UI, API client, security audit | `ui/`, `scripts/security_audit.py` | M7 | Stub; acceptance tests pending |
+| Streamlit UI, API client, security audit | `ui/`, `scripts/security_audit.py` | M7 | In review — PR #19 |
 | FastAPI gateway, tenant middleware, PII redactor, LLM router | — | M1 | Lands with the core plan |
-| SQL guard | — | M1 | Lands with the core plan |
+| SQL guard | — | M1 | In review — PR #18 (draft) |
 | RDL readmission model | — | M1 | Lands with the core plan |
 | AtlasKV-lite | — | M1 | Lands with the core plan |
 | LangGraph supervisor | — | M1 | Lands with the core plan |
