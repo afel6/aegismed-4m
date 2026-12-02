@@ -54,7 +54,8 @@ GROWING = [
     _nested(8, TEN_TIMES),
     _nested(10, TEN_TIMES),
     _nested(8, TEN_TIMES, tail=" OFFSET 0"),
-    _nested(5, TEN_TIMES),  # 10 times the limit
+    _nested(5, TEN_TIMES),
+    _nested(4, TEN_TIMES),
     # The same where the derived tables are not in the outermost FROM.
     f"SELECT full_name FROM patients WHERE EXISTS ({_nested(8, TEN_TIMES)})",
     f"SELECT ({_nested(8, TEN_TIMES)} LIMIT 1) FROM patients",
@@ -281,7 +282,7 @@ def test_refused_statement_is_not_logged(sql, caplog):
         ("SELECT 1; SELECT 2", "exactly one valid SQL statement"),
         ("SELECT * FROM patients FOR UPDATE", "plain SELECT"),
         (COMMANDS_IN_WITH[0], "plain SELECT"),
-        (GROWING[0], "repeats the columns of its subqueries"),
+        (GROWING[3], "more than 2 subqueries in FROM"),
         ("SELECT * FROM users", "table that is not allowed"),
         ("SELECT password FROM patients", "column that is not allowed"),
         ("SELECT pg_sleep(30)", "function that is not allowed"),
@@ -489,8 +490,8 @@ ACCEPTED = [
     "SELECT value AS number, unit string, 'x' AS text FROM lab_panels",
     "SELECT number + 1, string || 'x', s.number FROM"
     " (SELECT value AS number, unit AS string FROM lab_panels) s WHERE number > 1 ORDER BY string",
-    # Derived tables within the growth limit.
-    _nested(4, TEN_TIMES),
+    # Derived tables within the nesting limit.
+    _nested(2, TEN_TIMES),
     "SELECT q.diagnosis, q.n, q.days FROM (SELECT s.diagnosis, s.n, s.days / s.n AS days FROM"
     " (SELECT diagnosis, count(*) AS n, sum(readmitted_30d::integer) AS days FROM admissions"
     " WHERE admit_date > date '2024-01-01' GROUP BY diagnosis) s WHERE s.n > 1 AND s.days > 0) q"

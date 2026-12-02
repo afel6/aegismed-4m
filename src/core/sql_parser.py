@@ -1,4 +1,4 @@
-"""sqlglot's Postgres parser, held to the function and type names the SQL guard allows."""
+"""What the SQL guard allows, and sqlglot's Postgres parser held to the allowed function and type names."""
 
 import re
 
@@ -25,6 +25,64 @@ ALLOWED_CAST_TYPES = frozenset(
         "boolean",
     }
 )
+
+# The syntax a statement may use: each node class it may be read into, with the only arguments that node may
+# carry. Whatever else sqlglot can read is refused.
+NODE_ARGS = {
+    # Clauses
+    exp.Select: "expressions distinct from_ joins where group having windows order limit offset",
+    exp.Distinct: "expressions on",
+    **dict.fromkeys((exp.From, exp.TableAlias, exp.Where, exp.Having), "this"),
+    exp.Join: "this on using side kind method",
+    exp.Table: "this alias joins",
+    exp.Subquery: "this alias joins",
+    exp.Group: "expressions",
+    exp.Order: "expressions",
+    exp.Ordered: "this desc nulls_first",
+    exp.Limit: "expression",
+    exp.Offset: "expression",
+    exp.Fetch: "direction count limit_options",
+    exp.LimitOptions: "rows with_ties",
+    # Names and values
+    exp.Alias: "this alias",
+    exp.Column: "this table",
+    exp.Identifier: "this quoted",
+    exp.Literal: "this is_string",
+    **dict.fromkeys((exp.RawString, exp.UnicodeString, exp.Boolean, exp.Var), "this"),
+    **dict.fromkeys((exp.Star, exp.Null), ""),
+    # Operators and other expressions
+    **dict.fromkeys((exp.And, exp.Or, exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE), "this expression"),
+    **dict.fromkeys((exp.NullSafeEQ, exp.NullSafeNEQ, exp.Escape), "this expression"),
+    **dict.fromkeys((exp.Add, exp.Sub, exp.Mul, exp.Mod), "this expression"),
+    **dict.fromkeys((exp.Not, exp.Neg, exp.Paren, exp.Exists, exp.Any, exp.All), "this"),
+    **dict.fromkeys((exp.Like, exp.ILike, exp.Is), "this expression negate"),
+    exp.Div: "this expression typed",
+    exp.DPipe: "this expression safe",
+    exp.Between: "this low high",
+    exp.In: "this expressions query",
+    exp.Tuple: "expressions",
+    exp.Case: "this ifs default",
+    exp.If: "this true",
+    exp.Cast: "this to",
+    exp.DataType: "this expressions",
+    exp.DataTypeParam: "this",
+    # Allowed functions and the window they may run over
+    **dict.fromkeys((exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Lower, exp.Upper), "this"),
+    exp.Count: "this big_int",
+    exp.Round: "this decimals",
+    exp.Coalesce: "this expressions",
+    exp.TimestampTrunc: "this unit zone",
+    exp.Extract: "this expression",
+    exp.Filter: "this expression",
+    exp.Window: "this partition_by order spec over alias",
+    exp.WindowSpec: "kind start start_side end end_side",
+}
+ALLOWED_NODES = frozenset(NODE_ARGS)
+# The words sqlglot keeps as plain text in a join, a window or a FETCH.
+KEYWORDS = frozenset(
+    "INNER OUTER CROSS LEFT RIGHT FULL NATURAL OVER ROWS RANGE GROUPS UNBOUNDED PRECEDING FOLLOWING"
+    " FIRST NEXT".split()
+) | {"CURRENT ROW"}
 
 # The names Postgres itself has for the allowed types.
 _TYPE_NAMES = ALLOWED_CAST_TYPES | {

@@ -1,10 +1,10 @@
 """The SQL guard: one tenant-filtered, row-limited SELECT over the four clinical tables.
 
-`guard_sql` refuses every statement but a plain SELECT whose tables, columns, functions, cast types and syntax
-are on an allow-list and whose nested subqueries do not grow too large. It then rewrites each table reference
-into a subquery filtered on the caller's tenant and sets the outermost row limit. A refusal is
-`UnsafeSQLError` with one fixed sentence per rule, never the statement's text (docs/contracts/api.md maps it
-to HTTP 422).
+`guard_sql` refuses every statement that is too large to be a clinician's question, and every other one but
+a plain SELECT whose tables, columns, functions, cast types and syntax are on an allow-list. It then rewrites
+each table reference into a subquery filtered on the caller's tenant and sets the outermost row limit. A
+refusal is `UnsafeSQLError` with one fixed sentence per rule, never the statement's text
+(docs/contracts/api.md maps it to HTTP 422).
 """
 
 from collections.abc import Iterator
@@ -14,15 +14,17 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.qualify import qualify
-from sqlglot.tokens import TokenType
+from sqlglot.tokens import Token, TokenType
 
 from src.core.constants import SCHEMA_COLUMNS
 from src.core.errors import UnsafeSQLError
 from src.core.schemas import TenantID
-from src.core.sql_growth import check_growth, derived_selects
 from src.core.sql_parser import (
     ALLOWED_CAST_TYPES,
     ALLOWED_FUNCTIONS,
+    ALLOWED_NODES,
+    KEYWORDS,
+    NODE_ARGS,
     NOT_PLAIN_SELECT,
     POSTGRES,
     SelectParser,
@@ -32,63 +34,18 @@ __all__ = ["ALLOWED_CAST_TYPES", "ALLOWED_FUNCTIONS", "ALLOWED_NODES", "ROW_LIMI
 
 ROW_LIMIT = 100
 
-# The syntax a statement may use: each node class it may be read into, with the only arguments that node may
-# carry. Whatever else sqlglot can read is refused.
-_NODE_ARGS = {
-    # Clauses
-    exp.Select: "expressions distinct from_ joins where group having windows order limit offset",
-    exp.Distinct: "expressions on",
-    **dict.fromkeys((exp.From, exp.TableAlias, exp.Where, exp.Having), "this"),
-    exp.Join: "this on using side kind method",
-    exp.Table: "this alias joins",
-    exp.Subquery: "this alias joins",
-    exp.Group: "expressions",
-    exp.Order: "expressions",
-    exp.Ordered: "this desc nulls_first",
-    exp.Limit: "expression",
-    exp.Offset: "expression",
-    exp.Fetch: "direction count limit_options",
-    exp.LimitOptions: "rows with_ties",
-    # Names and values
-    exp.Alias: "this alias",
-    exp.Column: "this table",
-    exp.Identifier: "this quoted",
-    exp.Literal: "this is_string",
-    **dict.fromkeys((exp.RawString, exp.UnicodeString, exp.Boolean, exp.Var), "this"),
-    **dict.fromkeys((exp.Star, exp.Null), ""),
-    # Operators and other expressions
-    **dict.fromkeys((exp.And, exp.Or, exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE), "this expression"),
-    **dict.fromkeys((exp.NullSafeEQ, exp.NullSafeNEQ, exp.Escape), "this expression"),
-    **dict.fromkeys((exp.Add, exp.Sub, exp.Mul, exp.Mod), "this expression"),
-    **dict.fromkeys((exp.Not, exp.Neg, exp.Paren, exp.Exists, exp.Any, exp.All), "this"),
-    **dict.fromkeys((exp.Like, exp.ILike, exp.Is), "this expression negate"),
-    exp.Div: "this expression typed",
-    exp.DPipe: "this expression safe",
-    exp.Between: "this low high",
-    exp.In: "this expressions query",
-    exp.Tuple: "expressions",
-    exp.Case: "this ifs default",
-    exp.If: "this true",
-    exp.Cast: "this to",
-    exp.DataType: "this expressions",
-    exp.DataTypeParam: "this",
-    # Allowed functions and the window they may run over
-    **dict.fromkeys((exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Lower, exp.Upper), "this"),
-    exp.Count: "this big_int",
-    exp.Round: "this decimals",
-    exp.Coalesce: "this expressions",
-    exp.TimestampTrunc: "this unit zone",
-    exp.Extract: "this expression",
-    exp.Filter: "this expression",
-    exp.Window: "this partition_by order spec over alias",
-    exp.WindowSpec: "kind start start_side end end_side",
-}
-ALLOWED_NODES = frozenset(_NODE_ARGS)
-# The words sqlglot keeps as plain text in a join, a window or a FETCH.
-_KEYWORDS = frozenset(
-    "INNER OUTER CROSS LEFT RIGHT FULL NATURAL OVER ROWS RANGE GROUPS UNBOUNDED PRECEDING FOLLOWING"
-    " FIRST NEXT".split()
-) | {"CURRENT ROW"}
+# The largest statement the guard reads, checked before sqlglot's parser sees it.
+MAX_SQL_CHARS = 2000
+MAX_BRACKET_DEPTH = 10
+MAX_TOKENS = 600
+MAX_NUMBER_DIGITS = 30
+# What a statement may hold, checked before its names are looked up.
+MAX_SELECTS = 6
+MAX_DERIVED_DEPTH = 2
+
+_OPENING = frozenset({TokenType.L_PAREN, TokenType.L_BRACKET, TokenType.L_BRACE})
+_CLOSING = frozenset({TokenType.R_PAREN, TokenType.R_BRACKET, TokenType.R_BRACE})
+
 _MAX_NAME_BYTES = 63
 
 _CAST_TYPES = frozenset(exp.DataType.build(name, dialect=POSTGRES).this for name in ALLOWED_CAST_TYPES)
@@ -102,6 +59,12 @@ _FUNCTION_REFUSED = "The query calls a function that is not allowed."
 _CAST_REFUSED = "The query casts to a type that is not allowed."
 _SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
 _TOO_DEEP = "The query is nested too deeply to check."
+_TOO_LONG = f"The query is longer than {MAX_SQL_CHARS} characters."
+_TOO_MANY_TOKENS = f"The query has more than {MAX_TOKENS} words and symbols."
+_BRACKETS_TOO_DEEP = "The brackets of the query are nested too deeply."
+_NUMBER_REFUSED = "The query has a number that is too long or in exponent form."
+_TOO_MANY_SELECTS = f"The query has more than {MAX_SELECTS} SELECTs."
+_DERIVED_TOO_DEEP = f"The query nests more than {MAX_DERIVED_DEPTH} subqueries in FROM."
 
 
 def guard_sql(sql: str, tenant_id: TenantID) -> str:
@@ -128,8 +91,10 @@ def _sqlglot_call() -> Iterator[None]:
 
 
 def _guarded_text(sql: str, tenant_id: TenantID) -> str:
-    tree = _checked_select(sql)
-    check_growth(tree)
+    tokens = _small_tokens(sql)
+    parsed = _parse_one_select(sql, tokens)
+    _check_nesting(parsed)
+    tree = _checked_select(parsed)
     filtered = _filter_tables(tree, tenant_id)
     limit = _row_limit(filtered)
     # Every identifier goes out quoted, so a name sqlglot read as a column (user, current_role) can never run
@@ -140,8 +105,49 @@ def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     _check_sendable(text)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
-    _check_rewrite(_checked_select(text), tenant_id, limit)
+    _check_rewrite(_checked_select(_parse_one_select(text, _tokens(text))), tenant_id, limit)
     return text
+
+
+def _tokens(sql: str) -> list[Token]:
+    try:
+        return POSTGRES.tokenize(sql)
+    except SqlglotError:
+        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
+
+
+def _small_tokens(sql: str) -> list[Token]:
+    """The tokens of `sql`, which is refused when it is too large for a clinician's question."""
+    if len(sql) > MAX_SQL_CHARS:
+        raise UnsafeSQLError(_TOO_LONG)
+    tokens = _tokens(sql)
+    depth = 0
+    for token in tokens:
+        if token.token_type in _OPENING:
+            depth += 1
+            if depth > MAX_BRACKET_DEPTH:
+                raise UnsafeSQLError(_BRACKETS_TOO_DEEP)
+        elif token.token_type in _CLOSING:
+            depth = max(0, depth - 1)
+    if len(tokens) > MAX_TOKENS:
+        raise UnsafeSQLError(_TOO_MANY_TOKENS)
+    for number in (token.text for token in tokens if token.token_type == TokenType.NUMBER):
+        if "e" in number.lower() or sum(map(str.isdigit, number)) > MAX_NUMBER_DIGITS:
+            raise UnsafeSQLError(_NUMBER_REFUSED)
+    return tokens
+
+
+def _check_nesting(tree: exp.Select) -> None:
+    if sum(1 for _ in tree.find_all(exp.Select)) > MAX_SELECTS:
+        raise UnsafeSQLError(_TOO_MANY_SELECTS)
+    derived = {id(select): select for select in _derived_selects(tree)}
+    for select in derived.values():
+        depth = 0
+        while select:
+            depth += id(select) in derived
+            select = select.parent_select
+        if depth > MAX_DERIVED_DEPTH:
+            raise UnsafeSQLError(_DERIVED_TOO_DEEP)
 
 
 def _check_sendable(text: str) -> None:
@@ -154,8 +160,7 @@ def _check_sendable(text: str) -> None:
         raise UnsafeSQLError(_NOT_ONE_STATEMENT)
 
 
-def _checked_select(sql: str) -> exp.Select:
-    tree = _parse_one_select(sql)
+def _checked_select(tree: exp.Select) -> exp.Select:
     _check_plain_select(tree)
     _check_tables(tree)
     _check_functions(tree)
@@ -178,12 +183,8 @@ def _check_rewrite(written: exp.Select, tenant_id: TenantID, limit: int) -> None
         raise UnsafeSQLError(_NOT_ONE_STATEMENT)
 
 
-def _parse_one_select(sql: str) -> exp.Select:
+def _parse_one_select(sql: str, tokens: list[Token]) -> exp.Select:
     """One statement, at most one `;` and only at its end, starting with SELECT; unquoted names folded."""
-    try:
-        tokens = POSTGRES.tokenize(sql)
-    except SqlglotError:
-        raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
     semicolons = [i for i, token in enumerate(tokens) if token.token_type == TokenType.SEMICOLON]
     if not tokens or semicolons not in ([], [len(tokens) - 1]):
         raise UnsafeSQLError(_NOT_ONE_STATEMENT)
@@ -239,7 +240,7 @@ def _check_syntax(tree: exp.Select) -> None:
             if value is None or value is False or value == []:
                 continue
             values = value if isinstance(value, list) else [value]
-            if key not in _NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
+            if key not in NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
                 raise UnsafeSQLError(_SYNTAX_REFUSED)
 
 
@@ -254,7 +255,7 @@ def _is_expected(node: exp.Expr, value: object) -> bool:
     if isinstance(node, exp.Var):  # a date part, or ALL in LIMIT ALL
         in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
         return in_place and isinstance(value, str) and value.isidentifier()
-    return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in _KEYWORDS)
+    return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in KEYWORDS)
 
 
 def _check_raw_text(tree: exp.Select) -> None:
@@ -290,13 +291,23 @@ def _check_columns(tree: exp.Select) -> None:
     _check_alias_scopes(qualified)
 
 
+def _derived_selects(tree: exp.Select) -> Iterator[exp.Select]:
+    """The subqueries in FROM, at any depth; one may stand in more than one pair of parentheses."""
+    for clause in tree.find_all(exp.From, exp.Join):
+        source = clause.this
+        while isinstance(source, exp.Subquery):
+            source = source.this
+        if isinstance(source, exp.Select):
+            yield source
+
+
 def _check_derived_tables(tree: exp.Select) -> None:
     """A subquery in FROM gives each column a name Postgres gives it too: a column's own, `*` or an alias.
 
     sqlglot names other columns in its own way ('x' is x, count(*) is _col_0) and takes the alias of a star,
     which Postgres drops. Postgres has no such column and runs s.x as the function call x(s).
     """
-    for select in derived_selects(tree):
+    for select in _derived_selects(tree):
         if not all(map(_has_known_name, select.expressions)):
             raise UnsafeSQLError(_COLUMN_REFUSED)
 
