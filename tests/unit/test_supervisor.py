@@ -59,6 +59,16 @@ def test_the_steps_run_in_order_each_started_then_done(question, patient_id, ste
     assert result.events == events
 
 
+def test_the_latency_of_a_step_is_its_time_in_milliseconds(monkeypatch):
+    readings = iter([10.0, 10.25, 20.0, 20.5, 30.0, 30.0, 40.0, 41.0, 50.0, 52.0])
+    monkeypatch.setattr("src.pipeline.supervisor.perf_counter", lambda: next(readings))
+
+    events, _ = ran()
+
+    ended = [(event.step, event.latency_ms) for event in events if event.status != "started"]
+    assert ended == list(zip(BASE, [250.0, 500.0, 0.0, 1000.0, 2000.0], strict=True))
+
+
 @pytest.mark.parametrize("tenant", ["Clinic_A", "Clinic_B"])
 @pytest.mark.parametrize("mode", ["CLOUD_NIM", "AIRGAPPED_LOCAL"])
 def test_every_item_carries_the_contexts_trace_tenant_and_mode(tenant, mode):
