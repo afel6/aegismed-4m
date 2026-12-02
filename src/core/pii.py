@@ -4,6 +4,7 @@ import logging
 import re
 import unicodedata
 from collections.abc import Callable, Iterator, Sequence
+from itertools import batched, chain
 
 from src.core.errors import LLMUnavailableError
 from src.core.ports import LLMClient
@@ -14,22 +15,17 @@ log = logging.getLogger(__name__)
 _EMAIL = re.compile(r"(?<![^\s@<>()\[\],;:\"])[^\s@<>()\[\],;:\"]++@[\w-]+(?:\.[\w-]+)+")
 _ID = re.compile(r"(?<!\d)\d{11}(?!\d)")
 
-# Up to three separators may stand between two groups of a phone number.
-_SEP = r"[ \t\u00a0\u202f.\-\u2010-\u2015/()]{0,3}"
-_PHONE_FORMS = (
-    rf"(?:\+|00)?90{_SEP}(?:0{_SEP})?[2-9]\d{{2}}(?:{_SEP}\d){{7}}",  # Turkey's country code
-    rf"\(?0[ \t (\-]{{0,2}}[2-9]\d{{2}}(?:{_SEP}\d){{7}}",  # trunk 0 and ten digits
-    rf"\(?5\d{{2}}{_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",  # a mobile number without the 0
-    rf"\([2-9]\d{{2}}\){_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",  # an area code in parentheses
-    r"[2-9]\d{9}",  # ten digits in one piece
-    # a dot after the trunk 0, then groups: "0.212 555 12 34"
-    rf"\(?0\.[2-9]\d{{2}}(?!\d){_SEP}\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{2}}",
-    # another country's number: eight digits or more after the prefix, "(0)" may follow the country code.
-    # A separator may follow 00, but not where 00 ends a time or a decimal ("08:00 120 80 72 98").
-    rf"(?:\+\(?|00(?:(?<!\d[:.,]00){_SEP})?)(?=(?:{_SEP}\d){{8}})[1-9]\d{{0,2}}"
-    rf"(?:{_SEP}\(0\))?{_SEP}\d{{1,4}}(?:{_SEP}\d{{2,4}}){{2,4}}",
+# A phone number is a whole run of digits and these separators.
+_SPACES = r"\s\u200b\u2060\ufeff"
+_DASHES = (
+    r"\-\u00ad\u058a\u05be\u1400\u1806\u2010-\u2015\u2043\u2053\u2212\u2e17\u2e1a\u2e3a\u2e3b\u2e40\u2e5d"
+    r"\u301c\u3030\u30a0\ufe31\ufe32\ufe58\ufe63\uff0d\U00010ead"
 )
-_PHONE = re.compile(rf"(?<!\d)(?:{'|'.join(_PHONE_FORMS)})(?!\d)")
+_RUN = re.compile(rf"(?:[\d{_SPACES}{_DASHES}./()+]|,(?=\d))++")
+_PREFIX = re.compile(r"(?<!\d)(?:\+|00)")
+_NUMBER = re.compile(r"(?:[+(]\D*)?\d(?:.*\d)?", re.DOTALL)  # a run without the separators around it
+_MIN_DIGITS = 10
+_MIN_PREFIXED_DIGITS = 8
 
 # I, İ, ı and i are one letter. A lower-cased İ can also arrive as i and this combining dot.
 _I_FORMS = "Iİıi"
@@ -104,10 +100,38 @@ def _replace(text: str, names: re.Pattern[str] | None) -> str:
 
 def _finds(text: str, names: re.Pattern[str] | None) -> Iterator[tuple[int, int, str]]:
     yield from ((*found.span(), "[EMAIL]") for found in _EMAIL.finditer(text))
-    yield from ((*found.span(), "[ID]") for found in _ID.finditer(text) if _is_turkish_id(found.group()))
-    yield from ((*found.span(), "[PHONE]") for found in _PHONE.finditer(text))
+    yield from ((*span, "[ID]") for span in _turkish_ids(text, 0, len(text)))
+    yield from ((*span, "[PHONE]") for span in _phones(text))
     if names:
         yield from ((*found.span(), "[NAME]") for found in names.finditer(_fold(text)))
+
+
+def _phones(text: str) -> Iterator[tuple[int, int]]:
+    """Every run that is a phone number, whole, but for the Turkish ids in it.
+
+    Accepted cost: a long series of lab values, or dates and values side by side, is such a run too.
+    """
+    for run in _RUN.finditer(text):
+        if _is_phone(run.group()):
+            ids = _turkish_ids(text, *run.span())
+            for start, stop in batched([run.start(), *chain.from_iterable(ids), run.end()], 2):
+                if _digits(text[start:stop]):
+                    yield _NUMBER.search(text, start, stop).span()
+
+
+def _is_phone(run: str) -> bool:
+    """Ten digits or more, or eight or more from the first '+' or '00' at its start or after a separator."""
+    prefix = _PREFIX.search(run)
+    prefixed = _digits(run[prefix.start() :]) if prefix else 0
+    return _digits(run) >= _MIN_DIGITS or prefixed >= _MIN_PREFIXED_DIGITS
+
+
+def _digits(text: str) -> int:
+    return sum(map(str.isdecimal, text))
+
+
+def _turkish_ids(text: str, start: int, stop: int) -> Iterator[tuple[int, int]]:
+    return (found.span() for found in _ID.finditer(text, start, stop) if _is_turkish_id(found.group()))
 
 
 def _is_turkish_id(number: str) -> bool:

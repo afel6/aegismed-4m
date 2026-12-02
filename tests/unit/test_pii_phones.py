@@ -1,0 +1,261 @@
+import json
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+import pytest
+from model_server import HANG_S
+
+from src.core.pii import Redactor
+from src.core.testing import make_ctx
+
+REPO = Path(__file__).resolve().parents[2]
+VALID_ID = "10000000146"
+PHONE = "+90 532 123 45 67"
+MAX_RUN_S = 1.0  # processor time for a run of 100,000 characters
+
+
+def redact(text):
+    return Redactor(lambda _: ()).redact(make_ctx("Clinic_A", "CLOUD_NIM"), text)
+
+
+# --- what is a phone number ---
+
+
+@pytest.mark.parametrize(
+    "phone",
+    [
+        PHONE,
+        "+905321234567",
+        "+90 (532) 123 45 67",
+        "0090 532 123 45 67",
+        "90 532 123 45 67",
+        "05321234567",
+        "0532 123 45 67",
+        "0532-123-45-67",
+        "0532.123.45.67",
+        "0532,123,45,67",
+        "0 532 123 45 67",
+        "0(532) 123 45 67",
+        "0212 555 12 34",
+        "0850 222 0 123",
+        "+90 444 0 123",
+        "5321234567",
+        "532 123 45 67",
+        "212 555 12 34",
+        "2125551234",
+        "(212) 555 12 34",
+        "+1 415 555 2671",
+        "+44 20 7946 0958",
+        "+4930123456",
+        "+4930 1234567-0",
+        "+33 6 12 34 56 78",
+        "+ 33 6 12 34 56 78",
+        "+33 (0)6 12 34 56 78",
+        "+49 (0)30 123456",
+        "+44 (0)20 7946 0958",
+        "+31 6 12345678",
+        "+32 2 123 45 67",
+        "+46 8 123 456 78",
+        "+61 4 1234 5678",
+        "+966 5 1234 5678",
+        "+971 4 123 4567",
+        "+43 1 12345678",
+        "+43 1 123 45 67 8",
+        "+81 3 1234 5678",
+        "0033 6 12 34 56 78",
+        "00 33 6 12 34 56 78",
+        "00(33) 6 12 34 56 78",
+        "00 (33) 6 12 34 56 78",
+        "(00 33) 6 12 34 56 78",
+        "+(33) 6 12 34 56 78",
+        "0.212.555.12.34",
+        "0.212 555 12 34",
+        "0. 212 555 12 34",
+        "0.212.555 12 34",
+        "0.212-555-12-34",
+        "0.212.5551234",
+        "0.212.555.1234",
+        "0.850 222 0 123",
+        "(0.212) 555 12 34",
+        "0/212 555 12 34",
+        "0/212/555 12 34",
+        "(0/212) 555 12 34",
+        "0 - 212 555 12 34",
+        "0 \u2013 212 555 12 34",
+        "0\u2013212 555 12 34",
+        "0\u2011212\u2011555\u201112\u201134",
+        "0\u202f212 555 12 34",
+        "+90\u00a0532\u202f123\u00a045\u00a067",
+        "0532\u2010123\u201145\u201367",
+        "0532\n123 45\r\n67",
+    ],
+)
+def test_phone_number_is_replaced(phone):
+    assert redact(f"Call {phone} today") == "Call [PHONE] today"
+
+
+@pytest.mark.parametrize(
+    "text, replaced",
+    [
+        ("123 456 7890", "[PHONE]"),  # ten digits
+        ("123 456 789", "123 456 789"),
+        ("+677 12345", "[PHONE]"),  # eight digits from the plus
+        ("+677 1234", "+677 1234"),
+        ("00 12 34 56", "[PHONE]"),  # eight digits from the 00
+        ("00 12 34 5", "00 12 34 5"),
+        ("(+677) 12345", "[PHONE]"),  # after a separator
+        ("5 +677 12345", "[PHONE]"),
+        ("2. +677 12345", "[PHONE]"),
+        ("5 +677 1234", "5 +677 1234"),  # eight digits, seven of them from the plus
+        ("5 00 12 34 56", "[PHONE]"),
+        ("10 000 000", "10 000 000"),  # eight digits, six of them from the 00
+        ("Protein 2+ 120/80 98.6", "Protein 2+ 120/80 98.6"),  # a plus after a digit is no prefix
+    ],
+)
+def test_ten_digits_or_eight_after_a_prefix_are_a_phone_number(text, replaced):
+    assert redact(text) == replaced
+
+
+def test_every_space_and_dash_is_a_separator():
+    spaces = [char for char in map(chr, range(sys.maxunicode + 1)) if char.isspace()]
+    dashes = [char for char in map(chr, range(sys.maxunicode + 1)) if unicodedata.category(char) == "Pd"]
+    without_width = ["\u200b", "\u2060", "\ufeff"]
+    other_dashes = ["\u00ad", "\u2043", "\u2053", "\u2212"]
+
+    for char in [*spaces, *without_width, *dashes, *other_dashes]:
+        assert redact(f"Tel: 0{char}212{char}555 12 34.") == "Tel: [PHONE].", ascii(char)
+
+
+# --- the whole run goes, and only the run ---
+
+
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        "00 90 212 555 12 34 / 0532 123 45 67",
+        "00 49 30 1234 5678 / 0212 555 12 34",
+        "00 49 30 12345678 / 0532 123 45 67",
+        "00 1 415 555 2671 / 0532 123 45 67",
+        "+44 20 7946 0958 / 0532 123 45 67",
+        "+49 30 12345678 / 0532 123 45 67",
+        "0532 123 45 67 - 0212 555 12 34",
+        "0532 123 45 67,0212 555 12 34",
+        "0532 123 45 67\n0212 555 12 34",
+        "0.850 120 0532 123 45 67",
+        "00 12345678 0532 123 45 67",
+    ],
+)
+def test_several_numbers_in_one_run_leave_no_digit(numbers):
+    assert redact(f"Tel: {numbers}.") == "Tel: [PHONE]."
+
+
+@pytest.mark.parametrize(
+    "text, replaced",
+    [
+        ("Tel:0033 6 12 34 56 78", "Tel:[PHONE]"),
+        ("Tel:00 33 6 12 34 56 78", "Tel:[PHONE]"),
+        ("Tel2:00 33 6 12 34 56 78", "Tel2:[PHONE]"),
+        ("7,0033 6 12 34 56 78", "[PHONE]"),
+        ("5,00 33 6 12 34 56 78", "[PHONE]"),
+        (f"{PHONE}, 12 yaşında", "[PHONE], 12 yaşında"),  # a comma before a space ends the run
+        (f"{PHONE} 12 yaşında", "[PHONE] yaşında"),
+        ("0.212 555 12 34, 12 yaşında", "[PHONE], 12 yaşında"),
+        ("00 33 6 12 34 56 78 (ev) 12", "[PHONE] (ev) 12"),
+        ("0532 123 45 67\n\nHbA1c 7.2", "[PHONE]\n\nHbA1c 7.2"),
+        ("0532 123 45 67'yi ara", "[PHONE]'yi ara"),
+        ("Ara: - 0532 123 45 67 - .", "Ara: - [PHONE] - ."),
+    ],
+)
+def test_text_around_a_run_stays(text, replaced):
+    assert redact(text) == replaced
+
+
+@pytest.mark.parametrize(
+    "text, replaced",
+    [
+        (f"{VALID_ID} {PHONE}", "[ID] [PHONE]"),
+        (f"{PHONE} {VALID_ID}", "[PHONE] [ID]"),
+        (f"{VALID_ID} / (({VALID_ID}))", "[ID] / (([ID]))"),
+        (f"5 {VALID_ID} 120/80", "[PHONE] [ID] [PHONE]"),  # the rest of a run with ten digits or more
+        (f"+49 {VALID_ID}", "[PHONE] [ID]"),
+    ],
+)
+def test_a_turkish_id_in_a_run_keeps_its_label(text, replaced):
+    assert redact(text) == replaced
+
+
+# --- clinical text ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Why is patient A-0001 at risk of readmission?",
+        "A-12345 and A-0002",
+        "B-PROT-01",
+        "Admitted 2026-11-20, discharged 2026-12-01.",
+        "20.11.2026",
+        "20/11/2026",
+        "14:30",
+        "08:00-09:30",
+        "BP 120/80, HbA1c 7.2 %, WBC 4.0-11.0 10^3/uL",
+        "Glucose 210 180 95",
+        "0.250 0.300 8",
+        "+2 10 20 30",
+        "0.6, 0.9, 1.2, 1.3, 1.1, 1.0",
+        "ICD E11.9, 1000000 units, 1-800 mg",
+        "Metformin 2x1000 mg, 10.000.000 IU",
+    ],
+)
+def test_clinical_text_stays_as_it_is(text):
+    assert redact(text) == text
+
+
+@pytest.mark.parametrize(
+    "text, replaced",
+    [
+        ("Creatinine 0.6 0.9 1.2 1.3 1.1 1.0", "Creatinine [PHONE]"),
+        ("Glucose 210 180 95 88", "Glucose [PHONE]"),
+        ("0.250 0.300 0.45 0.5", "[PHONE]"),
+        ("0.250180 95 88", "[PHONE]"),
+        ("+1.5 2.5 3.5 4.5", "[PHONE]"),
+        ("Na+ 140 138 142 139", "Na[PHONE]"),
+        ("08:00 120 80 72 98", "08:[PHONE]"),
+        ("08.00 120 80 72 98", "[PHONE]"),
+        ("8,00 120 80 72 98", "[PHONE]"),
+        ("20.11.2026 14:30", "[PHONE]:30"),  # a date and the hour after it: ten digits
+        ("A-0001 2026-11-20", "A-[PHONE]"),
+    ],
+)
+def test_accepted_cost_a_long_series_of_values_becomes_a_phone_label(text, replaced):
+    assert redact(text) == replaced
+
+
+# --- time ---
+
+MEASURE = f"""
+import json, time
+from src.core.pii import Redactor
+from src.core.testing import make_ctx
+
+redact = Redactor(lambda _: ()).for_tenant(make_ctx("Clinic_A", "CLOUD_NIM"))
+seconds = []
+for unit in ["1", "1 ", "1,", "+1", "00 ", "(", "+", ",", " ", "(1)", "{VALID_ID} ", "{VALID_ID}(("]:
+    text = (unit * 100_000)[:100_000]
+    for run in (text, "12345678" + text, "{VALID_ID}" + text, text + "x"):
+        began = time.process_time()
+        redact(run)
+        seconds.append((ascii(run[:24] + "..." + run[-4:]), time.process_time() - began))
+print(json.dumps(seconds))
+"""
+
+
+def test_a_run_of_100000_characters_takes_under_a_second():
+    command = [sys.executable, "-c", MEASURE]
+
+    child = subprocess.run(command, cwd=REPO, capture_output=True, text=True, timeout=HANG_S, check=True)
+
+    seconds = json.loads(child.stdout)
+    assert seconds and [(run, taken) for run, taken in seconds if taken >= MAX_RUN_S] == []
