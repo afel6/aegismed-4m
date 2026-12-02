@@ -247,6 +247,8 @@ REFUSED = [
     "SELECT round(value, 2, 1) FROM lab_panels",
     "SELECT lower(x => sex) FROM patients",
     "SELECT count(sex, phone) FROM patients",
+    "SELECT count(DISTINCT sex, phone) FROM patients",
+    "SELECT int 5",
     "SELECT value & 1 FROM lab_panels",
     "SELECT taken_at AT TIME ZONE 'UTC' FROM lab_panels",
     "SELECT sex SIMILAR TO 'F' FROM patients",
@@ -312,7 +314,7 @@ def test_a_node_the_guard_does_not_expect_is_refused(node):
         safe_sql._check_syntax(exp.select(node))
 
 
-# Statements of which sqlglot's own parser reads a part twice at each of 40 levels.
+# Statements of which sqlglot itself reads or writes a part twice at each level of nesting.
 READ_TWICE = {
     name: "SELECT " + opening * 40 + "1" + closing * 40
     for name, opening, closing in [
@@ -324,12 +326,14 @@ READ_TWICE = {
         ("enum", "enum(", ")"),
         ("json", "json(", ")"),
         ("object identifier", "regclass(", ")"),
+        ("star", "array * replace(", ")"),
     ]
 } | {
     "quoted type": 'SELECT CAST(1 AS "' + "varchar(" * 40 + "1" + ")" * 40 + '")',
     "limit": "SELECT now() LIMIT (" * 40 + "1" + ")" * 40,
     "offset": "SELECT now() OFFSET (" * 40 + "1" + ")" * 40,
     "join": "SELECT 1 FROM patients" + " JOIN patients" * 40,
+    "distinct": "SELECT " + "count(DISTINCT 1, " * 16 + "1" + ")" * 16,
 }
 
 EXPECT_REFUSAL = """

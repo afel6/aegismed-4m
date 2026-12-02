@@ -218,6 +218,9 @@ def _check_functions(tree: exp.Select) -> None:
     for node in tree.find_all(exp.Func):
         if type(node) not in ALLOWED_NODES:
             raise UnsafeSQLError(_FUNCTION_REFUSED)
+    # Postgres has no count(DISTINCT a, b); sqlglot writes it as a CASE that repeats every argument.
+    if any(len(distinct.expressions) > 1 for distinct in tree.find_all(exp.Distinct)):
+        raise UnsafeSQLError(_FUNCTION_REFUSED)
 
 
 def _check_casts(tree: exp.Select) -> None:

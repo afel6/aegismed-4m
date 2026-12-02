@@ -123,6 +123,9 @@ class SelectParser(POSTGRES.parser_class):
         if allow_identifiers and self._match(TokenType.IDENTIFIER):
             return exp.DataType(this=exp.DType.UNKNOWN)
         parsed = super()._parse_types(check_func=check_func, allow_identifiers=allow_identifiers, **options)
+        if check_func and self._curr.token_type != TokenType.STRING:
+            self._retreat(start)  # a column or a call: only a string makes a type name a typed literal
+            return None
         written = " ".join(token.text.lower() for token in self._tokens[start : self._index])
         if isinstance(parsed, exp.DataType) and _TYPE_SIZE.sub("", written) not in _TYPE_NAMES:
             return exp.DataType(this=exp.DType.UNKNOWN)
