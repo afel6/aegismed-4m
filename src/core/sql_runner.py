@@ -13,6 +13,7 @@ from psycopg.rows import dict_row
 
 from src.core.errors import UnsafeSQLError
 from src.core.ports import RunSQL
+from src.core.rows import CONNECT_TIMEOUT_S
 from src.core.safe_sql import guard_sql
 from src.core.schemas import SQLResult, TenantContext, TenantID
 
@@ -37,7 +38,7 @@ def make_run_sql(database_url: str) -> RunSQL:
 def _rows(database_url: str, tenant_id: TenantID, text: str) -> list[dict[str, Any]]:
     try:
         # Closed without a commit: the transaction only reads.
-        with closing(psycopg.connect(database_url)) as conn:
+        with closing(psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_S)) as conn:
             conn.read_only = True
             cursor = conn.cursor(row_factory=dict_row)
             cursor.execute("SELECT set_config('app.current_tenant', %s, true)", (tenant_id,))

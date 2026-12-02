@@ -102,11 +102,11 @@ def test_every_call_opens_and_closes_its_own_connection(connects, ctx_a, ctx_b):
     run_sql = make_run_sql(DATABASE_URL)
 
     run_sql(ctx_a, SQL)
-    assert connects == [((DATABASE_URL,), {})]
+    assert connects == [((DATABASE_URL,), {"connect_timeout": 5})]
     assert first.closed
 
     run_sql(ctx_b, SQL)
-    assert connects == [((DATABASE_URL,), {})] * 2
+    assert connects == [((DATABASE_URL,), {"connect_timeout": 5})] * 2
     assert second.closed
 
 
