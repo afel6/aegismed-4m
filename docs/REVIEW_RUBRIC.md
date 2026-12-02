@@ -31,13 +31,13 @@ commit, M1 puts the pull request's two files in the index only, deletes `main`'s
 files again:
 
 ```bash
-git restore --source <head sha> --staged eval/results
-rm -f eval/results/readmission_flat.json eval/results/report_tables.md
-python -c "from eval import run_all_benchmarks as r; r.BENCHMARKS['readmission_flat'](); r.write_report_tables(r.RESULTS_DIR, r.RESULTS_DIR / 'report_tables.md')"
+git restore --source <head sha> --staged eval/results &&
+rm -f eval/results/readmission_flat.json eval/results/report_tables.md &&
+python -c "from eval import run_all_benchmarks as r; r.BENCHMARKS['readmission_flat'](); r.write_report_tables(r.RESULTS_DIR, r.RESULTS_DIR / 'report_tables.md')" &&
 git diff --exit-code -- eval/results
 ```
 
-The last command must exit 0 and show no difference; then M1 brings `main` back to a clean tree. Result files of code
+The chain must exit 0 and show no difference; then M1 brings `main` back to a clean tree. Result files of code
 that is not merged cannot be checked this way: they come in a later pull request.
 
 ## Rejected whatever the checks say
