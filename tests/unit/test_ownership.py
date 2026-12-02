@@ -114,6 +114,7 @@ NEVER_OWNED = [
     "eval/__init__.py",
     "eval/baselines/__init__.py",
     *ACCEPTANCE_TEST.values(),
+    "tests/acceptance/test_m8_new.py",
     "tests/acceptance/test_m9_new.py",
     "tests/acceptance/attack_cases.yaml",
     "tests/conftest.py",
