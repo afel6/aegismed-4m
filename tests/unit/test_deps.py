@@ -69,17 +69,16 @@ def test_a_module_that_cannot_be_imported_leaves_its_part_none(environment, modu
     assert getattr(built(), part) is None
 
 
-def test_the_retrieval_gets_the_configured_qdrant_and_the_embedder_and_calls_nobody(environment):
+def test_the_retrieval_gets_the_configured_qdrant_which_is_not_called_yet(environment):
     environment.setenv("QDRANT_URL", "http://qdrant.invalid:6399")
     made = []
-    environment.setattr(
-        "src.rag.tenant_rag.TenantRAG", lambda client, embedder: made.append((client, embedder)) or "rag"
-    )
-    environment.setattr("socket.getaddrinfo", lambda *_, **__: pytest.fail("a server was called"))
+    environment.setattr("qdrant_client.QdrantClient", lambda **options: options)
+    environment.setattr("src.rag.tenant_rag.TenantRAG", lambda *parts: made.append(parts) or "rag")
 
     assert built().rag == "rag"
-    ((client, embedder),) = made
-    assert "qdrant.invalid" in client._client.rest_uri and embedder.dim == 384
+    ((options, embedder),) = made
+    assert options == {"url": "http://qdrant.invalid:6399", "timeout": 10, "check_compatibility": False}
+    assert embedder.dim == 384
 
 
 def test_the_weights_of_the_models_folder_make_the_predictor(environment, tmp_path):

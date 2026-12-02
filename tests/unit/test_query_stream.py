@@ -222,10 +222,11 @@ def test_no_log_line_holds_a_question_an_answer_or_a_row(caplog, capfd):
 
 
 class Call:
-    """One request to the app without a server, so that its body can be seen while it is sent."""
+    """One request to the app without a server, so that its body can be seen while it is sent. A client that
+    `reads_until` a text takes nothing after it."""
 
-    def __init__(self, app, path, body=None):
-        self._app, self._path = app, path
+    def __init__(self, app, path, body=None, reads_until=None):
+        self._app, self._path, self._reads_until = app, path, reads_until
         self._body = b"" if body is None else json.dumps(body).encode()
         self._read = False
         self.gone = asyncio.Event()
@@ -258,6 +259,8 @@ class Call:
         async with self.came:
             self.sent.append(message)
             self.came.notify_all()
+        if self._reads_until and self._reads_until in self.text():
+            await asyncio.Event().wait()
 
     def text(self):
         return b"".join(message.get("body", b"") for message in self.sent).decode()
@@ -286,7 +289,7 @@ def test_an_event_is_sent_as_it_happens_and_other_requests_are_answered_meanwhil
         await call.until(RAG_STARTED)
         await asyncio.wait_for(health.run(), HANG_S)
         assert health.sent[0]["status"] == 200
-        assert '"ANSWER"' not in call.text() and not running.done()
+        assert '"ANSWER"' not in call.text() and not running.done() and not gate.expired
         gate.open()
         await asyncio.wait_for(running, HANG_S)
         return call
@@ -297,19 +300,21 @@ def test_an_event_is_sent_as_it_happens_and_other_requests_are_answered_meanwhil
     assert call.sent[-1] == {"type": "http.response.body", "body": b"", "more_body": False}
 
 
-@pytest.mark.parametrize("gone_at", ["while a step runs", "between two steps"])
-def test_a_client_that_goes_away_leaves_no_step_and_no_thread_running(gone_at):
+@pytest.mark.parametrize("step_goes_on, reads_until", [(True, None), (False, None), (True, RAG_STARTED)])
+def test_a_client_that_goes_away_leaves_no_step_and_no_thread_running(step_goes_on, reads_until):
     llm = FakeLLM(["never asked"])
     app, gate = held_at_retrieval(llm)
 
     async def scenario():
-        call, health = Call(app, "/api/query", {"question": QUESTION}), Call(app, "/api/health")
+        call = Call(app, "/api/query", {"question": QUESTION}, reads_until)
+        health = Call(app, "/api/health")
         running = asyncio.create_task(call.run())
         await call.until(RAG_STARTED)
         call.gone.set()
-        if gone_at == "while a step runs":
+        await asyncio.sleep(0)
+        if step_goes_on:
             await asyncio.wait_for(health.run(), HANG_S)  # waiting for the step blocks no other request
-            assert not running.done()
+            assert not running.done() and not gate.expired
         gate.open()
         await asyncio.wait_for(running, HANG_S)
         # The threads of the thread pool stay for later requests; those of the run are gone.

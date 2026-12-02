@@ -1,6 +1,7 @@
 from contextlib import closing
 
 import pytest
+from model_server import HANG_S
 from pipeline_fakes import (
     ANALYTIC,
     CTX,
@@ -90,7 +91,7 @@ def test_a_step_is_started_before_its_call_returns(step, monkeypatch):
     while (step, "started") not in seen:
         event = next(items)  # the stream would never get here if the step had to end first
         seen.append((event.step, event.status))
-    assert gate.entered.wait(60)
+    assert gate.entered.wait(HANG_S) and not gate.expired
     gate.open()
     rest = list(items)
 

@@ -58,15 +58,16 @@ class Part:
 
 
 class Gate:
-    """A call that stops in `wait` until `open`; `entered` is set once it is there."""
+    """A call that stops in `wait` until `open`; `entered` is set once it is there. `expired` says that nobody
+    opened it: what was to happen while the call waited did not."""
 
     def __init__(self):
         self.entered, self._opened = Event(), Event()
+        self.expired = False
 
     def wait(self, *_, **__):
         self.entered.set()
-        if not self._opened.wait(HANG_S):
-            raise AssertionError("the gate was never opened")
+        self.expired = not self._opened.wait(HANG_S)
 
     def open(self):
         self._opened.set()
