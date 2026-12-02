@@ -57,6 +57,10 @@ def test_any_other_header_is_a_tenant_error(header):
         ("Clinic_A", "A-0001 and B-0002"),
         ("Clinic_A", "9B-0001"),
         ("Clinic_A", "A-0001B-0002"),
+        ("Clinic_A", "²B-0001"),
+        ("Clinic_A", "①B-0001"),
+        ("Clinic_A", "½B-0001"),
+        ("Clinic_A", "ⅫB-0001"),
         ("Clinic_A", "first line\nB-0001"),
     ],
 )
