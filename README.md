@@ -135,8 +135,8 @@ Without containers, with Postgres and Qdrant up and `.env` in place, each in its
 - **A port is taken** (5432, 6333, 8000 or 8501): stop the other program, or publish ours elsewhere with a
   `docker-compose.override.yml`, for example `ports: !override ["127.0.0.1:8010:8000"]` under `services: api:`.
 - **`"models_loaded": false`**: Ollama is not running or has no `qwen2.5:3b`. Start it and run `ollama pull qwen2.5:3b`.
-  On Linux it listens on 127.0.0.1 only, which a container cannot reach: start it with `OLLAMA_HOST=172.17.0.1` (Docker's
-  bridge address; `ollama pull` needs it too).
+  On Linux it listens on 127.0.0.1 only, which a container cannot reach: start it with `OLLAMA_HOST=172.17.0.1` (the
+  address of Docker's bridge by default; `ollama pull` needs it too).
 - **The first start is slow**: it builds the image (PyTorch is most of it), downloads, indexes about 1000 documents on
   the CPU and trains two models. The gateway and the UI come up only after that; `docker compose logs -f bootstrap`
   shows where it is.
