@@ -231,16 +231,17 @@ def _check_columns(tree: exp.Select) -> None:
                 dialect=POSTGRES,
                 expand_alias_refs=False,
                 validate_qualify_columns=False,
+                quote_identifiers=False,
             )
-            _drop_output_aliases(qualified)
+            nodes = list(qualified.walk())
+            columns = _drop_output_aliases([node for node in nodes if isinstance(node, exp.Column)])
             validate_qualify_columns(qualified)
         except SqlglotError:
             raise UnsafeSQLError(_COLUMN_REFUSED) from None
-    if qualified.find(exp.TableColumn):  # a whole row
+    whole_row = any(isinstance(node, exp.TableColumn) for node in nodes)
+    if whole_row or not all(column.table for column in columns):
         raise UnsafeSQLError(_COLUMN_REFUSED)
-    if not all(column.table for column in qualified.find_all(exp.Column)):
-        raise UnsafeSQLError(_COLUMN_REFUSED)
-    _check_alias_scopes(qualified)
+    _check_alias_scopes(columns, [node for node in nodes if isinstance(node, (exp.Table, exp.Subquery))])
 
 
 def _names_copy(tree: exp.Select) -> exp.Select:
@@ -264,12 +265,17 @@ def _names_copy(tree: exp.Select) -> exp.Select:
     return copy
 
 
-def _drop_output_aliases(qualified: exp.Select) -> None:
-    for column in list(qualified.find_all(exp.Column)):
+def _drop_output_aliases(columns: list[exp.Column]) -> list[exp.Column]:
+    """The columns but for the output aliases, which are taken out of the statement."""
+    kept = []
+    for column in columns:
         select = column.parent_select
         in_place = not column.table and _clause(column, select) in ("group", "order", "distinct")
         if in_place and column.name in select.named_selects:
             column.replace(exp.null())
+        else:
+            kept.append(column)
+    return kept
 
 
 def _clause(node: exp.Expr, select: exp.Select) -> str:
@@ -306,16 +312,15 @@ def _has_known_name(column: exp.Expr) -> bool:
     return isinstance(column, (exp.Column, exp.Star))
 
 
-def _check_alias_scopes(qualified: exp.Select) -> None:
+def _check_alias_scopes(columns: list[exp.Column], items: list[exp.Expr]) -> None:
     """A name that only a subquery has must be a column of every FROM item its qualifier could mean.
 
     sqlglot and Postgres do not see the same FROM items in JOIN ... ON and in a derived table. An alias used
     again in a SELECT further out may then mean either item, and Postgres calls a function for a name the item
     does not have. The columns of the four tables are not names of functions.
     """
-    items = list(qualified.find_all(exp.Table, exp.Subquery))
-    for column in qualified.find_all(exp.Column):
-        if column.table and not column.is_star and column.name not in _TABLE_COLUMNS:
+    for column in columns:
+        if not column.is_star and column.name not in _TABLE_COLUMNS:
             _check_alias_scope(column, items)
 
 

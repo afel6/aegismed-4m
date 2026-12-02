@@ -151,7 +151,7 @@ def _growing(innermost, column="s.x", tail=""):
 
     def make(n):
         sql = innermost(n)
-        for _ in range(2):
+        for _ in range(9):
             sql = f"SELECT {_sum(column, n)} AS x FROM ({sql}) s{tail}"
         return sql
 
@@ -282,7 +282,7 @@ def _shapes():
     )
 
 
-# Processor time, and the best of three runs: other work on the machine can slow a single one down.
+# Processor time, and the best of up to ten runs: other work on the machine can slow a single one down.
 TIME_EACH = """
 import json, sys, time
 from src.core.errors import UnsafeSQLError
@@ -300,7 +300,7 @@ times = {}
 for name, sql in json.load(sys.stdin):
     print(name, file=sys.stderr, flush=True)
     times[name] = seconds(sql)
-    for _ in range(2):
+    for _ in range(9):
         if times[name] >= 1:
             times[name] = min(times[name], seconds(sql))
 print(json.dumps(times))
