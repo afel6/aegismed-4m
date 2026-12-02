@@ -367,7 +367,8 @@ def test_ready_when_every_model_of_the_mode_is_listed(router, nim, ollama, mode,
     asked.body = models(*listed)
 
     assert router.ready(mode) is ready
-    assert [request["path"] for request in asked.requests] == ["/v1/models"]
+    assert router.ready(mode, vision=False) is (ready or listed == ["nim/chat"])
+    assert [request["path"] for request in asked.requests] == ["/v1/models"] * 2
     assert other.requests == []
 
 
