@@ -110,7 +110,7 @@ does not look at it while it copies and folds expressions (read in the source, n
 they multiply there: Postgres writes out the left side of `BETWEEN` twice, and that of `IN` once per item when the list
 holds a column; and a number of 131,072 digits is as short as `'1e131071'`. These stay accepted:
 
-- A subquery in FROM is written out wherever its column is named, which two nested ones square.
+- A subquery in FROM is written out again wherever its column is named, and nested ones multiply.
 - Text that becomes a number, or meets one, in a way the guard does not follow: `lower('1e5')::numeric`,
   `round('1e5', 2)`, `coalesce(1, '1e5')`, the result of a `CASE` or a scalar subquery, a column of a subquery.
 
