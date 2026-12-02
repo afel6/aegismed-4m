@@ -1,4 +1,6 @@
-"""sqlglot's Postgres parser, held to the function names the SQL guard allows."""
+"""sqlglot's Postgres parser, held to the function and type names the SQL guard allows."""
+
+import re
 
 from sqlglot import exp
 from sqlglot.dialects.dialect import Dialect
@@ -24,10 +26,27 @@ ALLOWED_CAST_TYPES = frozenset(
     }
 )
 
+# The names Postgres itself has for the allowed types.
+_TYPE_NAMES = ALLOWED_CAST_TYPES | {
+    "int",
+    "int4",
+    "int8",
+    "bool",
+    "decimal",
+    "dec",
+    "float",
+    "float4",
+    "float8",
+    "character varying",
+    "char varying",
+    "timestamp without time zone",
+}
+
 POSTGRES = Dialect.get_or_raise("postgres")
 
 NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
 
+_TYPE_SIZE = re.compile(r" \([^)]*\)")
 _TYPE_TOKENS = frozenset(POSTGRES.tokenize(name)[0].token_type for name in ALLOWED_CAST_TYPES)
 
 
@@ -68,8 +87,22 @@ class SelectParser(POSTGRES.parser_class):
             return None
         return self.expression(exp.DataTypeParam(this=exp.Literal.number(self._prev.text)))
 
-    def _parse_types(self, check_func: bool = False, **options: bool) -> exp.Expr | None:
+    def _parse_types(
+        self, check_func: bool = False, allow_identifiers: bool = True, **options: bool
+    ) -> exp.Expr | None:
+        """Gives a type that is not written as one of _TYPE_NAMES as the unknown type, which is refused.
+
+        sqlglot reads type names of other databases and quoted names as Postgres types. Nothing is raised
+        here: sqlglot also looks for a type where a column may stand, and a column may be called number.
+        """
+        start = self._index
         is_call = check_func and self._next.token_type == TokenType.L_PAREN
         if is_call and self._curr.token_type not in _TYPE_TOKENS:
             return None
-        return super()._parse_types(check_func=check_func, **options)
+        if allow_identifiers and self._match(TokenType.IDENTIFIER):
+            return exp.DataType(this=exp.DType.UNKNOWN)
+        parsed = super()._parse_types(check_func=check_func, allow_identifiers=allow_identifiers, **options)
+        written = " ".join(token.text.lower() for token in self._tokens[start : self._index])
+        if isinstance(parsed, exp.DataType) and _TYPE_SIZE.sub("", written) not in _TYPE_NAMES:
+            return exp.DataType(this=exp.DType.UNKNOWN)
+        return parsed

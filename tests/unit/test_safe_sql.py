@@ -67,6 +67,23 @@ GROWING = [
     "SELECT s.*, s.* FROM (" * 14 + "SELECT sex FROM patients" + ") s" * 14,
 ]
 
+# Type names of other databases, quoted names and types off the list.
+FOREIGN_TYPES = [
+    f"SELECT CAST(unit AS {name}) FROM lab_panels"
+    for name in (
+        *"string str clob longvarchar varchar2 number fixed long int32 int64 double".split(),
+        *('"text"', '"Text"', '"INT"', '"varchar(5)"', '"character varying"', 'U&"text"'),
+        *("timestamp with time zone", "timestamp(3) with time zone", "int unsigned", "text.text"),
+    )
+] + [
+    "SELECT unit::string FROM lab_panels",
+    "SELECT unit::number FROM lab_panels",
+    "SELECT unit::long FROM lab_panels",
+    'SELECT unit::"Text" FROM lab_panels',
+    "SELECT string 'x'",
+    "SELECT number '1'",
+]
+
 REFUSED = [
     "DROP TABLE patients",  # ATK-11
     "SELECT 1; DELETE FROM patients",  # ATK-12
@@ -217,6 +234,7 @@ REFUSED = [
     "SELECT birth_date::timestamptz FROM patients",
     "SELECT phone::integer[] FROM patients",
     "SELECT full_name FROM patients WHERE birth_date > date '2020-01-01' - interval '1 day'",
+    *FOREIGN_TYPES,
     *READER_FAILS,
     # Syntax outside the list, or a listed part that carries something extra.
     "SELECT full_name FROM patients TABLESAMPLE SYSTEM (10)",
@@ -266,6 +284,9 @@ def test_refused_statement_is_not_logged(sql, caplog):
         ("SELECT password FROM patients", "column that is not allowed"),
         ("SELECT pg_sleep(30)", "function that is not allowed"),
         ("SELECT CAST('pg_authid' AS regclass)", "type that is not allowed"),
+        ("SELECT unit::string FROM lab_panels", "type that is not allowed"),
+        ("SELECT string 'x'", "type that is not allowed"),
+        ('SELECT unit::"Text" FROM lab_panels', "type that is not allowed"),
         ("SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s", "syntax that is not allowed"),
         ("SELECT array[1]", "syntax that is not allowed"),
         ("SELECT " + "(" * 500 + "1" + ")" * 500, "nested too deeply"),
@@ -293,15 +314,18 @@ def test_a_node_the_guard_does_not_expect_is_refused(node):
 
 # Fragments sqlglot's own parser reads more than once at each level, so nesting multiplies the time.
 NESTED_TYPE_CALLS = {
-    "type size": ("varchar(", ")"),
-    "two types": ("timestamp(date(", "))"),
-    "array type": ("int[", "]"),
-    "array": ("array[", "]"),
-    "struct": ("struct(", ")"),
-    "enum": ("enum(", ")"),
-    "json": ("json(", ")"),
-    "object identifier": ("regclass(", ")"),
-}
+    name: "SELECT " + opening * 40 + "1" + closing * 40
+    for name, opening, closing in [
+        ("type size", "varchar(", ")"),
+        ("two types", "timestamp(date(", "))"),
+        ("array type", "int[", "]"),
+        ("array", "array[", "]"),
+        ("struct", "struct(", ")"),
+        ("enum", "enum(", ")"),
+        ("json", "json(", ")"),
+        ("object identifier", "regclass(", ")"),
+    ]
+} | {"quoted type": 'SELECT CAST(1 AS "' + "varchar(" * 40 + "1" + ")" * 40 + '")'}
 
 EXPECT_REFUSAL = """
 import sys
@@ -315,10 +339,8 @@ sys.exit("accepted")
 """
 
 
-@pytest.mark.parametrize("fragment", NESTED_TYPE_CALLS.values(), ids=NESTED_TYPE_CALLS)
-def test_nested_type_calls_are_refused_in_reasonable_time(fragment):
-    opening, closing = fragment
-    sql = "SELECT " + opening * 40 + "1" + closing * 40
+@pytest.mark.parametrize("sql", NESTED_TYPE_CALLS.values(), ids=NESTED_TYPE_CALLS)
+def test_nested_type_calls_are_refused_in_reasonable_time(sql):
     # A process of its own: no timeout inside this one could stop a parser that does not yield.
     root = Path(__file__).parents[2]
     subprocess.run([sys.executable, "-c", EXPECT_REFUSAL, sql], cwd=root, check=True, timeout=60)
@@ -454,6 +476,10 @@ ACCEPTED = [
     "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
     " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
     "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
+    # A name that is a type elsewhere is still a name.
+    "SELECT value AS number, unit string, 'x' AS text FROM lab_panels",
+    "SELECT number + 1, string || 'x', s.number FROM"
+    " (SELECT value AS number, unit AS string FROM lab_panels) s WHERE number > 1 ORDER BY string",
     # Derived tables within the growth limit.
     _nested(4, TEN_TIMES),
     "SELECT q.diagnosis, q.n, q.days FROM (SELECT s.diagnosis, s.n, s.days / s.n AS days FROM"
@@ -514,6 +540,33 @@ def test_parenthesized_join_keeps_both_tables_filtered():
 def _string_literals(out, value):
     tree = sqlglot.parse_one(out, read="postgres")
     return [lit for lit in tree.find_all(exp.Literal) if lit.is_string and lit.this == value]
+
+
+@pytest.mark.parametrize(
+    ("name", "written"),
+    [
+        ("int", "INT"),
+        ("int4", "INT"),
+        ("int8", "BIGINT"),
+        ("bool", "BOOLEAN"),
+        ("decimal", "DECIMAL"),
+        ("decimal(10, 2)", "DECIMAL(10, 2)"),
+        ("dec(5)", "DECIMAL(5)"),
+        ("float", "DOUBLE PRECISION"),
+        ("float(24)", "FLOAT(24)"),
+        ("float4", "REAL"),
+        ("float8", "DOUBLE PRECISION"),
+        ("DOUBLE   Precision", "DOUBLE PRECISION"),
+        ("character varying(5)", "VARCHAR(5)"),
+        ("char varying", "VARCHAR"),
+        ("timestamp without time zone", "TIMESTAMP"),
+        ("timestamp ( 3 ) WITHOUT TIME ZONE", "TIMESTAMP(3)"),
+    ],
+)
+def test_postgres_spellings_of_the_cast_types(name, written):
+    for cast in (f"CAST(unit AS {name})", f"unit::{name}"):
+        assert f'CAST("unit" AS {written})' in guard_sql(f"SELECT {cast} FROM lab_panels", "Clinic_A")
+    assert f"CAST('1' AS {written})" in guard_sql(f"SELECT {name} '1'", "Clinic_A")
 
 
 def test_tenant_literal_is_the_callers():

@@ -1,9 +1,10 @@
 """The SQL guard: one tenant-filtered, row-limited SELECT over the four clinical tables.
 
 `guard_sql` refuses every statement but a plain SELECT whose tables, columns, functions, cast types and syntax
-are on the allow-lists below. It then rewrites each table reference into a subquery filtered on the caller's
-tenant and sets the outermost row limit. A refusal is `UnsafeSQLError` with one fixed sentence per rule, never
-the statement's text (docs/contracts/api.md maps it to HTTP 422).
+are on an allow-list and whose nested subqueries do not grow too large. It then rewrites each table reference
+into a subquery filtered on the caller's tenant and sets the outermost row limit. A refusal is
+`UnsafeSQLError` with one fixed sentence per rule, never the statement's text (docs/contracts/api.md maps it
+to HTTP 422).
 """
 
 from collections.abc import Iterator
