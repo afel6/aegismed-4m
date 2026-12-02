@@ -265,6 +265,7 @@ REFUSED = [
     "SELECT full_name FROM patients GROUP BY zz.sex",
     "SELECT full_name FROM patients ORDER BY zz.sex",
     "SELECT count(*) FROM patients HAVING max(zz.sex) = 'F'",
+    "SELECT sex FROM patients GROUP BY 2",
     # An output alias stands for its column only in GROUP BY, ORDER BY and DISTINCT ON.
     "SELECT sex AS a, a AS b FROM patients",
     "SELECT sex AS a, (SELECT a) AS b FROM patients",
