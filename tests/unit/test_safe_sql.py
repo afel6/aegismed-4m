@@ -234,7 +234,7 @@ def test_a_node_the_guard_does_not_expect_is_refused(node):
 
 
 # sqlglot's reader, its name resolution and its writer.
-SQLGLOT_STEPS = [(safe_sql._Parser, "parse"), (safe_sql, "qualify"), (exp.Select, "sql")]
+SQLGLOT_STEPS = [(safe_sql.SelectParser, "parse"), (safe_sql, "qualify"), (exp.Select, "sql")]
 
 
 @pytest.mark.parametrize("step", SQLGLOT_STEPS, ids=lambda step: step[1])

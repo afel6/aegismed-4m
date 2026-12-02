@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from sqlglot import exp
-from sqlglot.dialects.dialect import Dialect
 from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 from sqlglot.optimizer.qualify import qualify
@@ -19,27 +18,11 @@ from sqlglot.tokens import TokenType
 from src.core.constants import SCHEMA_COLUMNS
 from src.core.errors import UnsafeSQLError
 from src.core.schemas import TenantID
+from src.core.sql_parser import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, POSTGRES, SelectParser
+
+__all__ = ["ALLOWED_CAST_TYPES", "ALLOWED_FUNCTIONS", "ALLOWED_NODES", "ROW_LIMIT", "guard_sql"]
 
 ROW_LIMIT = 100
-ALLOWED_FUNCTIONS = frozenset(
-    ("count", "sum", "avg", "min", "max", "round", "coalesce", "date_trunc", "extract", "lower", "upper")
-)
-ALLOWED_CAST_TYPES = frozenset(
-    {
-        "integer",
-        "bigint",
-        "numeric",
-        "real",
-        "double precision",
-        "text",
-        "varchar",
-        "date",
-        "timestamp",
-        "boolean",
-    }
-)
-
-_POSTGRES = Dialect.get_or_raise("postgres")
 
 # The syntax a statement may use: each node class it may be read into, with the only arguments that node may
 # carry. Whatever else sqlglot can read is refused.
@@ -100,7 +83,7 @@ _KEYWORDS = frozenset(
 ) | {"CURRENT ROW"}
 _MAX_NAME_BYTES = 63
 
-_CAST_TYPES = frozenset(exp.DataType.build(name, dialect=_POSTGRES).this for name in ALLOWED_CAST_TYPES)
+_CAST_TYPES = frozenset(exp.DataType.build(name, dialect=POSTGRES).this for name in ALLOWED_CAST_TYPES)
 _TABLE_COLUMNS = frozenset().union(*SCHEMA_COLUMNS.values())
 _SCHEMA = {table: dict.fromkeys(columns, "text") for table, columns in SCHEMA_COLUMNS.items()}
 
@@ -112,30 +95,6 @@ _FUNCTION_REFUSED = "The query calls a function that is not allowed."
 _CAST_REFUSED = "The query casts to a type that is not allowed."
 _SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
 _TOO_DEEP = "The query is nested too deeply to check."
-
-
-class _Parser(_POSTGRES.parser_class):
-    """sqlglot's Postgres parser, with the allowed functions and CAST as the only names it knows how to call.
-
-    sqlglot reads other names as the same nodes (date_part as EXTRACT, ifnull as COALESCE, if as CASE); here
-    they stay unknown calls, which are refused.
-    """
-
-    FUNCTIONS = {
-        name: build
-        for name, build in _POSTGRES.parser_class.FUNCTIONS.items()
-        if name.lower() in ALLOWED_FUNCTIONS
-    }
-    FUNCTION_PARSERS = {
-        name: parse
-        for name, parse in _POSTGRES.parser_class.FUNCTION_PARSERS.items()
-        if name.lower() in ALLOWED_FUNCTIONS | {"cast"}
-    }
-    NO_PAREN_FUNCTION_PARSERS = {
-        name: parse
-        for name, parse in _POSTGRES.parser_class.NO_PAREN_FUNCTION_PARSERS.items()
-        if name in ("ANY", "CASE")
-    }
 
 
 def guard_sql(sql: str, tenant_id: TenantID) -> str:
@@ -168,7 +127,7 @@ def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     # as one of Postgres's keyword functions; comments are left out of the text that runs.
     limited = filtered.limit(limit)
     with _sqlglot_call():
-        text = limited.sql(dialect=_POSTGRES, identify=True, comments=False)
+        text = limited.sql(dialect=POSTGRES, identify=True, comments=False)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
     _check_rewrite(_checked_select(text), tenant_id, limit)
@@ -202,7 +161,7 @@ def _check_rewrite(written: exp.Select, tenant_id: TenantID, limit: int) -> None
 def _parse_one_select(sql: str) -> exp.Select:
     """One statement, at most one `;` and only at its end, starting with SELECT; unquoted names folded."""
     try:
-        tokens = _POSTGRES.tokenize(sql)
+        tokens = POSTGRES.tokenize(sql)
     except SqlglotError:
         raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
     semicolons = [i for i, token in enumerate(tokens) if token.token_type == TokenType.SEMICOLON]
@@ -212,11 +171,11 @@ def _parse_one_select(sql: str) -> exp.Select:
     if tokens[0].token_type != TokenType.SELECT:
         raise UnsafeSQLError(_NOT_PLAIN_SELECT)
     with _sqlglot_call():
-        parsed = _Parser(dialect=_POSTGRES).parse(tokens, sql)
+        parsed = SelectParser(dialect=POSTGRES).parse(tokens, sql)
     statements = [node for node in parsed if not isinstance(node, exp.Semicolon)]  # a comment after the `;`
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
         raise UnsafeSQLError(_NOT_PLAIN_SELECT)
-    return normalize_identifiers(statements[0], dialect=_POSTGRES)
+    return normalize_identifiers(statements[0], dialect=POSTGRES)
 
 
 def _check_plain_select(tree: exp.Select) -> None:
@@ -291,7 +250,7 @@ def _check_columns(tree: exp.Select) -> None:
     _check_derived_tables(tree)
     with _sqlglot_call():
         try:
-            qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=_POSTGRES, validate_qualify_columns=True)
+            qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=POSTGRES, validate_qualify_columns=True)
         except SqlglotError:
             raise UnsafeSQLError(_COLUMN_REFUSED) from None
     if qualified.find(exp.TableColumn):  # a whole row
