@@ -18,7 +18,13 @@ from sqlglot.tokens import TokenType
 from src.core.constants import SCHEMA_COLUMNS
 from src.core.errors import UnsafeSQLError
 from src.core.schemas import TenantID
-from src.core.sql_parser import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, POSTGRES, SelectParser
+from src.core.sql_parser import (
+    ALLOWED_CAST_TYPES,
+    ALLOWED_FUNCTIONS,
+    NOT_PLAIN_SELECT,
+    POSTGRES,
+    SelectParser,
+)
 
 __all__ = ["ALLOWED_CAST_TYPES", "ALLOWED_FUNCTIONS", "ALLOWED_NODES", "ROW_LIMIT", "guard_sql"]
 
@@ -88,7 +94,6 @@ _TABLE_COLUMNS = frozenset().union(*SCHEMA_COLUMNS.values())
 _SCHEMA = {table: dict.fromkeys(columns, "text") for table, columns in SCHEMA_COLUMNS.items()}
 
 _NOT_ONE_STATEMENT = "The query must be exactly one valid SQL statement."
-_NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
 _TABLE_REFUSED = "The query reads a table that is not allowed."
 _COLUMN_REFUSED = "The query names a column that is not allowed."
 _FUNCTION_REFUSED = "The query calls a function that is not allowed."
@@ -170,21 +175,20 @@ def _parse_one_select(sql: str) -> exp.Select:
     # No allowed syntax uses [, and sqlglot reads what follows it several times at each nesting level.
     if any(token.token_type == TokenType.L_BRACKET for token in tokens):
         raise UnsafeSQLError(_SYNTAX_REFUSED)
-    # Checked before parsing: sqlglot logs the text of a statement it can only keep as a raw command.
     if tokens[0].token_type != TokenType.SELECT:
-        raise UnsafeSQLError(_NOT_PLAIN_SELECT)
+        raise UnsafeSQLError(NOT_PLAIN_SELECT)
     with _sqlglot_call():
         parsed = SelectParser(dialect=POSTGRES).parse(tokens, sql)
     statements = [node for node in parsed if not isinstance(node, exp.Semicolon)]  # a comment after the `;`
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
-        raise UnsafeSQLError(_NOT_PLAIN_SELECT)
+        raise UnsafeSQLError(NOT_PLAIN_SELECT)
     return normalize_identifiers(statements[0], dialect=POSTGRES)
 
 
 def _check_plain_select(tree: exp.Select) -> None:
     """WITH, UNION / INTERSECT / EXCEPT, SELECT INTO and locking clauses are refused at any depth."""
     if tree.find(exp.With, exp.SetOperation, exp.Into, exp.Lock):
-        raise UnsafeSQLError(_NOT_PLAIN_SELECT)
+        raise UnsafeSQLError(NOT_PLAIN_SELECT)
 
 
 def _check_tables(tree: exp.Select) -> None:

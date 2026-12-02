@@ -1,5 +1,6 @@
 """The SQL guard keeps one tenant-filtered, row-limited SELECT over the four clinical tables."""
 
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +30,14 @@ READER_FAILS = [
     "SELECT * RENAME patients WHERE 1=1",  # KeyError
     "SELECT full_name FROM ( PIVOT (SELECT * FROM patients)) s",  # AssertionError
     "SELECT p.a FROM patients p(a, b, c AUTOINCREMENT)",  # AttributeError
+]
+
+# sqlglot keeps these as raw commands and logs the statement.
+COMMANDS_IN_WITH = [
+    f"SELECT 1 FROM (WITH x AS ({command} y 'national id 12345678901 of Ayse') SELECT 1) s"
+    for command in (
+        "CREATE ALTER DROP EXPLAIN SHOW SET GRANT COPY COMMENT EXECUTE TRUNCATE DECLARE CALL".split()
+    )
 ]
 
 REFUSED = [
@@ -75,6 +84,7 @@ REFUSED = [
     "SELECT * FROM patients FOR SHARE",
     "SELECT * FROM patients WHERE patient_id IN"
     " (SELECT patient_id FROM admissions UNION SELECT patient_id FROM prescriptions)",
+    *COMMANDS_IN_WITH,
     # A refused function hidden in HAVING or in a window.
     "SELECT sex FROM patients GROUP BY sex HAVING pg_sleep(1) IS NOT NULL",
     "SELECT sum(1) OVER (ORDER BY pg_sleep(1)) FROM patients",
@@ -204,11 +214,20 @@ def test_refused(sql):
     assert not sql.strip() or sql.strip() not in str(info.value)  # never echoes the statement
 
 
+@pytest.mark.parametrize("sql", REFUSED)
+def test_refused_statement_is_not_logged(sql, caplog):
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(UnsafeSQLError):
+        guard_sql(sql, "Clinic_A")
+    assert not caplog.records
+
+
 @pytest.mark.parametrize(
     ("sql", "sentence"),
     [
         ("SELECT 1; SELECT 2", "exactly one valid SQL statement"),
         ("SELECT * FROM patients FOR UPDATE", "plain SELECT"),
+        (COMMANDS_IN_WITH[0], "plain SELECT"),
         ("SELECT * FROM users", "table that is not allowed"),
         ("SELECT password FROM patients", "column that is not allowed"),
         ("SELECT pg_sleep(30)", "function that is not allowed"),

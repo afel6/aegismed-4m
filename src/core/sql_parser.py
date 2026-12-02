@@ -4,6 +4,8 @@ from sqlglot import exp
 from sqlglot.dialects.dialect import Dialect
 from sqlglot.tokens import TokenType
 
+from src.core.errors import UnsafeSQLError
+
 ALLOWED_FUNCTIONS = frozenset(
     ("count", "sum", "avg", "min", "max", "round", "coalesce", "date_trunc", "extract", "lower", "upper")
 )
@@ -23,6 +25,8 @@ ALLOWED_CAST_TYPES = frozenset(
 )
 
 POSTGRES = Dialect.get_or_raise("postgres")
+
+NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
 
 _TYPE_TOKENS = frozenset(POSTGRES.tokenize(name)[0].token_type for name in ALLOWED_CAST_TYPES)
 
@@ -50,9 +54,13 @@ class SelectParser(POSTGRES.parser_class):
         if name in ("ANY", "CASE")
     }
 
-    # At the start of an expression sqlglot reads a type name with its parentheses as a type first, and then
-    # again as a call. Only numbers may stand there the first time: with types or expressions in them, the time
-    # doubles at each nesting level.
+    def _warn_unsupported(self) -> None:
+        """sqlglot calls this to log the text of a statement it can only keep as a raw command."""
+        raise UnsafeSQLError(NOT_PLAIN_SELECT)
+
+    # At the start of an expression sqlglot reads a type name with its parentheses as a type first and then
+    # again as a call. Only numbers may stand there the first time: with types or expressions in them, the
+    # time doubles at each nesting level.
     STRUCT_TYPE_TOKENS = ENUM_TYPE_TOKENS = NESTED_TYPE_TOKENS = frozenset()
 
     def _parse_type_size(self) -> exp.DataTypeParam | None:
