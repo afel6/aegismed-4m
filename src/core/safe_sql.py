@@ -339,8 +339,7 @@ def _check_alias_scope(column: exp.Column, items: list[exp.Expr]) -> None:
             raise UnsafeSQLError(_COLUMN_REFUSED)
         # Outside FROM, Postgres sees every item and looks no further than the first SELECT that has the name.
         # A name such as _0 may be the one sqlglot gives a subquery that has none in Postgres.
-        in_from = any(item.parent.parent is select for item in here)
-        if in_from and _clause(node, select) not in ("from_", "joins") and not column.table.startswith("_"):
+        if here and _clause(node, select) not in ("from_", "joins") and not column.table.startswith("_"):
             return
         node = select
 

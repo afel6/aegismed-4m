@@ -248,6 +248,8 @@ REFUSED = [
     # The alias of a parenthesized join hides the names inside it.
     "SELECT (SELECT a.row_to_json FROM ((SELECT sex AS row_to_json FROM patients) a CROSS JOIN admissions b)"
     " j LIMIT 1) FROM patients a",
+    "SELECT (SELECT a.row_to_json FROM (((SELECT sex AS row_to_json FROM patients) a CROSS JOIN admissions b)"
+    " j CROSS JOIN admissions c) LIMIT 1) FROM patients a",
     # Columns outside SCHEMA_COLUMNS, also where name resolution is loose.
     "SELECT count(*) FROM patients HAVING count(bogus) > 1",
     "SELECT count(*) FROM patients HAVING count(user) > 0",
@@ -537,6 +539,8 @@ ACCEPTED = [
     # An alias used again at another level.
     "SELECT s.diagnosis, s.total FROM (SELECT s.diagnosis, s.n AS total FROM (SELECT diagnosis, count(*) AS n"
     " FROM admissions GROUP BY diagnosis) s WHERE s.n > 1) s",
+    "SELECT s.y FROM (SELECT 1 AS y FROM (SELECT count(*) AS n FROM admissions) s"
+    " JOIN patients p ON s.n > 1) s",
     "SELECT t.total FROM"
     " (SELECT t.n AS total FROM (SELECT count(*) AS n FROM admissions GROUP BY diagnosis) t) t",
     "SELECT a.diagnosis FROM admissions a WHERE a.patient_id IN (SELECT a.patient_id FROM"
