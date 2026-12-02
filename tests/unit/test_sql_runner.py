@@ -51,8 +51,8 @@ class FakeConnection:
         self._row_factory = row_factory
         return self
 
-    def execute(self, query, *params):
-        self.sent.append((query, *params))
+    def execute(self, query, *params, prepare=None):
+        self.sent.append((query, *params, *([{"prepare": prepare}] if prepare is not None else [])))
         self._step({SET_TENANT: "tenant", SET_TIMEOUT: "timeout"}.get(query, "guarded"))
         return self
 
@@ -111,7 +111,7 @@ def test_every_call_opens_and_closes_its_own_connection(connects, ctx_a, ctx_b):
 
 
 @pytest.mark.parametrize("ctx_name", ["ctx_a", "ctx_b"])
-def test_sends_read_only_tenant_timeout_then_the_guarded_text(connects, ctx_name, request):
+def test_sends_read_only_tenant_timeout_then_the_guarded_text_prepared(connects, ctx_name, request):
     ctx = request.getfixturevalue(ctx_name)
     connection = connects.use(FakeConnection())
 
@@ -122,7 +122,7 @@ def test_sends_read_only_tenant_timeout_then_the_guarded_text(connects, ctx_name
         ("read_only", True),
         (SET_TENANT, (ctx.tenant_id,)),
         (SET_TIMEOUT,),
-        (guard_sql(SQL, ctx.tenant_id),),
+        (guard_sql(SQL, ctx.tenant_id), {"prepare": True}),
     ]
 
 

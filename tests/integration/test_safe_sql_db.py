@@ -114,6 +114,11 @@ def test_timeout_is_an_unsafe_sql_error(pg_app_url, unguarded, ctx_a):
     assert "pg_sleep" not in str(refused.value)
 
 
+def test_a_second_statement_is_refused_by_the_database(pg_app_url, unguarded, ctx_a):
+    with pytest.raises(psycopg.errors.SyntaxError):
+        make_run_sql(pg_app_url)(ctx_a, "SELECT 1; SELECT 2")
+
+
 def test_other_database_errors_propagate(pg_app_url, unguarded, ctx_a):
     with pytest.raises(psycopg.errors.DivisionByZero):
         make_run_sql(pg_app_url)(ctx_a, "SELECT 1/0")

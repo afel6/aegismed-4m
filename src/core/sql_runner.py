@@ -42,7 +42,8 @@ def _rows(database_url: str, tenant_id: TenantID, text: str) -> list[dict[str, A
             cursor = conn.cursor(row_factory=dict_row)
             cursor.execute("SELECT set_config('app.current_tenant', %s, true)", (tenant_id,))
             cursor.execute(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}")
-            cursor.execute(text)  # no parameters: a % in the text is sent as written
+            # No parameters, so a % is sent as written. Prepared, so Postgres refuses a second statement.
+            cursor.execute(text, prepare=True)
             rows = cursor.fetchall()
     except psycopg.errors.QueryCanceled:
         raise UnsafeSQLError(_TIMED_OUT) from None
