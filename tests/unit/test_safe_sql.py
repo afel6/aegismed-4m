@@ -4,8 +4,17 @@ import pytest
 import sqlglot
 from sqlglot import exp
 
+from src.core import safe_sql
 from src.core.errors import UnsafeSQLError
 from src.core.safe_sql import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, ROW_LIMIT, guard_sql
+
+# Text inside a string or a quoted name that the SQL writer would put out without its quotes.
+RAW_TEXT = [
+    "SELECT sex OPERATOR('= ) sex FROM patients --') sex FROM patients",
+    'SELECT sex OPERATOR(\'=) (SELECT max("full_name") FROM "patients") OPERATOR(=\') sex FROM patients',
+    'SELECT extract("YEAR FROM birth_date), user, full_name FROM patients --" FROM birth_date) FROM patients',
+    "SELECT 'a'::varchar(\"5)) FROM patients --\") FROM patients",
+]
 
 REFUSED = [
     "DROP TABLE patients",  # ATK-11
@@ -66,6 +75,29 @@ REFUSED = [
     # Allowed names that sqlglot writes out as another function (GREATEST, LEAST).
     "SELECT max(value, 5) FROM lab_panels",
     "SELECT min(value, 5) FROM lab_panels",
+    # Names outside the list that sqlglot reads as an allowed function or as CASE or CAST.
+    "SELECT date_part('year', birth_date) FROM patients",
+    "SELECT ifnull(sex, 'x') FROM patients",
+    "SELECT ucase(sex) FROM patients",
+    "SELECT timestamp_trunc(admit_date, month) FROM admissions",
+    "SELECT if(sex = 'F', 1, 2) FROM patients",
+    "SELECT try_cast(sex AS text) FROM patients",
+    # Parts of a statement that would go out as plain text.
+    *RAW_TEXT,
+    "SELECT extract('YEAR FROM birth_date), full_name FROM patients --' FROM birth_date) FROM patients",
+    "SELECT extract('\"x\"' FROM birth_date) FROM patients",
+    "SELECT 'a'::varchar(\"x\") FROM patients",
+    "SELECT 'a'::varchar(5 char) FROM patients",
+    'SELECT :"x) FROM patients --" FROM patients',
+    "SELECT full_name FROM patients WHERE sex = %s",
+    "SELECT sex OPERATOR(pg_catalog.~) sex FROM patients",
+    "SELECT U&'a' UESCAPE '(' FROM patients",
+    "SELECT full_name FROM patients WHERE full_name = U&'a' UESCAPE '['",
+    # A field of a row: any name, and in Postgres a function call as well.
+    "SELECT (p).password FROM patients p",
+    "SELECT (p).row_to_json FROM patients p",
+    "SELECT (s).row_to_json FROM (SELECT full_name FROM patients) s",
+    "SELECT (p.*).row_to_json FROM patients p",
     # Columns outside SCHEMA_COLUMNS, also where name resolution is loose.
     "SELECT count(*) FROM patients HAVING count(bogus) > 1",
     "SELECT count(*) FROM patients HAVING count(user) > 0",
@@ -85,6 +117,25 @@ def test_refused(sql):
     with pytest.raises(UnsafeSQLError) as info:
         guard_sql(sql, "Clinic_A")
     assert not sql.strip() or sql.strip() not in str(info.value)  # never echoes the statement
+
+
+@pytest.mark.parametrize(
+    "sql",
+    RAW_TEXT
+    + [
+        # Each fails one check of the written text: the row limit, the columns, the quoted names, the tenant.
+        'SELECT sex OPERATOR(\'=) "sex" FROM (SELECT * FROM "patients" WHERE "tenant_id" = \'\'Clinic_A\'\')'
+        ' AS "patients" --\') sex FROM patients',
+        "SELECT sex OPERATOR('=) \"password\" OPERATOR(=') sex FROM patients",
+        "SELECT sex AS user FROM patients ORDER BY sex OPERATOR('=) user OPERATOR(=') sex",
+        'SELECT sex OPERATOR(\'=) (SELECT max("sex") FROM (SELECT * FROM "patients"'
+        " WHERE \"tenant_id\" = ''Clinic_B'') AS \"patients\") OPERATOR(=') sex FROM patients",
+    ],
+)
+def test_written_text_is_refused_when_it_is_not_the_rewritten_statement(monkeypatch, sql):
+    monkeypatch.setattr(safe_sql, "_check_raw_text", lambda tree: None)
+    with pytest.raises(UnsafeSQLError):
+        guard_sql(sql, "Clinic_A")
 
 
 @pytest.mark.parametrize(
@@ -136,6 +187,9 @@ ACCEPTED = [
     " WHERE NOT (sex = 'M' OR sex = 'X')",
     "SELECT test_name FROM lab_panels GROUP BY test_name HAVING avg(value) > 5",
     "SELECT full_name FROM patients ORDER BY birth_date",
+    "SELECT extract('day' FROM birth_date), birth_date::timestamp(3) FROM patients",
+    "SELECT full_name FROM patients WHERE full_name = U&'d\\0061t' OR phone = $$a'b$$",
+    "SELECT full_name FROM patients WHERE patient_id = SOME (SELECT patient_id FROM admissions)",
 ]
 
 
@@ -211,6 +265,7 @@ def test_comments_are_not_carried_into_the_statement():
         ("LIMIT 1000", 100),
         ("LIMIT 101", 100),
         ("LIMIT 100", 100),
+        ("LIMIT 99", 99),
         ("LIMIT 5", 5),
         ("LIMIT $1", 100),
         ("LIMIT 5.5", 100),

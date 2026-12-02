@@ -18,9 +18,22 @@ from src.core.errors import UnsafeSQLError
 from src.core.schemas import TenantID
 
 ROW_LIMIT = 100
-ALLOWED_FUNCTIONS = frozenset(
-    {"count", "sum", "avg", "min", "max", "round", "coalesce", "date_trunc", "extract", "lower", "upper"}
-)
+# Each allowed function and the node it parses into. A schema-qualified call (pg_catalog.lower(x)) parses as
+# an unnamed function and is refused.
+_FUNCTION_NODES = {
+    "count": exp.Count,
+    "sum": exp.Sum,
+    "avg": exp.Avg,
+    "min": exp.Min,
+    "max": exp.Max,
+    "round": exp.Round,
+    "coalesce": exp.Coalesce,
+    "date_trunc": exp.TimestampTrunc,
+    "extract": exp.Extract,
+    "lower": exp.Lower,
+    "upper": exp.Upper,
+}
+ALLOWED_FUNCTIONS = frozenset(_FUNCTION_NODES)
 ALLOWED_CAST_TYPES = frozenset(
     {
         "integer",
@@ -38,24 +51,10 @@ ALLOWED_CAST_TYPES = frozenset(
 
 _POSTGRES = Dialect.get_or_raise("postgres")
 
-# The node each allowed function parses into. A call passes by its node, never by its name: a schema-qualified
-# call such as pg_catalog.lower(x) parses as an unnamed function and is refused.
-_FUNCTION_NODES = (
-    exp.Count,
-    exp.Sum,
-    exp.Avg,
-    exp.Min,
-    exp.Max,
-    exp.Round,
-    exp.Coalesce,
-    exp.TimestampTrunc,
-    exp.Extract,
-    exp.Lower,
-    exp.Upper,
-)
 # SQL syntax that sqlglot models as a function: AND, OR, CASE and its WHEN branches, a cast (its type is
 # checked on its own) and EXISTS.
 _SYNTAX_NODES = (exp.And, exp.Or, exp.Case, exp.If, exp.Cast, exp.Exists)
+_CALL_NODES = (*_FUNCTION_NODES.values(), *_SYNTAX_NODES)
 _CAST_TYPES = frozenset(exp.DataType.build(name, dialect=_POSTGRES).this for name in ALLOWED_CAST_TYPES)
 _SCHEMA = {table: dict.fromkeys(columns, "text") for table, columns in SCHEMA_COLUMNS.items()}
 
@@ -68,6 +67,30 @@ _CAST_REFUSED = "The query casts to a type that is not allowed."
 _TOO_DEEP = "The query is nested too deeply to check."
 
 
+class _Parser(_POSTGRES.parser_class):
+    """sqlglot's Postgres parser, with the allowed functions and CAST as the only names it knows how to call.
+
+    sqlglot reads other names as the same nodes (date_part as EXTRACT, ifnull as COALESCE, if as CASE); here
+    they stay unknown calls, which are refused.
+    """
+
+    FUNCTIONS = {
+        name: build
+        for name, build in _POSTGRES.parser_class.FUNCTIONS.items()
+        if name.lower() in ALLOWED_FUNCTIONS
+    }
+    FUNCTION_PARSERS = {
+        name: parse
+        for name, parse in _POSTGRES.parser_class.FUNCTION_PARSERS.items()
+        if name.lower() in ALLOWED_FUNCTIONS | {"cast"}
+    }
+    NO_PAREN_FUNCTION_PARSERS = {
+        name: parse
+        for name, parse in _POSTGRES.parser_class.NO_PAREN_FUNCTION_PARSERS.items()
+        if name in ("ANY", "CASE")
+    }
+
+
 def guard_sql(sql: str, tenant_id: TenantID) -> str:
     """Returns the Postgres text that may run for `tenant_id`, or raises UnsafeSQLError."""
     try:
@@ -77,24 +100,37 @@ def guard_sql(sql: str, tenant_id: TenantID) -> str:
 
 
 def _guarded_text(sql: str, tenant_id: TenantID) -> str:
-    tree = _parse_one_select(sql)
-    _check_statement(tree)
-    _check_columns(tree)
-    filtered = _filter_tables(tree, tenant_id)
+    filtered = _filter_tables(_checked_select(sql), tenant_id)
+    limit = _row_limit(filtered)
     # Every identifier goes out quoted, so a name sqlglot read as a column (user, current_role) can never run
     # as one of Postgres's keyword functions; comments are left out of the text that runs.
-    text = filtered.limit(_row_limit(filtered)).sql(dialect=_POSTGRES, identify=True, comments=False)
-    # The text is what runs, so it is checked again: sqlglot writes some calls under another name
-    # (max(a, b) goes out as GREATEST).
-    _check_statement(_parse_one_select(text))
+    text = filtered.limit(limit).sql(dialect=_POSTGRES, identify=True, comments=False)
+    # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
+    # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
+    _check_rewrite(_checked_select(text), tenant_id, limit)
     return text
 
 
-def _check_statement(tree: exp.Select) -> None:
+def _checked_select(sql: str) -> exp.Select:
+    tree = _parse_one_select(sql)
     _check_plain_select(tree)
     _check_tables(tree)
     _check_functions(tree)
     _check_casts(tree)
+    _check_raw_text(tree)
+    _check_columns(tree)
+    return tree
+
+
+def _check_rewrite(written: exp.Select, tenant_id: TenantID, limit: int) -> None:
+    """Every table is read through its tenant filter, the row limit is set and every identifier is quoted."""
+    filtered = all(
+        table.parent_select == _tenant_select(table, tenant_id) for table in written.find_all(exp.Table)
+    )
+    limited = written.args.get("limit") == exp.Limit(expression=exp.Literal.number(limit))
+    quoted = all(identifier.quoted for identifier in written.find_all(exp.Identifier))
+    if not (filtered and limited and quoted):
+        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
 
 
 def _parse_one_select(sql: str) -> exp.Select:
@@ -110,7 +146,7 @@ def _parse_one_select(sql: str) -> exp.Select:
     if tokens[0].token_type != TokenType.SELECT:
         raise UnsafeSQLError(_NOT_PLAIN_SELECT)
     try:
-        parsed = _POSTGRES.parser().parse(tokens, sql)
+        parsed = _Parser(dialect=_POSTGRES).parse(tokens, sql)
     except SqlglotError:
         raise UnsafeSQLError(_NOT_ONE_STATEMENT) from None
     statements = [node for node in parsed if not isinstance(node, exp.Semicolon)]  # a comment after the `;`
@@ -135,7 +171,7 @@ def _check_tables(tree: exp.Select) -> None:
 
 def _check_functions(tree: exp.Select) -> None:
     for node in tree.find_all(exp.Func):
-        if not isinstance(node, _FUNCTION_NODES + _SYNTAX_NODES):
+        if not isinstance(node, _CALL_NODES):
             raise UnsafeSQLError(_FUNCTION_REFUSED)
 
 
@@ -146,8 +182,33 @@ def _check_casts(tree: exp.Select) -> None:
             raise UnsafeSQLError(_CAST_REFUSED)
 
 
+def _check_raw_text(tree: exp.Select) -> None:
+    """Refuses the parts sqlglot writes out without quotes, unless they are a bare word or a whole number.
+
+    An OPERATOR(...) may name any operator and is refused whole. A UESCAPE clause is refused as well: sqlglot
+    builds a pattern from its text and can fail on it.
+    """
+    if tree.find(exp.Operator):
+        raise UnsafeSQLError(_FUNCTION_REFUSED)
+    if tree.find(exp.Placeholder) or any(
+        text.args.get("escape") for text in tree.find_all(exp.UnicodeString)
+    ):
+        raise UnsafeSQLError(_NOT_ONE_STATEMENT)
+    for extract in tree.find_all(exp.Extract):
+        if not isinstance(extract.this, (exp.Var, exp.Literal)) or not extract.name.isidentifier():
+            raise UnsafeSQLError(_FUNCTION_REFUSED)
+    for param in tree.find_all(exp.DataTypeParam):
+        if param.args.get("expression") or not param.this.is_int:
+            raise UnsafeSQLError(_CAST_REFUSED)
+
+
 def _check_columns(tree: exp.Select) -> None:
-    """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias."""
+    """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias.
+
+    A field of a row, as in (p).full_name, is refused: Postgres also reads that form as a function call.
+    """
+    if tree.find(exp.Dot):
+        raise UnsafeSQLError(_COLUMN_REFUSED)
     try:
         qualified = qualify(tree.copy(), schema=_SCHEMA, dialect=_POSTGRES, validate_qualify_columns=True)
     except SqlglotError:
@@ -174,13 +235,16 @@ def _tenant_rows(table: exp.Table, tenant_id: TenantID) -> exp.Subquery:
     The joins of a parenthesized join hang on its first table and move to the subquery; their tables are
     rewritten in turn.
     """
-    rows = (
-        exp.select("*")
-        .from_(exp.Table(this=exp.to_identifier(table.name)))
-        .where(exp.column("tenant_id").eq(exp.Literal.string(tenant_id)))
-    )
     alias = table.args.get("alias") or exp.TableAlias(this=exp.to_identifier(table.name))
-    return exp.Subquery(this=rows, alias=alias, joins=table.args.get("joins"))
+    return exp.Subquery(this=_tenant_select(table, tenant_id), alias=alias, joins=table.args.get("joins"))
+
+
+def _tenant_select(table: exp.Table, tenant_id: TenantID) -> exp.Select:
+    return (
+        exp.select("*")
+        .from_(exp.Table(this=exp.to_identifier(table.name, quoted=True)))
+        .where(exp.column("tenant_id", quoted=True).eq(exp.Literal.string(tenant_id)))
+    )
 
 
 def _row_limit(select: exp.Select) -> int:
