@@ -19,7 +19,7 @@ Streamlit UI (tenant switcher, mode toggle, status bar)
       │  HTTP + SSE, header X-Tenant-ID
 FastAPI gateway ── middleware: tenant check (400/403), trace_id, PII redactor before any cloud call
       │
-LangGraph supervisor ──► vision_parser   (NIM 11B-Vision | OCR + local LLM)
+LangGraph supervisor ──► vision_parser   (NIM vision model | OCR + local LLM)
                      ├─► rdl_predictor   (PyG hetero GNN, per-tenant model)
                      ├─► atlaskv_lite    (KG subgraph retrieve + prune → context block)
                      ├─► tenant_rag      (Qdrant, filter tenant_id ∈ {SHARED, tid})

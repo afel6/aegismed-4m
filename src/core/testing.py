@@ -31,7 +31,7 @@ class FakeLLM(LLMClient):
         messages: list[dict[str, str]],
         *,
         json_mode: bool = False,
-        max_tokens: int = 512,
+        max_tokens: int = 1024,
     ) -> str:
         record = {
             "ctx": ctx,

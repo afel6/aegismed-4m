@@ -65,8 +65,37 @@ def test_cloud_chat_goes_to_nim_with_its_key_and_model(router, nim, ollama):
     (request,) = nim.requests
     assert request["path"] == "/v1/chat/completions"
     assert request["headers"]["authorization"] == f"Bearer {KEY}"
-    assert request["body"] == {"model": "nim/chat", "messages": MESSAGES, "max_tokens": 64}
+    assert request["body"] == {
+        "model": "nim/chat",
+        "messages": MESSAGES,
+        "max_tokens": 64,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
     assert ollama.requests == []
+
+
+def test_cloud_chat_leaves_thinking_alone_when_the_setting_is_off(servers, nim):
+    router = LLMRouter(settings(servers, NIM_DISABLE_THINKING=False))
+
+    router.chat(CLOUD, MESSAGES, max_tokens=64)
+
+    (request,) = nim.requests
+    assert request["body"] == {"model": "nim/chat", "messages": MESSAGES, "max_tokens": 64}
+
+
+def test_cloud_chat_sends_1024_max_tokens_by_default(router, nim):
+    router.chat(CLOUD, MESSAGES)
+
+    (request,) = nim.requests
+    assert request["body"]["max_tokens"] == 1024
+
+
+@pytest.mark.parametrize("asked, sent", [(2000, 512), (100, 100)])
+def test_air_gapped_chat_caps_max_tokens_at_512(router, ollama, asked, sent):
+    router.chat(LOCAL, MESSAGES, max_tokens=asked)
+
+    (request,) = ollama.requests
+    assert request["body"]["max_tokens"] == sent
 
 
 def test_air_gapped_chat_goes_to_ollama_without_the_cloud_key(router, nim, ollama):
@@ -192,6 +221,7 @@ def test_cloud_vision_sends_the_prompt_and_the_image(router, nim):
     (request,) = nim.requests
     assert request["headers"]["authorization"] == f"Bearer {KEY}"
     assert request["body"]["model"] == "nim/vision"
+    assert "chat_template_kwargs" not in request["body"]
     assert request["body"]["messages"] == [
         {
             "role": "user",

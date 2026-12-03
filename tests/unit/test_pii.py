@@ -217,6 +217,14 @@ def test_cloud_chat_sends_no_pii_in_any_message():
     assert messages == before
 
 
+def test_a_default_chat_call_reaches_the_model_with_1024_max_tokens():
+    fake, llm = wrapped()
+
+    llm.chat(CLOUD, [{"role": "user", "content": "hi"}])
+
+    assert fake.calls[0]["max_tokens"] == 1024
+
+
 def test_cloud_vision_prompt_is_redacted_and_the_image_is_sent_as_given():
     fake, llm = wrapped()
 

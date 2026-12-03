@@ -22,6 +22,7 @@ def test_defaults_need_no_environment():
     assert settings.MODE == "AIRGAPPED_LOCAL"
     assert settings.NVIDIA_NIM_API_KEY.get_secret_value() == ""
     assert settings.NIM_BASE_URL == "https://integrate.api.nvidia.com/v1"
+    assert settings.NIM_DISABLE_THINKING is True
     assert settings.OLLAMA_BASE_URL == "http://127.0.0.1:11434/v1"
     assert settings.QDRANT_URL == "http://127.0.0.1:6333"
     assert settings.MODELS_DIR == Path("models")
@@ -39,6 +40,7 @@ def test_every_setting_is_read_from_the_environment(monkeypatch):
         "NIM_BASE_URL": "http://nim.test/v1",
         "NIM_CHAT_MODEL": "chat",
         "NIM_VISION_MODEL": "vision",
+        "NIM_DISABLE_THINKING": "False",
         "OLLAMA_BASE_URL": "http://localhost:1/v1",
         "OLLAMA_CHAT_MODEL": "local",
         "POSTGRES_URL": "postgresql://app@db/x",
@@ -53,6 +55,7 @@ def test_every_setting_is_read_from_the_environment(monkeypatch):
     settings = Settings()
 
     assert settings.NVIDIA_NIM_API_KEY.get_secret_value() == KEY
+    assert settings.NIM_DISABLE_THINKING is False
     read = {name: str(getattr(settings, name)) for name in values if name != "NVIDIA_NIM_API_KEY"}
     assert read == {name: value for name, value in values.items() if name != "NVIDIA_NIM_API_KEY"}
 

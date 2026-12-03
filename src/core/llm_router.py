@@ -28,8 +28,9 @@ log = logging.getLogger(__name__)
 LLM_TIMEOUT_S = 120.0
 READY_TIMEOUT_S = 3.0
 # Ollama's context window is 4096 tokens by default on a small GPU, and it drops the middle of a longer prompt
-# without an error. Less 512 reply tokens and the chat template, at about two characters a token.
+# without an error. Less LOCAL_MAX_TOKENS reply tokens and the chat template, at about two characters a token.
 MAX_PROMPT_CHARS = 7000
+LOCAL_MAX_TOKENS = 512
 VISION_MAX_TOKENS = 1024
 
 _LOCAL_NAMES = ("localhost", "host.docker.internal")
@@ -56,10 +57,15 @@ class LLMRouter(LLMClient):
         messages: list[dict[str, str]],
         *,
         json_mode: bool = False,
-        max_tokens: int = 512,
+        max_tokens: int = 1024,
     ) -> str:
         target = self._target(ctx.mode)
+        if ctx.mode == "AIRGAPPED_LOCAL":
+            max_tokens = min(max_tokens, LOCAL_MAX_TOKENS)
         request = {"model": target.chat_model, "messages": fit_prompt(messages), "max_tokens": max_tokens}
+        if ctx.mode == "CLOUD_NIM" and self._settings.NIM_DISABLE_THINKING:
+            # The client sends extra_body's keys at the top level of the request's JSON.
+            request = {**request, "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
         if json_mode:
             request = {**request, "response_format": {"type": "json_object"}}
         return _complete(target, request)

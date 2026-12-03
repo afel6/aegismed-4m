@@ -78,6 +78,7 @@ services:
       NVIDIA_NIM_API_KEY:
       NIM_BASE_URL:
       NIM_CHAT_MODEL:
+      NIM_DISABLE_THINKING:
       NIM_VISION_MODEL:
       OLLAMA_CHAT_MODEL:
       OLLAMA_BASE_URL: http://host.docker.internal:11434/v1

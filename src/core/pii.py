@@ -75,7 +75,7 @@ class RedactingLLM(LLMClient):
         messages: list[dict[str, str]],
         *,
         json_mode: bool = False,
-        max_tokens: int = 512,
+        max_tokens: int = 1024,
     ) -> str:
         texts = [text for message in messages for key, text in message.items() if key != "role"]
         redacted = iter(self._redacted(ctx, texts))
