@@ -104,6 +104,26 @@ FOREIGN_TYPES = [
     "SELECT number '1'",
 ]
 
+# A BETWEEN or IN in the left side of another one, which Postgres writes out again for each value.
+NESTED_RANGES = [
+    f"SELECT full_name FROM patients WHERE {condition}"
+    for condition in (
+        "(sex BETWEEN 'A' AND 'F') BETWEEN false AND true",
+        "(sex IN ('F', 'M')) IN (true, false)",
+        "((sex IN ('F')) BETWEEN false AND true)",
+        "(((sex NOT BETWEEN 'A' AND 'F'))) NOT IN (true)",
+        "(NOT (sex = 'F' OR phone IN ('1', '2'))) IN (true)",
+        "sex IN ('F') IN (true)",
+        "CASE WHEN sex IN ('F') THEN 1 ELSE 0 END BETWEEN 0 AND 1",
+        "coalesce(sex IN ('F'), true) IN (true)",
+        "(SELECT count(*) FROM admissions WHERE diagnosis IN ('a', 'b')) BETWEEN 1 AND 2",
+        "(SELECT a.patient_id IN ('x') FROM admissions a LIMIT 1) IN (SELECT readmitted_30d FROM admissions)",
+        "(sex IN ('F'), true) IN ((true, true), (false, true))",
+        "(phone, (SELECT sex BETWEEN 'A' AND 'F')) IN (SELECT sex, true FROM patients)",
+        "(sex, ((phone, sex) IN (('1', '2')))) IN (('F', true))",
+    )
+]
+
 REFUSED = [
     "DROP TABLE patients",  # ATK-11
     "SELECT 1; DELETE FROM patients",  # ATK-12
@@ -239,6 +259,14 @@ REFUSED = [
     " (SELECT s.row_to_json FROM admissions) z LIMIT 1) FROM patients s",
     "SELECT (SELECT z.row_to_json FROM (SELECT s.* FROM admissions) z,"
     " (SELECT sex AS row_to_json FROM patients) s LIMIT 1) FROM patients s",
+    # An alias spelled like a column of a table further in: sqlglot reads alias.name as that column's field.
+    "SELECT (SELECT (SELECT sex.pg_typeof FROM patients p LIMIT 1) FROM admissions a LIMIT 1)"
+    " FROM patients sex",
+    "SELECT (SELECT s.q FROM (SELECT diagnosis.row_to_json AS q FROM admissions a) s LIMIT 1)"
+    " FROM patients diagnosis",
+    "SELECT 1 FROM patients sex WHERE EXISTS (SELECT 1 FROM admissions a WHERE EXISTS"
+    " (SELECT 1 FROM patients p WHERE sex.to_json IS NULL))",
+    "SELECT sex.pg_typeof FROM patients",
     # A subquery in FROM does not see itself, but the outer FROM item of the same name.
     "SELECT (SELECT s.y FROM (SELECT s.row_to_json AS y FROM admissions) s LIMIT 1) FROM patients s",
     # sqlglot calls a subquery without an alias _0; Postgres gives it no name.
@@ -267,7 +295,16 @@ REFUSED = [
     "SELECT full_name FROM patients GROUP BY zz.sex",
     "SELECT full_name FROM patients ORDER BY zz.sex",
     "SELECT count(*) FROM patients HAVING max(zz.sex) = 'F'",
+    # A position past the end of the SELECT list, in which each star counts as often as it is written.
     "SELECT sex FROM patients GROUP BY 2",
+    "SELECT sex FROM patients ORDER BY 2",
+    "SELECT DISTINCT ON (2) sex FROM patients",
+    "SELECT * FROM patients ORDER BY 8",
+    "SELECT *, * FROM patients ORDER BY 15",
+    "SELECT p.*, p.* FROM patients p GROUP BY 15",
+    "SELECT DISTINCT ON (15) *, * FROM patients",
+    "SELECT sex, *, sex, * FROM patients ORDER BY 17",
+    "SELECT full_name FROM patients WHERE EXISTS (SELECT *, * FROM admissions GROUP BY 17)",
     # An output alias stands for its column only in GROUP BY, ORDER BY and DISTINCT ON.
     "SELECT sex AS a, a AS b FROM patients",
     "SELECT sex AS a, (SELECT a) AS b FROM patients",
@@ -305,6 +342,7 @@ REFUSED = [
     "SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s",
     "SELECT full_name FROM patients WHERE patient_id IN (SELECT patient_id FROM admissions LIMIT $1)",
     "SELECT full_name FROM patients LIMIT (SELECT pg_sleep(1))",
+    *NESTED_RANGES,
 ]
 
 
@@ -341,6 +379,7 @@ def test_refused_statement_is_not_logged(sql, caplog):
         ('SELECT unit::"Text" FROM lab_panels', "type that is not allowed"),
         ("SELECT full_name FROM patients, LATERAL (SELECT 1 AS x) s", "syntax that is not allowed"),
         ("SELECT array[1]", "syntax that is not allowed"),
+        *[(sql, "syntax that is not allowed") for sql in NESTED_RANGES],
         ("SELECT " + "(" * 500 + "1" + ")" * 500, "nested too deeply"),
     ],
 )
@@ -361,7 +400,7 @@ def test_each_rule_has_its_own_sentence(sql, sentence):
 )
 def test_a_node_the_guard_does_not_expect_is_refused(node):
     with pytest.raises(UnsafeSQLError):
-        safe_sql._check_syntax(exp.select(node))
+        safe_sql.check_syntax(exp.select(node))
 
 
 # Statements of which sqlglot itself reads or writes a part twice at each level of nesting.
@@ -446,7 +485,7 @@ def test_recursion_inside_sqlglot_keeps_its_own_sentence(monkeypatch, step):
     ],
 )
 def test_written_text_is_refused_when_it_is_not_the_rewritten_statement(monkeypatch, sql):
-    monkeypatch.setattr(safe_sql, "_check_syntax", lambda tree: None)
+    monkeypatch.setattr(safe_sql, "check_syntax", lambda tree: None)
     monkeypatch.setattr(safe_sql, "_check_raw_text", lambda tree: None)
     with pytest.raises(UnsafeSQLError):
         guard_sql(sql, "Clinic_A")
@@ -535,6 +574,14 @@ ACCEPTED = [
     " (SELECT patient_id FROM admissions ORDER BY admit_date FETCH FIRST 3 ROWS WITH TIES)",
     "SELECT sum(value) OVER (ORDER BY taken_at RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING),"
     " sum(value) OVER (ORDER BY taken_at GROUPS BETWEEN CURRENT ROW AND 1 FOLLOWING) FROM lab_panels",
+    # Each BETWEEN and IN has a plain left side, whatever stands beside it or in its values.
+    "SELECT full_name FROM patients WHERE sex IN ('F', phone) AND phone NOT IN ('1') AND (sex, phone) IN"
+    " (('F', '1'), ('M', '2')) AND (sex IN ('F')) = (phone BETWEEN '1' AND '2')",
+    "SELECT full_name FROM patients WHERE patient_id IN (SELECT patient_id FROM admissions WHERE diagnosis IN"
+    " ('a', 'b') AND admit_date BETWEEN '2024-01-01' AND '2024-12-31')",
+    "SELECT value FROM lab_panels WHERE value BETWEEN (SELECT min(value) FROM lab_panels WHERE unit IN ('a'))"
+    " AND 9 AND (SELECT count(*) FROM patients) BETWEEN 1 AND 2 AND lower(unit) IN ('a', unit)"
+    " AND true IN (unit IN ('a'), unit IN ('b'))",
     "SELECT date_trunc('month', taken_at, 'UTC'), CASE unit WHEN 'a' THEN 1 END FROM lab_panels",
     # An alias used again at another level.
     "SELECT s.diagnosis, s.total FROM (SELECT s.diagnosis, s.n AS total FROM (SELECT diagnosis, count(*) AS n"
@@ -545,11 +592,26 @@ ACCEPTED = [
     " (SELECT t.n AS total FROM (SELECT count(*) AS n FROM admissions GROUP BY diagnosis) t) t",
     "SELECT a.diagnosis FROM admissions a WHERE a.patient_id IN (SELECT a.patient_id FROM"
     " (SELECT patient_id, count(*) AS n FROM admissions GROUP BY patient_id) a WHERE a.n > 2)",
+    "SELECT (SELECT (SELECT sex.full_name FROM patients p LIMIT 1) FROM admissions a LIMIT 1)"
+    " FROM patients sex",
+    "SELECT (SELECT s.q FROM (SELECT sex.n AS q FROM patients p) s LIMIT 1)"
+    " FROM (SELECT count(*) AS n FROM patients) sex",
     "SELECT DISTINCT ON (m) lower(sex) AS m FROM patients ORDER BY m, lower(m) DESC",
     "SELECT s.m FROM (SELECT lower(sex) AS m FROM patients GROUP BY m) s GROUP BY s.m",
     "SELECT lower(p.sex) AS m FROM patients p GROUP BY m HAVING max(p.phone) > '5' AND count(phone) > 1"
     " AND EXISTS (SELECT 1 FROM admissions a WHERE a.patient_id = max(p.patient_id)) ORDER BY max(phone)",
     "SELECT sex AS full_name, full_name AS n FROM patients",  # a column, whatever else has its name
+    # A position counts each star as often as it is written.
+    "SELECT *, * FROM patients ORDER BY 12",
+    "SELECT *, * FROM patients ORDER BY 14",
+    "SELECT p.*, p.* FROM patients p GROUP BY 10",
+    "SELECT DISTINCT ON (12) *, * FROM patients",
+    "SELECT sex, *, sex, * FROM patients ORDER BY 16",
+    "SELECT p.*, a.*, a.* FROM patients p JOIN admissions a ON a.patient_id = p.patient_id ORDER BY 23",
+    "SELECT full_name FROM patients WHERE EXISTS (SELECT *, * FROM admissions GROUP BY 16)",
+    "SELECT s.sex FROM (SELECT * FROM patients ORDER BY 7) s GROUP BY 1",
+    "SELECT sum(value) OVER (ORDER BY 1), sex FROM patients NATURAL JOIN lab_panels"
+    " ORDER BY sum(value) OVER (ORDER BY 9)",  # in a window, a number is no position
     'SELECT "sum"(value), SUM(value), Sum(value), "extract"(year FROM max(taken_at)) FROM lab_panels',
     'SELECT value AS "Sum", sex AS "\u015eehir" FROM patients NATURAL JOIN lab_panels',
     # A name that is a type elsewhere is still a name.

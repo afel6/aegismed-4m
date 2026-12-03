@@ -1,7 +1,7 @@
 """What the SQL guard allows, and sqlglot's Postgres parser held to the allowed function and type names."""
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 
 from sqlglot import exp
@@ -88,6 +88,7 @@ _KEYWORDS = frozenset(
     " FIRST NEXT".split()
 ) | {"CURRENT ROW"}
 _MAX_NAME_BYTES = 63
+_MAX_NUMBER_TEXT_CHARS = 30
 
 # The names Postgres itself has for the allowed types.
 _TYPE_NAMES = ALLOWED_CAST_TYPES | {
@@ -111,12 +112,26 @@ NOT_ONE_STATEMENT = "The query must be exactly one valid SQL statement."
 SYNTAX_REFUSED = "The query uses SQL syntax that is not allowed."
 FUNCTION_REFUSED = "The query calls a function that is not allowed."
 NOT_PLAIN_SELECT = "Only a plain SELECT query is allowed."
+NUMBER_REFUSED = "The query has a number that is too long or in exponent form."
 
 _TYPE_SIZE = re.compile(r" \([^)]*\)")
 _TYPE_TOKENS = frozenset(POSTGRES.tokenize(name)[0].token_type for name in ALLOWED_CAST_TYPES)
 
+# In the text of a number: an exponent, or the escape of a U& string, which may spell one.
+_EXPONENT = re.compile(r"[0-9]\.?e[+-]?[0-9]|\\", re.IGNORECASE)
+_NUMBER_TYPES = frozenset(
+    exp.DataType.build(name, dialect=POSTGRES).this
+    for name in ("integer", "bigint", "numeric", "real", "double precision")
+)
+_NUMBER_COLUMN = "value"  # the only one in src/data/schema.sql
+_NUMBERS = (exp.Mul, exp.Div, exp.Mod, exp.Count, exp.Sum, exp.Avg, exp.Round, exp.Extract)
+_TWO_VALUES = (
+    *(exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod),
+    *(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ, exp.NullSafeNEQ),
+)
 
-def is_expected(node: exp.Expr, value: object) -> bool:
+
+def _is_expected(node: exp.Expr, value: object) -> bool:
     """Whether `value` may stand in `node`: free text only in a name or a literal, else a known keyword."""
     if isinstance(value, bool):
         return True
@@ -128,6 +143,91 @@ def is_expected(node: exp.Expr, value: object) -> bool:
         in_place = isinstance(node.parent, (exp.Extract, exp.TimestampTrunc, exp.Limit))
         return in_place and isinstance(value, str) and value.isidentifier()
     return isinstance(value, (exp.Expr, exp.DType)) or (isinstance(value, str) and value.upper() in _KEYWORDS)
+
+
+def check_syntax(tree: exp.Select) -> None:
+    """Every node is of an allowed class and carries only the arguments and values that class may have.
+
+    The left side of BETWEEN and IN holds no other BETWEEN or IN, and text that stands for a number is short.
+    """
+    for node in tree.walk():
+        if type(node) not in ALLOWED_NODES:
+            raise UnsafeSQLError(SYNTAX_REFUSED)
+        for key, value in node.args.items():
+            if value is None or value is False or value == []:
+                continue
+            values = value if isinstance(value, list) else [value]
+            if key not in NODE_ARGS[type(node)].split() or not all(_is_expected(node, v) for v in values):
+                raise UnsafeSQLError(SYNTAX_REFUSED)
+    # Postgres writes the left side out again for each value, so nested ones would multiply.
+    if any(node.this.find(exp.Between, exp.In) for node in tree.find_all(exp.Between, exp.In)):
+        raise UnsafeSQLError(SYNTAX_REFUSED)
+    if any(map(_has_large_number_text, tree.walk())):
+        raise UnsafeSQLError(NUMBER_REFUSED)
+
+
+def _has_large_number_text(node: exp.Expr) -> bool:
+    """Whether `node` makes a number of a text that is too long or in exponent form."""
+    if isinstance(node, exp.Cast):
+        text = _inside(node.this, exp.Paren, exp.Cast)
+        return node.to.this in _NUMBER_TYPES and not text.is_number and _is_large(_text(text))
+    return any(map(_mix_large_text, _values_of_one_type(node)))
+
+
+def _inside(node: exp.Expr, *around: type[exp.Expr]) -> exp.Expr:
+    while isinstance(node, around):
+        node = node.this
+    return node
+
+
+def _is_large(text: str) -> bool:
+    return len(text) > _MAX_NUMBER_TEXT_CHARS or _EXPONENT.search(text) is not None
+
+
+def _is_string(node: exp.Expr) -> bool:
+    return node.is_string or isinstance(node, (exp.RawString, exp.UnicodeString))
+
+
+def _text(node: exp.Expr) -> str:
+    """The text of a literal or of parts joined by ||, with a digit for each part that is not a literal."""
+    node = _inside(node, exp.Paren, exp.Cast)
+    if isinstance(node, exp.DPipe):
+        return "".join(map(_text, node.flatten()))
+    return node.name if node.is_number or _is_string(node) else "0"
+
+
+def _values_of_one_type(node: exp.Expr) -> list[list[exp.Expr]]:
+    """The values `node` compares or calculates with: Postgres reads a string literal as the others' type."""
+    if isinstance(node, _TWO_VALUES):
+        return [[node.this, node.expression]]
+    if isinstance(node, exp.In):
+        return [[node.this, *node.expressions]]
+    if isinstance(node, exp.Between):
+        return [[node.this, node.args["low"]], [node.this, node.args["high"]]]
+    if isinstance(node, exp.Case) and node.this:
+        return [[node.this, branch.this] for branch in node.args["ifs"]]
+    return []
+
+
+def _mix_large_text(values: Iterable[exp.Expr]) -> bool:
+    """Whether a number stands beside a string literal that is too long or in exponent form."""
+    values = [_inside(value, exp.Paren, exp.Any) for value in values]
+    if all(isinstance(value, exp.Tuple) for value in values):
+        return any(map(_mix_large_text, zip(*(value.expressions for value in values), strict=False)))
+    large = any(_is_string(value) and _is_large(value.name) for value in values)
+    return large and any(map(_is_number, values))
+
+
+def _is_number(node: exp.Expr) -> bool:
+    """Whether `node` is seen to be a number where it stands; a column of a subquery is not."""
+    node = _inside(node, exp.Paren, exp.Neg, exp.Min, exp.Max, exp.Coalesce, exp.Filter, exp.Window)
+    if isinstance(node, (exp.Add, exp.Sub)):  # with a date, the result is no number
+        return all(_is_number(value) or _is_string(value) for value in (node.this, node.expression))
+    if isinstance(node, exp.Cast):
+        return node.to.this in _NUMBER_TYPES
+    if isinstance(node, exp.Column):
+        return node.name == _NUMBER_COLUMN
+    return node.is_number or isinstance(node, _NUMBERS)
 
 
 class SelectParser(POSTGRES.parser_class):
@@ -222,8 +322,8 @@ class SelectParser(POSTGRES.parser_class):
 
 
 @contextmanager
-def sqlglot_call() -> Iterator[None]:
-    """Turns sqlglot's failure on a statement into a refusal.
+def sqlglot_call(sentence: str = NOT_ONE_STATEMENT) -> Iterator[None]:
+    """Turns sqlglot's failure on a statement into a refusal, with `sentence` for an error of its own.
 
     On text it cannot read, sqlglot also raises built-in exceptions (KeyError, TypeError, AssertionError),
     some with the statement in the message. Only its own calls run in here: the guard's errors stay visible.
@@ -232,6 +332,8 @@ def sqlglot_call() -> Iterator[None]:
         yield
     except (RecursionError, UnsafeSQLError):
         raise
+    except SqlglotError:
+        raise UnsafeSQLError(sentence) from None
     except Exception:
         raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
 
@@ -259,3 +361,13 @@ def parse_one_select(sql: str, tokens: list[Token]) -> exp.Select:
     if len(statements) != 1 or not isinstance(statements[0], exp.Select):
         raise UnsafeSQLError(NOT_PLAIN_SELECT)
     return normalize_identifiers(statements[0], dialect=POSTGRES)
+
+
+def check_sendable(text: str) -> None:
+    """Postgres takes UTF-8 text and reads it up to the first NUL."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
+    if "\0" in text:
+        raise UnsafeSQLError(NOT_ONE_STATEMENT)

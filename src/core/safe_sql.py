@@ -7,10 +7,11 @@ refusal is `UnsafeSQLError` with one fixed sentence per rule, never the statemen
 (docs/contracts/api.md maps it to HTTP 422).
 """
 
+from collections import Counter
 from collections.abc import Iterator
+from string import digits
 
 from sqlglot import exp
-from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.qualify_columns import validate_qualify_columns
 from sqlglot.tokens import Token, TokenType
@@ -23,12 +24,12 @@ from src.core.sql_parser import (
     ALLOWED_FUNCTIONS,
     ALLOWED_NODES,
     FUNCTION_REFUSED,
-    NODE_ARGS,
     NOT_ONE_STATEMENT,
     NOT_PLAIN_SELECT,
+    NUMBER_REFUSED,
     POSTGRES,
-    SYNTAX_REFUSED,
-    is_expected,
+    check_sendable,
+    check_syntax,
     parse_one_select,
     sqlglot_call,
     tokenize,
@@ -61,7 +62,7 @@ _TOO_DEEP = "The query is nested too deeply to check."
 _TOO_LONG = f"The query is longer than {MAX_SQL_CHARS} characters."
 _TOO_MANY_TOKENS = f"The query has more than {MAX_TOKENS} words and symbols."
 _BRACKETS_TOO_DEEP = "The brackets of the query are nested too deeply."
-_NUMBER_REFUSED = "The query has a number that is too long or in exponent form."
+_NUMBER_FORM_REFUSED = "The query has a number with a separator, a prefix or a letter."
 _TOO_MANY_SELECTS = f"The query has more than {MAX_SELECTS} SELECTs."
 _DERIVED_TOO_DEEP = f"The query nests more than {MAX_DERIVED_DEPTH} subqueries in FROM."
 
@@ -86,7 +87,7 @@ def _guarded_text(sql: str, tenant_id: TenantID) -> str:
     limited = filtered.limit(limit)
     with sqlglot_call():
         text = limited.sql(dialect=POSTGRES, identify=True, comments=False)
-    _check_sendable(text)
+    check_sendable(text)
     # The text is what runs, so it is read and checked again: sqlglot writes some calls under another name
     # (max(a, b) goes out as GREATEST) and some parts of a statement as plain text.
     _check_rewrite(_checked_select(parse_one_select(text, tokenize(text))), tenant_id, limit)
@@ -108,10 +109,18 @@ def _small_tokens(sql: str) -> list[Token]:
             depth = max(0, depth - 1)
     if len(tokens) > MAX_TOKENS:
         raise UnsafeSQLError(_TOO_MANY_TOKENS)
-    for number in (token.text for token in tokens if token.token_type == TokenType.NUMBER):
-        if "e" in number.lower() or sum(map(str.isdigit, number)) > MAX_NUMBER_DIGITS:
-            raise UnsafeSQLError(_NUMBER_REFUSED)
+    for number in (token for token in tokens if sql[token.start] in digits):
+        _check_number(number, after=sql[number.end + 1 : number.end + 2])
     return tokens
+
+
+def _check_number(number: Token, after: str) -> None:
+    """A number is short, in decimal digits and not joined to a word: sqlglot reads 1_000 as 1 AS _000."""
+    plain = number.token_type == TokenType.NUMBER
+    if plain and ("e" in number.text.lower() or sum(map(str.isdigit, number.text)) > MAX_NUMBER_DIGITS):
+        raise UnsafeSQLError(NUMBER_REFUSED)
+    if not plain or after.isalnum() or after == "_":
+        raise UnsafeSQLError(_NUMBER_FORM_REFUSED)
 
 
 def _check_nesting(tree: exp.Select) -> None:
@@ -127,23 +136,13 @@ def _check_nesting(tree: exp.Select) -> None:
             raise UnsafeSQLError(_DERIVED_TOO_DEEP)
 
 
-def _check_sendable(text: str) -> None:
-    """Postgres takes UTF-8 text and reads it up to the first NUL."""
-    try:
-        text.encode()
-    except UnicodeEncodeError:
-        raise UnsafeSQLError(NOT_ONE_STATEMENT) from None
-    if "\0" in text:
-        raise UnsafeSQLError(NOT_ONE_STATEMENT)
-
-
 def _checked_select(tree: exp.Select) -> exp.Select:
     _check_plain_select(tree)
     _check_tables(tree)
     _check_functions(tree)
     _check_casts(tree)
     # The guard writes the outermost row limit itself, so any form of it (LIMIT $1) is fine there.
-    _check_syntax(tree.limit(ROW_LIMIT))
+    check_syntax(tree.limit(ROW_LIMIT))
     _check_raw_text(tree)
     _check_columns(tree)
     return tree
@@ -190,19 +189,6 @@ def _check_casts(tree: exp.Select) -> None:
             raise UnsafeSQLError(_CAST_REFUSED)
 
 
-def _check_syntax(tree: exp.Select) -> None:
-    """Every node is of an allowed class and carries only the arguments and values that class may have."""
-    for node in tree.walk():
-        if type(node) not in ALLOWED_NODES:
-            raise UnsafeSQLError(SYNTAX_REFUSED)
-        for key, value in node.args.items():
-            if value is None or value is False or value == []:
-                continue
-            values = value if isinstance(value, list) else [value]
-            if key not in NODE_ARGS[type(node)].split() or not all(is_expected(node, v) for v in values):
-                raise UnsafeSQLError(SYNTAX_REFUSED)
-
-
 def _check_raw_text(tree: exp.Select) -> None:
     """Refuses an EXTRACT part that is not one bare word and a type parameter that is not a whole number.
 
@@ -219,50 +205,71 @@ def _check_raw_text(tree: exp.Select) -> None:
 def _check_columns(tree: exp.Select) -> None:
     """Every column is a SCHEMA_COLUMNS column of a table in scope, a subquery column or an output alias.
 
-    An output alias may stand in GROUP BY, ORDER BY and DISTINCT ON, as in Postgres.
+    An output alias may stand in GROUP BY, ORDER BY and DISTINCT ON, where Postgres takes it on its own only.
     """
     _check_derived_tables(tree)
-    with sqlglot_call():
-        try:
-            # A chain of aliases, each naming the last one twice, would double at each link when expanded.
-            qualified = qualify(
-                _names_copy(tree),
-                schema=_SCHEMA,
-                dialect=POSTGRES,
-                expand_alias_refs=False,
-                validate_qualify_columns=False,
-                quote_identifiers=False,
-            )
-            nodes = list(qualified.walk())
-            columns = _drop_output_aliases([node for node in nodes if isinstance(node, exp.Column)])
-            validate_qualify_columns(qualified)
-        except SqlglotError:
-            raise UnsafeSQLError(_COLUMN_REFUSED) from None
+    copy, positions = _names_copy(tree)
+    with sqlglot_call(_COLUMN_REFUSED):
+        # A chain of aliases, each naming the last one twice, would double at each link when expanded.
+        qualified = qualify(
+            copy,
+            schema=_SCHEMA,
+            dialect=POSTGRES,
+            expand_alias_refs=False,
+            validate_qualify_columns=False,
+            quote_identifiers=False,
+        )
+    nodes = list(qualified.walk())
+    columns = _drop_output_aliases([node for node in nodes if isinstance(node, exp.Column)])
+    with sqlglot_call(_COLUMN_REFUSED):
+        validate_qualify_columns(qualified)
+    for position in positions:
+        _check_position(*position)
+    # alias.name is a field of a column to sqlglot when a table further in has a column of the alias's name.
+    for dot in [node for node in nodes if isinstance(node, exp.Dot)]:
+        columns.append(dot.replace(exp.column(dot.expression, dot.this.this)))
     whole_row = any(isinstance(node, exp.TableColumn) for node in nodes)
     if whole_row or not all(column.table for column in columns):
         raise UnsafeSQLError(_COLUMN_REFUSED)
     _check_alias_scopes(columns, [node for node in nodes if isinstance(node, (exp.Table, exp.Subquery))])
 
 
-def _names_copy(tree: exp.Select) -> exp.Select:
-    """A copy that names the same columns, for qualify.
+def _names_copy(tree: exp.Select) -> tuple[exp.Select, list[tuple[exp.Select, list[exp.Expr], int]]]:
+    """A copy that names the same columns, for qualify, and (SELECT, its list as written, its last position).
 
     HAVING moves to WHERE: qualify only looks its names up if it expands aliases. A repeated star is dropped
-    and the positions in GROUP BY move to ORDER BY: qualify would write out all that each one stands for.
+    and positions are taken out: qualify would write out all that each one stands for.
     """
     copy = tree.copy()
+    positions = []
     for select in list(copy.find_all(exp.Select)):
-        columns = {node if node.is_star else id(node): node for node in select.expressions}
-        select.set("expressions", list(columns.values()))
-    for group in list(copy.find_all(exp.Group)):
-        positions = [exp.Ordered(this=node) for node in group.expressions if node.is_int]
-        if positions:
-            group.set("expressions", [node for node in group.expressions if not node.is_int])
-            group.parent.order_by(*positions, copy=False)
+        written, numbers = select.expressions, _positions(select)
+        positions.append((select, written, max((int(n.name) for n in numbers), default=0)))
+        for number in numbers:
+            number.replace(exp.null())
+        select.set("expressions", list({n if n.is_star else id(n): n for n in written}.values()))
     for having in list(copy.find_all(exp.Having)):
         having.parent.where(having.this, copy=False)
         having.pop()
-    return copy
+    return copy, positions
+
+
+def _positions(select: exp.Select) -> list[exp.Expr]:
+    """The numbers in GROUP BY, ORDER BY and DISTINCT ON that stand for a column of the SELECT list."""
+    distinct = select.args.get("distinct")
+    clauses = select.args.get("group"), select.args.get("order"), distinct and distinct.args.get("on")
+    nodes = [node for clause in filter(None, clauses) for node in clause.expressions]
+    nodes = [node.this if isinstance(node, exp.Ordered) else node for node in nodes]
+    return [node for node in nodes if isinstance(node, exp.Literal) and node.is_int]
+
+
+def _check_position(select: exp.Select, written: list[exp.Expr], position: int) -> None:
+    """The position is in the list as written; its end is an upper bound when stars of two kinds repeat."""
+    stars = Counter(node for node in written if node.is_star)
+    others = len(written) - stars.total()
+    width = len(select.expressions) - others  # the columns of each star, once
+    if position > others + width * max(stars.values(), default=1):
+        raise UnsafeSQLError(_COLUMN_REFUSED)
 
 
 def _drop_output_aliases(columns: list[exp.Column]) -> list[exp.Column]:
@@ -332,6 +339,8 @@ def _check_alias_scope(column: exp.Column, items: list[exp.Expr]) -> None:
         node = node.parent
     # A subquery never sees itself, only an item further out that has its name.
     named = [i for i in items if i.alias_or_name == column.table and id(i.this) not in around]
+    if not named:
+        raise UnsafeSQLError(_COLUMN_REFUSED)
     node = column
     while select := node.parent_select:
         here = [item for item in named if item.parent_select is select]
