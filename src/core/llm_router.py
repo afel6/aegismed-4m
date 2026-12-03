@@ -31,7 +31,10 @@ READY_TIMEOUT_S = 3.0
 # without an error. Less LOCAL_MAX_TOKENS reply tokens and the chat template, at about two characters a token.
 MAX_PROMPT_CHARS = 7000
 LOCAL_MAX_TOKENS = 512
-VISION_MAX_TOKENS = 1024
+# The vision model reasons before it answers, and its reasoning counts against max_tokens: at 1024 a lab
+# report ran out before the answer. Thinking stays on, because with it off the model writes its reasoning
+# into the answer.
+VISION_MAX_TOKENS = 4096
 
 _LOCAL_NAMES = ("localhost", "host.docker.internal")
 _LOCAL_KEY = SecretStr("ollama")  # Ollama reads no key, the client library requires one
