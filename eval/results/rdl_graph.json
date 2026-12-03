@@ -1,0 +1,42 @@
+{
+  "Clinic_A": {
+    "auroc": 0.6264462809917355,
+    "f1": 0.15384615384615385,
+    "f1_all_positive": 0.1986754966887417,
+    "n_train": 437,
+    "n_test": 136,
+    "n_test_pos": 15,
+    "positive_rate": 0.11029411764705882,
+    "seed": 42,
+    "test_share": 0.25,
+    "data": "synthetic",
+    "note": ""
+  },
+  "Clinic_B": {
+    "auroc": 0.5419871794871794,
+    "f1": 0.2807017543859649,
+    "f1_all_positive": 0.3023255813953488,
+    "n_train": 438,
+    "n_test": 146,
+    "n_test_pos": 26,
+    "positive_rate": 0.1780821917808219,
+    "seed": 42,
+    "test_share": 0.25,
+    "data": "synthetic",
+    "note": ""
+  },
+  "run": {
+    "git_commit": "df82060e7b3fad597c574a5920871ad95ce729db",
+    "git_dirty": false,
+    "timestamp_utc": "2026-12-03T16:54:14Z",
+    "benchmark": "rdl_graph",
+    "model": "ReadmissionGNN (PyG heterogeneous GNN, one per clinic)",
+    "epochs": 100,
+    "cohort_generator": "src.data.load_ehr_data.generate_cohort",
+    "n_patients": 400,
+    "cohort_seed": 42,
+    "seed": 42,
+    "test_share": 0.25,
+    "split": "split_by_patient of eval/run_rdl_graph.py: whole patients go to one side, the test patients are drawn with a numpy default_rng permutation of the sorted patient ids (the rule of docs/tasks/M8.md; eval/baselines/flat_readmission.py has no split of its own yet)."
+  }
+}

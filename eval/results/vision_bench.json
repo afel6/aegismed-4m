@@ -1,0 +1,193 @@
+{
+  "benchmark": "vision_bench",
+  "field_definition": "A field is patient_ref, report_date (ISO string or null), or the value and the unit of each biomarker named in the ground truth (NAME.value, NAME.unit). Values match within 1e-9; everything else matches exactly. tenant_id is not scored: the caller gives it, it comes from the context, not from the image.",
+  "accuracy_denominator": "field_accuracy = correct fields / all truth fields of all images; a failed image counts every one of its fields as wrong.",
+  "latency_note": "The clock is read around each parse call; mean and median cover parsed images only, failed images are listed with their own latency.",
+  "n_images": 10,
+  "methods": {
+    "VLM_NIM": {
+      "method": "VLM_NIM",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "n_images": 10,
+      "n_failed": 5,
+      "fields_total": 114,
+      "fields_correct": 56,
+      "field_accuracy": 0.49122807017543857,
+      "latency_ms": {
+        "n": 5,
+        "mean": 7459.381180003402,
+        "median": 7788.420099997893
+      },
+      "images": [
+        {
+          "file": "lab_01.png",
+          "latency_ms": 9832.418799996958,
+          "error": "LLMUnavailableError"
+        },
+        {
+          "file": "lab_02.png",
+          "latency_ms": 15223.230199990212,
+          "error": "LLMUnavailableError"
+        },
+        {
+          "file": "lab_03.png",
+          "latency_ms": 8935.304699989501,
+          "error": "VisionParseError"
+        },
+        {
+          "file": "lab_04.png",
+          "latency_ms": 6852.098799994565,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_05.png",
+          "latency_ms": 8182.546000010916,
+          "fields": 8,
+          "correct": 8,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_06.png",
+          "latency_ms": 6205.850600003032,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_07.png",
+          "latency_ms": 7788.420099997893,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_08.png",
+          "latency_ms": 7129.82099999499,
+          "error": "LLMUnavailableError"
+        },
+        {
+          "file": "lab_09.png",
+          "latency_ms": 8267.990400010603,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_10.png",
+          "latency_ms": 7825.648900005035,
+          "error": "VisionParseError"
+        }
+      ]
+    },
+    "OCR_LLM": {
+      "method": "OCR_LLM",
+      "model": "RapidOCR + nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "n_images": 10,
+      "n_failed": 0,
+      "fields_total": 114,
+      "fields_correct": 114,
+      "field_accuracy": 1.0,
+      "latency_ms": {
+        "n": 10,
+        "mean": 3040.647709998302,
+        "median": 3071.7175000027055
+      },
+      "images": [
+        {
+          "file": "lab_01.png",
+          "latency_ms": 3175.066499999957,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_02.png",
+          "latency_ms": 3071.576600006665,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_03.png",
+          "latency_ms": 3166.527199995471,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_04.png",
+          "latency_ms": 2911.7530999938026,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_05.png",
+          "latency_ms": 2826.485199999297,
+          "fields": 8,
+          "correct": 8,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_06.png",
+          "latency_ms": 3071.858399998746,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_07.png",
+          "latency_ms": 2910.3444000065792,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_08.png",
+          "latency_ms": 3116.1350999900606,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_09.png",
+          "latency_ms": 3030.00400000019,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
+        },
+        {
+          "file": "lab_10.png",
+          "latency_ms": 3126.726599992253,
+          "fields": 10,
+          "correct": 10,
+          "wrong": [],
+          "extra_biomarkers": []
+        }
+      ]
+    }
+  },
+  "run": {
+    "git_commit": "df82060e7b3fad597c574a5920871ad95ce729db",
+    "git_dirty": false,
+    "timestamp_utc": "2026-12-03T16:54:27Z",
+    "mode": "CLOUD_NIM",
+    "ocr_engine_warmed_before_timing": true
+  }
+}
