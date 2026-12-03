@@ -13,6 +13,7 @@ from the repo root:
 import argparse
 import re
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import UTC, datetime
@@ -77,7 +78,7 @@ def write_audit(junit_xml: Path, cases_yaml: Path, out: Path) -> str:
         [
             "# Security audit",
             "",
-            "The 25 attacks of `tests/acceptance/attack_cases.yaml`, each run by",
+            f"The {sum(counts.values())} attacks of `tests/acceptance/attack_cases.yaml`, each run by",
             "`tests/security/test_tenant_isolation.py` against the seeded database. The table is rendered",
             "from the JUnit file of that run by `scripts/security_audit.py`; no result or count below is",
             "typed by hand.",
@@ -112,14 +113,24 @@ def _shown_path(path: Path) -> str:
     return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else path.as_posix()
 
 
-def main() -> None:
+# What a missing or unreadable input, or a failing git, raises; the command reports it as one line.
+AUDIT_ERRORS = (OSError, ET.ParseError, yaml.YAMLError, KeyError, TypeError, subprocess.CalledProcessError)
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description="Write docs/security_audit.md from a tests/security run.")
     parser.add_argument("--junit", type=Path, default=DEFAULT_JUNIT, help="JUnit XML of that run")
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES, help="the frozen attack list")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="the markdown file to write")
     args = parser.parse_args()
-    print(write_audit(args.junit, args.cases, args.out))
+    try:
+        report = write_audit(args.junit, args.cases, args.out)
+    except AUDIT_ERRORS as error:
+        print("security_audit: " + " ".join(f"{type(error).__name__}: {error}".split()), file=sys.stderr)
+        return 1
+    print(report)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

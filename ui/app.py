@@ -32,8 +32,10 @@ DEFAULT_API_URL = "http://127.0.0.1:8000"
 MODES = get_args(Mode)
 MODE_LABELS = {"CLOUD_NIM": "Cloud (NVIDIA NIM)", "AIRGAPPED_LOCAL": "Air-gapped (local Ollama)"}
 MODE_NOTES = {
-    "CLOUD_NIM": "Questions go to NVIDIA NIM; personal data is removed before they leave this machine.",
-    "AIRGAPPED_LOCAL": "Questions are answered by a local model; nothing is sent to the cloud.",
+    "CLOUD_NIM": "Clinical questions go to NVIDIA NIM, with personal data removed first. Lab reports and SQL "
+    "questions follow the server's own mode.",
+    "AIRGAPPED_LOCAL": "Clinical questions go to a local model (Ollama), not to the cloud. Lab reports and "
+    "SQL questions follow the server's own mode.",
 }
 # OCR first, so the default keeps the image on this machine: images are not redacted before a cloud call.
 LAB_METHODS = {"OCR_LLM": "OCR, then a language model", "VLM_NIM": "Vision model (NVIDIA NIM, cloud)"}

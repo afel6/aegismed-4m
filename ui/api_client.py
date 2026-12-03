@@ -59,6 +59,8 @@ class ApiClient:
             ):
                 _raise_for_status(response)
                 yield from _read_events(_lines(response.iter_bytes()))
+        except httpx.InvalidURL as error:  # not an httpx.HTTPError
+            raise ApiError(self._invalid_url()) from error
         except httpx.HTTPError as error:
             raise ApiError(self._unreachable()) from error
 
@@ -81,10 +83,15 @@ class ApiClient:
         try:
             with self._http() as http:
                 response = http.post(path, **request)
+        except httpx.InvalidURL as error:  # not an httpx.HTTPError
+            raise ApiError(self._invalid_url()) from error
         except httpx.HTTPError as error:
             raise ApiError(self._unreachable()) from error
         _raise_for_status(response)
         return response
+
+    def _invalid_url(self) -> str:
+        return f"The gateway address {self.base_url!r} is not a valid URL. Check API_URL."
 
     def _unreachable(self) -> str:
         return f"The AegisMed gateway at {self.base_url} could not be reached. Is it running?"
