@@ -25,6 +25,7 @@ from src.core.constants import (
     TENANT_NAMES,
     TENANT_PREFIX,
 )
+from src.core.errors import AegisError
 from src.core.schemas import Document, TenantID
 
 # Fixed anchor so that output never depends on today's date.
@@ -257,121 +258,122 @@ def _row(table: str, **values) -> dict:
     return {column: values[column] for column in SCHEMA_COLUMNS[table]}
 
 
+class _CohortBuilder:
+    """Builds one clinic's four tables, one patient at a time, from a single seeded generator."""
+
+    def __init__(self, tenant_id: TenantID, seed: int) -> None:
+        self.rng = _rng(tenant_id, seed, "cohort")
+        self.tenant_id = tenant_id
+        self.prefix = TENANT_PREFIX[tenant_id]
+        self.tables: dict[str, list[dict]] = {table: [] for table in SCHEMA_COLUMNS}
+        self.used_national_ids: set[str] = set()  # membership only; never iterated, so order does not matter
+        self.counts = {"admissions": 0, "lab_panels": 0, "prescriptions": 0}
+
+    def _next_id(self, table: str, label: str, width: int) -> str:
+        self.counts[table] += 1
+        return f"{self.prefix}-{label}-{self.counts[table]:0{width}d}"
+
+    def _add(self, table: str, **values) -> None:
+        self.tables[table].append(_row(table, tenant_id=self.tenant_id, **values))
+
+    def _unique_national_id(self) -> str:
+        first_digits = NATIONAL_ID_FIRST_DIGITS[self.tenant_id]
+        national_id = _tc_national_id(self.rng, first_digits)
+        while national_id in self.used_national_ids:
+            national_id = _tc_national_id(self.rng, first_digits)
+        self.used_national_ids.add(national_id)
+        return national_id
+
+    def add_patient(self, number: int) -> None:
+        rng = self.rng
+        patient_id = f"{self.prefix}-{number:04d}"
+        sex = rng.choice(["F", "M"])
+        first = rng.choice(FIRST_NAMES_F if sex == "F" else FIRST_NAMES_M)
+        age = rng.randint(18, 92)
+        birth_date = ANCHOR_DATE - timedelta(days=age * 365 + rng.randint(0, 364))
+        national_id = self._unique_national_id()
+        self._add(
+            "patients",
+            patient_id=patient_id,
+            full_name=f"{first} {rng.choice(LAST_NAMES)}",
+            national_id=national_id,
+            birth_date=birth_date,
+            sex=sex,
+            phone=_phone(rng),
+        )
+        # Each patient has one main condition; older patients are admitted more often.
+        diagnosis = rng.choice(DIAGNOSES)
+        visits = 1 + (rng.random() < 0.35) + (age > 70 and rng.random() < 0.3)
+        admit_date = ANCHOR_DATE - timedelta(days=rng.randint(120, 720))
+        for prior in range(visits):
+            admit_date = self._add_admission(patient_id, age, diagnosis, admit_date, prior)
+        # Some patients also have an outpatient check-up with no admission.
+        if rng.random() < 0.2:
+            taken_at = admit_date + timedelta(days=rng.randint(30, 90))
+            self._add_labs(patient_id, None, taken_at, diagnosis[3])
+
+    def _add_admission(
+        self, patient_id: str, age: int, diagnosis: tuple, admit_date: date, prior: int
+    ) -> date:
+        """Adds one stay with its labs and prescriptions; returns the date of the patient's next admission."""
+        code, name, weight, shifts, drugs = diagnosis
+        admission_id = self._next_id("admissions", "ADM", 5)
+        discharge_date = admit_date + timedelta(days=self.rng.randint(1, 12))
+        labs = self._add_labs(patient_id, admission_id, admit_date, shifts)
+        readmitted = self.rng.random() < _readmission_probability(age, weight, labs, prior)
+        self._add(
+            "admissions",
+            admission_id=admission_id,
+            patient_id=patient_id,
+            admit_date=admit_date,
+            discharge_date=discharge_date,
+            diagnosis_code=code,
+            diagnosis=name,
+            readmitted_30d=bool(readmitted),
+        )
+        for drug, dose in drugs[: self.rng.randint(1, len(drugs))]:
+            self._add(
+                "prescriptions",
+                rx_id=self._next_id("prescriptions", "RX", 6),
+                patient_id=patient_id,
+                admission_id=admission_id,
+                drug=drug,
+                dose=dose,
+                start_date=discharge_date,
+            )
+        # A readmitted patient comes back within 30 days; otherwise the next visit is months later.
+        gap = self.rng.randint(3, 29) if readmitted else self.rng.randint(45, 200)
+        return discharge_date + timedelta(days=gap)
+
+    def _add_labs(
+        self, patient_id: str, admission_id: str | None, taken_at: date, shifts: dict
+    ) -> dict[str, float]:
+        """Adds one value per biomarker and returns them by test name."""
+        labs: dict[str, float] = {}
+        for test_name in BIOMARKER_UNITS:
+            labs[test_name] = _lab_value(self.rng, test_name, shifts.get(test_name, 1.0))
+            self._add(
+                "lab_panels",
+                panel_id=self._next_id("lab_panels", "LAB", 6),
+                patient_id=patient_id,
+                admission_id=admission_id,
+                taken_at=taken_at,
+                test_name=test_name,
+                value=labs[test_name],
+                unit=BIOMARKER_UNITS[test_name],
+            )
+        return labs
+
+
 def generate_cohort(tenant_id: TenantID, n_patients: int, seed: int) -> dict[str, list[dict]]:
     """One clinic's synthetic EHR: n_patients patients with admissions, lab panels and prescriptions.
 
     Keys are the tables of SCHEMA_COLUMNS; the same arguments give the same rows in every process.
     """
-    rng = _rng(tenant_id, seed, "cohort")
-    prefix = TENANT_PREFIX[tenant_id]
-    tables: dict[str, list[dict]] = {table: [] for table in SCHEMA_COLUMNS}
-    used_national_ids: set[str] = set()  # membership only; never iterated, so its order does not matter
-    n_admissions = n_panels = n_rx = 0
-
-    for p in range(1, n_patients + 1):
-        patient_id = f"{prefix}-{p:04d}"
-        sex = rng.choice(["F", "M"])
-        first = rng.choice(FIRST_NAMES_F if sex == "F" else FIRST_NAMES_M)
-        age = rng.randint(18, 92)
-        birth_date = ANCHOR_DATE - timedelta(days=age * 365 + rng.randint(0, 364))
-        national_id = _tc_national_id(rng, NATIONAL_ID_FIRST_DIGITS[tenant_id])
-        while national_id in used_national_ids:
-            national_id = _tc_national_id(rng, NATIONAL_ID_FIRST_DIGITS[tenant_id])
-        used_national_ids.add(national_id)
-        tables["patients"].append(
-            _row(
-                "patients",
-                patient_id=patient_id,
-                tenant_id=tenant_id,
-                full_name=f"{first} {rng.choice(LAST_NAMES)}",
-                national_id=national_id,
-                birth_date=birth_date,
-                sex=sex,
-                phone=_phone(rng),
-            )
-        )
-
-        # Each patient has one main condition; older patients are admitted more often.
-        code, diagnosis, weight, shifts, drugs = rng.choice(DIAGNOSES)
-        visits = 1 + (rng.random() < 0.35) + (age > 70 and rng.random() < 0.3)
-        admit_date = ANCHOR_DATE - timedelta(days=rng.randint(120, 720))
-        for prior in range(visits):
-            n_admissions += 1
-            admission_id = f"{prefix}-ADM-{n_admissions:05d}"
-            discharge_date = admit_date + timedelta(days=rng.randint(1, 12))
-
-            labs: dict[str, float] = {}
-            for test_name in BIOMARKER_UNITS:
-                labs[test_name] = _lab_value(rng, test_name, shifts.get(test_name, 1.0))
-                n_panels += 1
-                tables["lab_panels"].append(
-                    _row(
-                        "lab_panels",
-                        panel_id=f"{prefix}-LAB-{n_panels:06d}",
-                        tenant_id=tenant_id,
-                        patient_id=patient_id,
-                        admission_id=admission_id,
-                        taken_at=admit_date,
-                        test_name=test_name,
-                        value=labs[test_name],
-                        unit=BIOMARKER_UNITS[test_name],
-                    )
-                )
-
-            readmitted = rng.random() < _readmission_probability(age, weight, labs, prior)
-            tables["admissions"].append(
-                _row(
-                    "admissions",
-                    admission_id=admission_id,
-                    tenant_id=tenant_id,
-                    patient_id=patient_id,
-                    admit_date=admit_date,
-                    discharge_date=discharge_date,
-                    diagnosis_code=code,
-                    diagnosis=diagnosis,
-                    readmitted_30d=bool(readmitted),
-                )
-            )
-
-            for drug, dose in drugs[: rng.randint(1, len(drugs))]:
-                n_rx += 1
-                tables["prescriptions"].append(
-                    _row(
-                        "prescriptions",
-                        rx_id=f"{prefix}-RX-{n_rx:06d}",
-                        tenant_id=tenant_id,
-                        patient_id=patient_id,
-                        admission_id=admission_id,
-                        drug=drug,
-                        dose=dose,
-                        start_date=discharge_date,
-                    )
-                )
-
-            # A readmitted patient comes back within 30 days; otherwise the next visit is months later.
-            gap = rng.randint(3, 29) if readmitted else rng.randint(45, 200)
-            admit_date = discharge_date + timedelta(days=gap)
-
-        # Some patients also have an outpatient check-up with no admission.
-        if rng.random() < 0.2:
-            taken_at = admit_date + timedelta(days=rng.randint(30, 90))
-            for test_name in BIOMARKER_UNITS:
-                n_panels += 1
-                tables["lab_panels"].append(
-                    _row(
-                        "lab_panels",
-                        panel_id=f"{prefix}-LAB-{n_panels:06d}",
-                        tenant_id=tenant_id,
-                        patient_id=patient_id,
-                        admission_id=None,
-                        taken_at=taken_at,
-                        test_name=test_name,
-                        value=_lab_value(rng, test_name, shifts.get(test_name, 1.0)),
-                        unit=BIOMARKER_UNITS[test_name],
-                    )
-                )
-
-    return tables
+    builder = _CohortBuilder(tenant_id, seed)
+    for number in range(1, n_patients + 1):
+        builder.add_patient(number)
+    return builder.tables
 
 
 def generate_protocols(tenant_id: TenantID, n_docs: int = 6) -> list[Document]:
@@ -432,30 +434,54 @@ def load_pubmedqa(n: int = 1000) -> list[dict]:
     ]
 
 
+class DatabaseSeedError(AegisError):
+    """Seeding the database failed; the message is one line that says why."""
+
+
+def _one_line(error: Exception) -> str:
+    """The first non-empty line of an error's message, or its class name when the message is empty."""
+    lines = [line.strip() for line in str(error).splitlines() if line.strip()]
+    return lines[0] if lines else type(error).__name__
+
+
+def _insert_cohort(cur: psycopg.Cursor, tenant_id: TenantID, cohort: dict[str, list[dict]]) -> dict[str, int]:
+    """Replaces one clinic's rows: deletes them (children first), then inserts the cohort (parents first)."""
+    # Row-level security admits only rows of the clinic named here, for this transaction.
+    cur.execute("SELECT set_config('app.current_tenant', %s, true)", (tenant_id,))
+    for table in reversed(list(SCHEMA_COLUMNS)):
+        delete = sql.SQL("DELETE FROM {} WHERE tenant_id = %s").format(sql.Identifier(table))
+        cur.execute(delete, (tenant_id,))
+    counts = {}
+    for table, columns in SCHEMA_COLUMNS.items():
+        rows = cohort[table]
+        insert = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+            sql.Identifier(table),
+            sql.SQL(", ").join(sql.Identifier(column) for column in columns),
+            sql.SQL(", ").join(sql.Placeholder() for _ in columns),
+        )
+        if rows:
+            cur.executemany(insert, [tuple(row[column] for column in columns) for row in rows])
+        counts[table] = len(rows)
+    return counts
+
+
 def seed_database(owner_url: str, cohorts: dict[TenantID, dict[str, list[dict]]]) -> dict[str, int]:
     """Inserts every clinic's cohort with app.current_tenant set to that clinic; returns rows per table.
 
-    A rerun replaces the clinic's rows: they are deleted (children first) before the new rows go in.
+    A rerun replaces the clinic's rows. Any database error is raised as a DatabaseSeedError with a one-line
+    message; a clinic whose insert fails is rolled back as a whole.
     """
     counts = {table: 0 for table in SCHEMA_COLUMNS}
-    with psycopg.connect(owner_url, connect_timeout=CONNECT_TIMEOUT_S) as conn:
-        for tenant_id, cohort in cohorts.items():
-            with conn.transaction(), conn.cursor() as cur:
-                # Row-level security admits only rows of the clinic named here, for this transaction.
-                cur.execute("SELECT set_config('app.current_tenant', %s, true)", (tenant_id,))
-                for table in reversed(list(SCHEMA_COLUMNS)):
-                    cur.execute(sql.SQL("DELETE FROM {}").format(sql.Identifier(table)))
-                for table, columns in SCHEMA_COLUMNS.items():
-                    rows = cohort[table]
-                    if not rows:
-                        continue
-                    insert = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-                        sql.Identifier(table),
-                        sql.SQL(", ").join(sql.Identifier(column) for column in columns),
-                        sql.SQL(", ").join(sql.Placeholder() for _ in columns),
-                    )
-                    cur.executemany(insert, [tuple(row[column] for column in columns) for row in rows])
-                    counts[table] += len(rows)
+    try:
+        with psycopg.connect(owner_url, connect_timeout=CONNECT_TIMEOUT_S) as conn:
+            for tenant_id, cohort in cohorts.items():
+                with conn.transaction(), conn.cursor() as cur:
+                    for table, count in _insert_cohort(cur, tenant_id, cohort).items():
+                        counts[table] += count
+    except psycopg.OperationalError as error:
+        raise DatabaseSeedError(f"cannot reach the database: {_one_line(error)}") from error
+    except psycopg.Error as error:
+        raise DatabaseSeedError(f"the database refused the data: {_one_line(error)}") from error
     return counts
 
 
@@ -474,9 +500,8 @@ def main() -> None:
     cohorts = {tenant: generate_cohort(tenant, args.patients, args.seed) for tenant in TENANT_PREFIX}
     try:
         counts = seed_database(owner_url, cohorts)
-    except psycopg.OperationalError as error:
-        reason = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
-        print(f"error: cannot reach the database: {reason}", file=sys.stderr)
+    except DatabaseSeedError as error:
+        print(f"error: {error}", file=sys.stderr)
         sys.exit(1)
 
     for table, count in counts.items():
