@@ -1,0 +1,424 @@
+{
+  "benchmark": "atlaskv_cloud",
+  "name": "AtlasKV-inspired (AtlasKV-lite)",
+  "vram_measured": false,
+  "kaggle_kv_cache_experiment": "dropped",
+  "note": "No VRAM was measured. The Kaggle KV-cache experiment was dropped: the triples go into the prompt as text, no key-value cache is trained or injected. 'full' = every triple within HOPS hops; the prompt builder cuts the knowledge block to MAX_PROMPT_CHARS, so sent_chars is what reached the model.",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "mode": "CLOUD_NIM",
+  "hops": 2,
+  "top_k": 12,
+  "max_prompt_chars": 7000,
+  "n_triples": 50000,
+  "n_questions": 20,
+  "build_ms": 2086.9104999874253,
+  "summary": {
+    "pruned": {
+      "triples": {
+        "mean": 12,
+        "median": 12.0
+      },
+      "chars": {
+        "mean": 794.35,
+        "median": 799.0
+      },
+      "sent_chars": {
+        "mean": 1384.55,
+        "median": 1388.5
+      },
+      "latency_ms": {
+        "n": 20,
+        "mean": 995.6143499992322,
+        "median": 1010.652150005626
+      },
+      "n_failed": 0
+    },
+    "full": {
+      "triples": {
+        "mean": 4556.6,
+        "median": 4295.5
+      },
+      "chars": {
+        "mean": 277358.45,
+        "median": 263267.5
+      },
+      "sent_chars": {
+        "mean": 6795.5,
+        "median": 6990.0
+      },
+      "latency_ms": {
+        "n": 20,
+        "mean": 1584.9677350015554,
+        "median": 1461.5215500016348
+      },
+      "n_failed": 0
+    }
+  },
+  "questions": [
+    {
+      "id": "kq01",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 843,
+        "sent_chars": 1452,
+        "latency_ms": 1124.7244000114733,
+        "reply_chars": 370
+      },
+      "full": {
+        "triples": 6300,
+        "chars": 381953,
+        "sent_chars": 6989,
+        "latency_ms": 1400.211100000888,
+        "reply_chars": 537
+      }
+    },
+    {
+      "id": "kq02",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 780,
+        "sent_chars": 1369,
+        "latency_ms": 1065.4376999882516,
+        "reply_chars": 175
+      },
+      "full": {
+        "triples": 11946,
+        "chars": 730509,
+        "sent_chars": 6988,
+        "latency_ms": 1191.6575000068406,
+        "reply_chars": 165
+      }
+    },
+    {
+      "id": "kq03",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 838,
+        "sent_chars": 1436,
+        "latency_ms": 1044.046899987734,
+        "reply_chars": 365
+      },
+      "full": {
+        "triples": 7084,
+        "chars": 439784,
+        "sent_chars": 6990,
+        "latency_ms": 1956.8048999935854,
+        "reply_chars": 876
+      }
+    },
+    {
+      "id": "kq04",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 774,
+        "sent_chars": 1368,
+        "latency_ms": 974.0572000009706,
+        "reply_chars": 219
+      },
+      "full": {
+        "triples": 5345,
+        "chars": 312791,
+        "sent_chars": 6990,
+        "latency_ms": 1522.8320000023814,
+        "reply_chars": 616
+      }
+    },
+    {
+      "id": "kq05",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 651,
+        "sent_chars": 1231,
+        "latency_ms": 781.6894999996293,
+        "reply_chars": 120
+      },
+      "full": {
+        "triples": 47,
+        "chars": 2496,
+        "sent_chars": 3076,
+        "latency_ms": 880.8270000008633,
+        "reply_chars": 136
+      }
+    },
+    {
+      "id": "kq06",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 841,
+        "sent_chars": 1401,
+        "latency_ms": 920.6260999926599,
+        "reply_chars": 207
+      },
+      "full": {
+        "triples": 4296,
+        "chars": 256284,
+        "sent_chars": 6998,
+        "latency_ms": 1047.2101000050316,
+        "reply_chars": 226
+      }
+    },
+    {
+      "id": "kq07",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 845,
+        "sent_chars": 1452,
+        "latency_ms": 757.8033000027062,
+        "reply_chars": 162
+      },
+      "full": {
+        "triples": 6004,
+        "chars": 374610,
+        "sent_chars": 6995,
+        "latency_ms": 1257.2222000017064,
+        "reply_chars": 256
+      }
+    },
+    {
+      "id": "kq08",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 812,
+        "sent_chars": 1410,
+        "latency_ms": 987.0192000089446,
+        "reply_chars": 276
+      },
+      "full": {
+        "triples": 1423,
+        "chars": 84929,
+        "sent_chars": 6983,
+        "latency_ms": 1270.066900004167,
+        "reply_chars": 283
+      }
+    },
+    {
+      "id": "kq09",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 773,
+        "sent_chars": 1352,
+        "latency_ms": 770.4900999960955,
+        "reply_chars": 112
+      },
+      "full": {
+        "triples": 2510,
+        "chars": 156954,
+        "sent_chars": 6997,
+        "latency_ms": 1005.4150000069058,
+        "reply_chars": 122
+      }
+    },
+    {
+      "id": "kq10",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 791,
+        "sent_chars": 1376,
+        "latency_ms": 1092.7798000047915,
+        "reply_chars": 313
+      },
+      "full": {
+        "triples": 3582,
+        "chars": 216157,
+        "sent_chars": 6991,
+        "latency_ms": 1679.0471999993315,
+        "reply_chars": 601
+      }
+    },
+    {
+      "id": "kq11",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 765,
+        "sent_chars": 1362,
+        "latency_ms": 1070.817400002852,
+        "reply_chars": 227
+      },
+      "full": {
+        "triples": 6434,
+        "chars": 380025,
+        "sent_chars": 6987,
+        "latency_ms": 2950.763700006064,
+        "reply_chars": 839
+      }
+    },
+    {
+      "id": "kq12",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 762,
+        "sent_chars": 1350,
+        "latency_ms": 1616.2667000025976,
+        "reply_chars": 427
+      },
+      "full": {
+        "triples": 4005,
+        "chars": 248461,
+        "sent_chars": 6989,
+        "latency_ms": 2727.3819999973057,
+        "reply_chars": 724
+      }
+    },
+    {
+      "id": "kq13",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 850,
+        "sent_chars": 1460,
+        "latency_ms": 1155.7342000014614,
+        "reply_chars": 374
+      },
+      "full": {
+        "triples": 6033,
+        "chars": 373481,
+        "sent_chars": 6988,
+        "latency_ms": 1332.1591000130866,
+        "reply_chars": 477
+      }
+    },
+    {
+      "id": "kq14",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 729,
+        "sent_chars": 1320,
+        "latency_ms": 1321.543300000485,
+        "reply_chars": 230
+      },
+      "full": {
+        "triples": 3319,
+        "chars": 203993,
+        "sent_chars": 6995,
+        "latency_ms": 2537.7894999983255,
+        "reply_chars": 753
+      }
+    },
+    {
+      "id": "kq15",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 765,
+        "sent_chars": 1327,
+        "latency_ms": 800.5549999943469,
+        "reply_chars": 63
+      },
+      "full": {
+        "triples": 4596,
+        "chars": 267772,
+        "sent_chars": 6984,
+        "latency_ms": 1554.6667000016896,
+        "reply_chars": 329
+      }
+    },
+    {
+      "id": "kq16",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 861,
+        "sent_chars": 1468,
+        "latency_ms": 900.2770999941276,
+        "reply_chars": 276
+      },
+      "full": {
+        "triples": 7889,
+        "chars": 478512,
+        "sent_chars": 6994,
+        "latency_ms": 1657.4916999961715,
+        "reply_chars": 666
+      }
+    },
+    {
+      "id": "kq17",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 651,
+        "sent_chars": 1193,
+        "latency_ms": 678.9067999925464,
+        "reply_chars": 51
+      },
+      "full": {
+        "triples": 849,
+        "chars": 52723,
+        "sent_chars": 6993,
+        "latency_ms": 765.5232999968575,
+        "reply_chars": 51
+      }
+    },
+    {
+      "id": "kq18",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 866,
+        "sent_chars": 1467,
+        "latency_ms": 1083.2147000037367,
+        "reply_chars": 223
+      },
+      "full": {
+        "triples": 898,
+        "chars": 59200,
+        "sent_chars": 6997,
+        "latency_ms": 1297.9749999940395,
+        "reply_chars": 360
+      }
+    },
+    {
+      "id": "kq19",
+      "tenant_id": "Clinic_A",
+      "pruned": {
+        "triples": 12,
+        "chars": 883,
+        "sent_chars": 1492,
+        "latency_ms": 1034.2851000023074,
+        "reply_chars": 319
+      },
+      "full": {
+        "triples": 4295,
+        "chars": 265974,
+        "sent_chars": 6997,
+        "latency_ms": 1745.9106000023894,
+        "reply_chars": 745
+      }
+    },
+    {
+      "id": "kq20",
+      "tenant_id": "Clinic_B",
+      "pruned": {
+        "triples": 12,
+        "chars": 807,
+        "sent_chars": 1405,
+        "latency_ms": 732.0124999969266,
+        "reply_chars": 111
+      },
+      "full": {
+        "triples": 4277,
+        "chars": 260561,
+        "sent_chars": 6989,
+        "latency_ms": 1918.3992000034777,
+        "reply_chars": 973
+      }
+    }
+  ],
+  "run": {
+    "git_commit": "df82060e7b3fad597c574a5920871ad95ce729db",
+    "git_dirty": false,
+    "timestamp_utc": "2026-12-03T16:56:27Z"
+  }
+}

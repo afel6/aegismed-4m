@@ -1,0 +1,28 @@
+{
+  "Clinic_A": {
+    "auroc": 0.6264462809917355,
+    "f1": 0.15384615384615385,
+    "f1_all_positive": 0.1986754966887417,
+    "n_train": 437,
+    "n_test": 136,
+    "n_test_pos": 15,
+    "positive_rate": 0.11029411764705882,
+    "seed": 42,
+    "test_share": 0.25,
+    "data": "synthetic",
+    "note": ""
+  },
+  "Clinic_B": {
+    "auroc": 0.5419871794871794,
+    "f1": 0.2807017543859649,
+    "f1_all_positive": 0.3023255813953488,
+    "n_train": 438,
+    "n_test": 146,
+    "n_test_pos": 26,
+    "positive_rate": 0.1780821917808219,
+    "seed": 42,
+    "test_share": 0.25,
+    "data": "synthetic",
+    "note": ""
+  }
+}
