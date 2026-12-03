@@ -99,8 +99,8 @@ the seed produces a different cohort.
   `Clinic_A`, and `B-…` for `Clinic_B`. Identifiers are therefore unique across the whole database, and one look at an
   id shows which clinic owns it.
 - **Turkish identity numbers.** Each patient's `national_id` is an 11-digit number that passes the official Turkish
-  identity number checksum (the 10th and 11th digits are computed from the first nine). The two clinics use different
-  first digits, so the same person can never appear in both cohorts.
+  identity number checksum: the 10th digit is computed from the first nine, and the 11th digit from the first ten.
+  The two clinics use different first digits, so the same person can never appear in both cohorts.
 - **Row-level security.** When the data is loaded, each clinic's rows are inserted with the database setting
   `app.current_tenant` set to that clinic. Every clinical table has forced row-level security, so even the table owner
   can only insert and read rows of the clinic named in that setting. Foreign keys include `tenant_id`, so a row can

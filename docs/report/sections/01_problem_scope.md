@@ -42,8 +42,8 @@ The intended users are clinicians and clinic staff. The system supports four mai
 - **Real patient data.** Every patient record in the project is synthetic; no real person's data is used.
 - **Login and user accounts.** The clinic is chosen in the interface. In a real deployment it would come from an
   authenticated user session; we state this as a limitation.
-- **Fine-tuning language models.** We use existing models as they are and improve answers through retrieval and
-  context, not training.
+- **Fine-tuning language models.** We use existing language models as they are and improve their answers through
+  retrieval and context. The only model the project trains is the small readmission graph model.
 
 ## 1.4 What success means
 
