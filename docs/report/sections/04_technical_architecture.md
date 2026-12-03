@@ -10,7 +10,7 @@ The language model is NVIDIA NIM in `CLOUD_NIM` mode, or Ollama on the same mach
 
 This section describes the code on `main`. Some members' parts are still stubs there: they raise
 `NotImplementedError`, and the gateway reports the step as "not ready" and goes on. The stubs are the synthetic
-data loader (`src/data/load_ehr_data.py`), tenant retrieval (`src/rag/tenant_rag.py`), the lab-report parser
+data loader (`src/data/load_ehr_data.py`), the lab-report parser
 (`src/vision/vision_parser.py`), text-to-SQL with charts (`src/sql/tenant_sql_charts.py`) and the Streamlit UI
 (`ui/app.py`, `ui/api_client.py`). Each one is marked *stub* below.
 
@@ -46,7 +46,7 @@ flowchart TD
 
     RISK --> RDL["RDL predictor: src/rdl (one GNN file per clinic)"]
     KV --> ATL["AtlasKV-lite: src/atlaskv/context.py"]
-    RET --> RAG["TenantRAG: src/rag/tenant_rag.py (stub)"]
+    RET --> RAG["TenantRAG: src/rag/tenant_rag.py"]
     SQLS --> NL["Text-to-SQL: src/sql/tenant_sql_charts.py (stub)"]
     NL --> GUARD["SQL guard + runner: src/core/safe_sql.py, src/core/sql_runner.py"]
     ANS --> RED["RedactingLLM: src/core/pii.py"]
@@ -86,7 +86,7 @@ flowchart TD
 | SQL guard | `src/core/safe_sql.py`, `src/core/sql_parser.py` | `guard_sql()` accepts one plain `SELECT` over the four tables. Its columns, functions, cast types and syntax must be on allow-lists: the functions are `count`, `sum`, `avg`, `min`, `max`, `round`, `coalesce`, `date_trunc`, `extract`, `lower` and `upper`. It refuses statements over its size limits, such as `MAX_SQL_CHARS` (2000) and `MAX_TOKENS` (600). It rewrites each table into a subquery filtered on the caller's tenant and sets `ROW_LIMIT` (100). |
 | SQL runner | `src/core/sql_runner.py` | `make_run_sql()` runs only guarded text, on a read-only connection with the tenant set and `STATEMENT_TIMEOUT_MS` (5000), as one prepared statement. |
 | Text-to-SQL | `src/sql/tenant_sql_charts.py` (*stub*, M6) | Asks the model for SQL, runs it through the guarded runner and builds the chart. |
-| Retrieval | `src/rag/tenant_rag.py` (*stub*, M3); `src/core/embedding.py` | `TenantRAG` over one Qdrant collection. `FastEmbedder` runs bge-small-en-v1.5 on the CPU, `dim` 384. |
+| Retrieval | `src/rag/tenant_rag.py` (M3); `src/core/embedding.py` | `TenantRAG` stores documents in one Qdrant collection (`aegismed`, cosine distance) with a keyword index on `tenant_id`. `search()` returns the `k` passages nearest to the question (`DEFAULT_K` 5), best first, and applies the tenant filter itself. `FastEmbedder` runs bge-small-en-v1.5 on the CPU, `dim` 384. |
 | Readmission model (RDL) | `src/rdl/graph.py`, `model.py`, `train.py`, `predict.py` | Builds a relational graph of patients, admissions, labs and prescriptions. A heterogeneous GNN (PyTorch Geometric `HeteroConv` with `SAGEConv`, `HIDDEN` 32, `ROUNDS` 2) is trained for each clinic. `Predictor` scores the patient's latest admission, and a score of at least `HIGH_RISK` (0.5) is `High`. |
 | AtlasKV-lite | `src/atlaskv/context.py` | `KnowledgeContext.for_question()` finds the entities the question names, collects the triples within `hops` (default 2) and keeps the best `top_k` (default 12). It adds the clinic's own risk triple and gives the triples as prompt text. No key-value cache is trained or injected. |
 | Knowledge graph | `src/kg/build_triples.py` (M5) | Builds a reproducible Hetionet v1.0 subset. Every triple's `tenant_scope` is `SHARED`. |
@@ -115,10 +115,10 @@ Every layer below assumes the layers before it can fail. A request from `Clinic_
    `aegis_app` may only `SELECT`. The service connects as `aegis_app`. `src/core/rows.py` and
    `src/core/sql_runner.py` set the tenant with `set_config('app.current_tenant', ..., true)`, which lasts only
    for the current transaction, on a read-only connection. `rows.py` also filters `WHERE tenant_id = %s`.
-4. **Qdrant and retrieval tenant filter.** The `TenantRAG` contract says that `search` applies the filter itself
-   (`tenant_id` is `SHARED` or the caller's clinic). That class is still a stub on `main`. What is built is the
-   supervisor's check: `_check_scopes` rejects the whole `RAG` step when any returned passage belongs to
-   neither `SHARED` nor the caller's clinic.
+4. **Qdrant and retrieval tenant filter.** `TenantRAG.search()` in `src/rag/tenant_rag.py` builds the filter
+   itself from the `TenantContext` (`tenant_id` is `SHARED` or the caller's clinic) and sends it with the Qdrant
+   query; the caller passes no filter of its own. The supervisor then checks the result again: `_check_scopes`
+   rejects the whole `RAG` step when any returned passage belongs to neither `SHARED` nor the caller's clinic.
 5. **AtlasKV-lite.** `KnowledgeContext` builds a separate graph for each clinic from the `SHARED` triples and
    that clinic's own triples only. A risk triple of another clinic raises `CrossTenantAccessError`. The
    supervisor checks every returned triple's scope again.
