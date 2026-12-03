@@ -78,19 +78,17 @@ class LLMRouter(LLMClient):
             target, {"model": target.vision_model, "messages": messages, "max_tokens": VISION_MAX_TOKENS}
         )
 
-    def ready(self, mode: Mode) -> bool:
-        """True when the mode's server lists every model the mode needs."""
+    def ready(self, mode: Mode, *, vision: bool = True) -> bool:
+        """True when the mode's server lists every model the mode needs; `vision` False asks for chat only."""
         try:
             target = self._target(mode)
             listed = _within(READY_TIMEOUT_S, lambda: _list_models(target))
         except Exception as error:  # whatever the reason, the model is not ready to answer
             log.info("model not ready: %s", type(error).__name__)
             return False
-        needed = (
-            [target.chat_model] if target.vision_model is None else [target.chat_model, target.vision_model]
-        )
+        needed = [target.chat_model, target.vision_model] if vision else [target.chat_model]
         # Ollama lists a model named without a tag as its "latest" one.
-        return all(model in listed or f"{model}:latest" in listed for model in needed)
+        return all(model in listed or f"{model}:latest" in listed for model in needed if model is not None)
 
     def _target(self, mode: Mode) -> _Target:
         settings = self._settings

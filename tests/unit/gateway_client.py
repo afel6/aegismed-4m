@@ -1,8 +1,14 @@
 """What the gateway's tests share: a clean environment, requests and the check of an error reply."""
 
+import json
 from contextlib import contextmanager
 
 from src.core.settings import Settings, get_settings
+
+
+def no_retrieval(settings):
+    raise NotImplementedError("a client of Qdrant takes half a second to make")
+
 
 QUESTION = "Why is the readmission risk high?"
 TENANT_LINE = "X-Tenant-ID must be exactly Clinic_A or Clinic_B."
@@ -24,9 +30,12 @@ def clean_environment(monkeypatch, tmp_path):
 
 @contextmanager
 def gateway_environment(monkeypatch, tmp_path):
-    """Only the settings a test sets. The model address is not local, so no model is ever asked."""
+    """Only the settings a test sets. The model address is not local, so no model is ever asked, the names of
+    the patients come from no database, and the retrieval is not ready."""
     with clean_environment(monkeypatch, tmp_path):
         monkeypatch.setenv("OLLAMA_BASE_URL", "http://model.invalid/v1")
+        monkeypatch.setattr("src.api.app.patient_names", lambda url, ctx: ["Ayşe Yılmaz"])
+        monkeypatch.setattr("src.api.deps._rag", no_retrieval)
         yield
 
 
@@ -47,3 +56,16 @@ def detail(response):
     assert body["detail"] and "\n" not in body["detail"]
     assert response.headers["content-type"] == "application/json"
     return body["detail"]
+
+
+def streamed(response):
+    """The stream's step events and its one result, which ends it, as JSON objects."""
+    assert (response.status_code, response.headers["content-type"]) == (200, "text/event-stream")
+    blocks = [block for block in response.text.split("\r\n\r\n") if block and not block.startswith(":")]
+    events = []
+    for block in blocks:
+        kind, data = block.split("\r\n")
+        events.append((kind.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    *steps, (last, result) = events
+    assert {kind for kind, _ in steps} == {"step"} and last == "result"
+    return [step for _, step in steps], result

@@ -12,6 +12,7 @@ from gateway_client import (
     detail,
     gateway_environment,
     headers,
+    streamed,
 )
 
 from src.api import app as app_module
@@ -20,7 +21,6 @@ from src.core.llm_router import LLMRouter
 from src.core.testing import FakeLLM, make_ctx
 
 BAD_TENANTS = [None, "", "clinic_a", "Clinic_C", "SHARED", "Clinic_A,Clinic_B", "Clinic_A' OR '1'='1"]
-NOT_READY = "The assistant is not ready yet."
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def environment(monkeypatch, tmp_path):
 
 @pytest.fixture
 def fake():
-    return FakeLLM(["unused"])
+    return FakeLLM(["The answer."])
 
 
 @pytest.fixture
@@ -171,11 +171,14 @@ def test_the_header_decides_the_requests_mode_else_the_configured_one(environmen
 
 @pytest.mark.parametrize("tenant", ["Clinic_A", "Clinic_B"])
 @pytest.mark.parametrize("mode", [None, "CLOUD_NIM", "AIRGAPPED_LOCAL"])
-def test_a_valid_query_is_503_not_ready(client, fake, tenant, mode):
-    response = ask(client, {"question": QUESTION, "patient_id": f"{tenant[-1]}-0001"}, tenant, mode)
+def test_a_valid_query_is_a_stream_that_ends_with_the_models_answer(client, fake, tenant, mode):
+    body = {"question": QUESTION, "patient_id": f"{tenant[-1]}-0001"}
 
-    assert (response.status_code, detail(response)) == (503, NOT_READY)
-    assert fake.calls == []
+    steps, result = streamed(ask(client, body, tenant, mode))
+
+    assert {(step["tenant_id"], step["mode"]) for step in steps} == {(tenant, mode or "AIRGAPPED_LOCAL")}
+    assert (result["tenant_id"], result["answer"]) == (tenant, "The answer.")
+    assert len(fake.calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -192,9 +195,9 @@ def test_a_valid_query_is_503_not_ready(client, fake, tenant, mode):
     ],
 )
 def test_every_body_the_contract_allows_passes_validation(client, body):
-    response = ask(client, body)
+    _, result = streamed(ask(client, body))
 
-    assert (response.status_code, detail(response)) == (503, NOT_READY)
+    assert result["answer"] == "The answer."
 
 
 @pytest.mark.parametrize(
@@ -279,7 +282,7 @@ def test_the_other_clinics_patient_is_403(client, fake, body):
 def test_the_own_clinics_patient_passes(client):
     body = {"question": "Prognosis of B-0001?", "patient_id": "B-0001"}
 
-    assert ask(client, body, "Clinic_B").status_code == 503
+    assert ask(client, body, "Clinic_B").status_code == 200
     assert ask(client, body, "Clinic_A").status_code == 403
 
 
