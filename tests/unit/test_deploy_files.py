@@ -24,6 +24,13 @@ def test_every_published_port_is_on_this_machine_only(services):
     ports = {name: service.get("ports", []) for name, service in services.items()}
     assert all(port.startswith("127.0.0.1:") for published in ports.values() for port in published)
     assert ports["api"] == ["127.0.0.1:8000:8000"] and ports["ui"] == ["127.0.0.1:8501:8501"]
+    assert ports["postgres"] == ["127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"]
+    assert ports["qdrant"] == ["127.0.0.1:${QDRANT_HOST_PORT:-6333}:6333"]
+
+
+def test_the_env_example_names_the_host_ports_of_the_stores():
+    lines = _text(".env.example").splitlines()
+    assert "POSTGRES_HOST_PORT=5432" in lines and "QDRANT_HOST_PORT=6333" in lines
 
 
 def test_the_compose_file_holds_no_password_or_key(services):
