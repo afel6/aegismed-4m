@@ -50,8 +50,8 @@ The intended users are clinicians and clinic staff. The system supports four mai
 The project counts as successful if it meets three conditions, each measured in the results sections rather than
 claimed here:
 
-1. **Isolation holds.** Every one of the prepared cross-clinic attack cases is blocked (Section 5 and the security
-   audit).
+1. **Isolation holds.** Every one of the prepared cross-clinic attack cases is blocked (see the security audit,
+   `docs/security_audit.md`).
 2. **Answers are well grounded.** Tenant-aware retrieval performs at least as well as a plain RAG baseline on the
    RAGAS metrics (Section 5.2).
 3. **The data tools are accurate.** The question-to-SQL feature returns correct results on the prepared test

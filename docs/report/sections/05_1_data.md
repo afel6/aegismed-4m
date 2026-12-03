@@ -84,18 +84,19 @@ outpatient lab check that is not linked to any admission.
 **How readmission labels are generated.** The `readmitted_30d` label is not random noise. For every admission, a risk
 score is computed from the patient's age, their diagnosis, how many earlier admissions they had and their lab values
 (for example HbA1c above 7 %, creatinine above 1.5 mg/dL or haemoglobin below 10 g/dL all increase the risk). The
-label is then drawn from that risk. This gives the readmission model real patterns to learn, while the acceptance
-tests check that the overall readmission share stays in a realistic band of 8 % to 35 % for each clinic.
+label is then drawn from that risk, which gives the readmission model real patterns to learn. The acceptance test
+checks only that, with 400 patients per clinic and seed 42, the share of admissions marked readmitted lies between
+8 % and 35 % in each clinic.
 
 **Seeding and determinism.** The generator is fully reproducible. All random values come from one random number
 generator seeded from the clinic name and a seed number (the default run uses 400 patients per clinic and seed 42).
-Dates are counted from a fixed anchor date, not from today. As a result, the same command produces exactly the same
-data on every machine and every day, which the acceptance tests verify, including in a fresh Python process. Changing
-the seed produces a different cohort.
+Dates are counted from a fixed anchor date, not from today, so the output does not depend on the machine or the day.
+The acceptance test checks that the same arguments give equal output both in the same Python process and in a fresh
+one, and that the next seed gives a different cohort.
 
 ## 5.1.2 Identifiers and keeping the clinics apart
 
-- **Clinic prefixes.** Every identifier starts with the clinic's prefix: `A-0001`, `A-ADM-00001` and so on for
+- **Clinic prefixes.** Every row id starts with the clinic's prefix: `A-0001`, `A-ADM-00001` and so on for
   `Clinic_A`, and `B-…` for `Clinic_B`. Identifiers are therefore unique across the whole database, and one look at an
   id shows which clinic owns it.
 - **Turkish identity numbers.** Each patient's `national_id` is an 11-digit number that passes the official Turkish
@@ -112,8 +113,7 @@ Each clinic has its own set of internal protocol documents (`A-PROT-01`, `A-PROT
 clinic by default. `Clinic_A`'s protocols reflect a hospital setting (sepsis, inpatient hyperglycaemia, pneumonia,
 discharge planning, anaemia work-up, contrast use), while `Clinic_B`'s reflect a research clinic (heart-failure
 titration, kidney-disease follow-up, COPD action plans, research monitoring and consent). No protocol text appears in
-both clinics. These documents are what the retrieval tests use to show that one clinic's search never returns the other
-clinic's protocols.
+both clinics. These documents are the clinic part of the corpus for the retrieval evaluation (Section 5.2).
 
 ## 5.1.4 Shared literature: PubMedQA
 
