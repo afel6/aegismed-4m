@@ -1,5 +1,5 @@
 {
-  "benchmark": "atlaskv_bench",
+  "benchmark": "atlaskv_cloud",
   "name": "AtlasKV-inspired (AtlasKV-lite)",
   "vram_measured": false,
   "kaggle_kv_cache_experiment": "dropped",

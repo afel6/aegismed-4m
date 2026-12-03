@@ -1,7 +1,9 @@
 """Readmission results of the per-clinic graph neural network on a patient-level split.
 
 Run ``python -m eval.run_rdl_graph`` to write eval/results/rdl_graph.json: for each clinic the metrics of
-ReadmissionGNN trained on synthetic cohorts, plus a "run" block with the commit, the seed and the split rule.
+ReadmissionGNN trained on synthetic cohorts, one entry per clinic and no other key (the shape of M8's
+readmission_flat.json), and beside it eval/results/rdl_graph_run.json: the commit, the time, the seed,
+the model and the split rule of the run.
 """
 
 import argparse
@@ -46,29 +48,36 @@ def split_by_patient(
     return train, test
 
 
+def run_path(out: Path) -> Path:
+    """Where the run block of the result file `out` is written: beside it, `<stem>_run.json`."""
+    return out.with_name(f"{out.stem}_run.json")
+
+
 def rdl_graph(
     cohorts: Mapping[str, Rows], out: Path, seed: int, run: dict, train: Callable = run_rdl
 ) -> dict:
-    """Trains one graph model per clinic, writes the per-clinic metrics and run block to out; returns them."""
+    """Trains one graph model per clinic, writes the per-clinic metrics to out and the run block beside it.
+
+    Returns the per-clinic metrics, the content of out.
+    """
     with tempfile.TemporaryDirectory() as work_dir:
         per_clinic = train(cohorts, Path(work_dir), seed, split=split_by_patient)
-    result = {
-        **per_clinic,
-        "run": {
-            **run,
-            "benchmark": "rdl_graph",
-            "model": _MODEL,
-            "epochs": EPOCHS,
-            "cohort_generator": "src.data.load_ehr_data.generate_cohort",
-            "n_patients": N_PATIENTS,
-            "cohort_seed": SEED,
-            "seed": seed,
-            "test_share": TEST_SHARE,
-            "split": _SPLIT_NOTE,
-        },
+    block = {
+        **run,
+        "results_file": out.name,
+        "benchmark": "rdl_graph",
+        "model": _MODEL,
+        "epochs": EPOCHS,
+        "cohort_generator": "src.data.load_ehr_data.generate_cohort",
+        "n_patients": N_PATIENTS,
+        "cohort_seed": SEED,
+        "seed": seed,
+        "test_share": TEST_SHARE,
+        "split": _SPLIT_NOTE,
     }
-    write_json(out, result)
-    return result
+    write_json(out, per_clinic)
+    write_json(run_path(out), block)
+    return per_clinic
 
 
 def main() -> None:
@@ -81,7 +90,7 @@ def main() -> None:
         result = rdl_graph(cohorts, args.out, SEED, run)
     except (OSError, ValueError) as error:
         fail(f"Could not train the graph models or write {args.out.as_posix()}: {type(error).__name__}.")
-    print(f"{len(result) - 1} clinics -> {args.out.as_posix()}")
+    print(f"{len(result)} clinics -> {args.out.as_posix()}, run block -> {run_path(args.out).as_posix()}")
 
 
 if __name__ == "__main__":

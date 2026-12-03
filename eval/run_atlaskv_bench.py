@@ -1,6 +1,6 @@
 """Prompt size and answer latency with the graph context pruned or not (AtlasKV-inspired (AtlasKV-lite)).
 
-Run ``python -m eval.run_atlaskv_bench`` to write eval/results/atlaskv_bench.json: for each question the
+Run ``python -m eval.run_atlaskv_bench`` to write eval/results/atlaskv_cloud.json: for each question the
 triples within 2 hops of the entities it names, once cut to the best 12 ("pruned") and once with every one
 ("full"), the size of each knowledge text and prompt, and the time the cloud model needs to answer.
 No VRAM is measured and no key-value cache is trained or injected: the triples go into the prompt as text.
@@ -34,7 +34,7 @@ from src.pipeline.prompt import answer_messages
 
 DEFAULT_TRIPLES = Path("data/med_triples.parquet")
 DEFAULT_QUESTIONS = Path("eval/data/atlaskv_questions.jsonl")
-DEFAULT_OUT = Path("eval/results/atlaskv_bench.json")
+DEFAULT_OUT = Path("eval/results/atlaskv_cloud.json")
 HOPS = 2
 TOP_K = 12
 NAME = "AtlasKV-inspired (AtlasKV-lite)"
@@ -127,7 +127,7 @@ def atlaskv_bench(
         variants = {v: _ask(knowledge, ctx, q["question"], top_ks[v], llm, clock) for v in VARIANTS}
         entries.append({"id": q["id"], "tenant_id": q["tenant_id"], **variants})
     result = {
-        "benchmark": "atlaskv_bench",
+        "benchmark": "atlaskv_cloud",
         "name": NAME,
         "vram_measured": False,
         "kaggle_kv_cache_experiment": "dropped",

@@ -2,7 +2,7 @@
 
 Run ``python -m eval.run_vision_bench`` to read every image in eval/data/lab_reports with the vision
 model (VLM_NIM) and with OCR plus the chat model (OCR_LLM), compare the result with
-ground_truth.json and write eval/results/vision_bench.json.
+ground_truth.json and write eval/results/vision_accuracy.json.
 """
 
 import argparse
@@ -31,7 +31,7 @@ from src.vision.vision_parser import ocr_image, parse_lab_report
 
 DEFAULT_IMAGES = Path("eval/data/lab_reports")
 DEFAULT_TRUTH = DEFAULT_IMAGES / "ground_truth.json"
-DEFAULT_OUT = Path("eval/results/vision_bench.json")
+DEFAULT_OUT = Path("eval/results/vision_accuracy.json")
 METHODS = ("VLM_NIM", "OCR_LLM")
 REL_TOL = 1e-9
 ABS_TOL = 1e-9
@@ -195,7 +195,7 @@ def vision_bench(
         method: _method_entry(method, models, images_dir, truth, llm, parse, clock) for method in METHODS
     }
     data = {
-        "benchmark": "vision_bench",
+        "benchmark": "vision_accuracy",
         "field_definition": FIELD_DEFINITION,
         "accuracy_denominator": ACCURACY_DENOMINATOR,
         "latency_note": LATENCY_NOTE,

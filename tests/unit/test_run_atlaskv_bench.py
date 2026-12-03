@@ -159,7 +159,7 @@ def test_output_file_equals_the_returned_dict(tmp_path):
 
 def test_output_states_what_was_and_was_not_measured(tmp_path):
     result, _, out = run_bench(tmp_path)
-    assert result["benchmark"] == "atlaskv_bench"
+    assert result["benchmark"] == "atlaskv_cloud"
     assert result["vram_measured"] is False
     assert result["kaggle_kv_cache_experiment"] == "dropped"
     assert "AtlasKV-inspired" in result["name"]

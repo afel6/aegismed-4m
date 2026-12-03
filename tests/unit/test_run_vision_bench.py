@@ -256,7 +256,7 @@ def test_missing_image_file_raises_oserror(tmp_path):
 
 def test_notes_and_definitions_are_present(tmp_path):
     data, _, _ = run(tmp_path, [item()], {"a.png": result()}, [0.0, 0.1] * 2)
-    assert data["benchmark"] == "vision_bench"
+    assert data["benchmark"] == "vision_accuracy"
     assert data["n_images"] == 1
     assert "failed" in data["accuracy_denominator"]
     assert data["field_definition"]

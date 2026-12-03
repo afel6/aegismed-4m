@@ -123,16 +123,16 @@ def test_rdl_graph_trains_in_a_separate_dir_and_leaves_only_out_beside_out(tmp_p
     fake, out = FakeTrain(), tmp_path / "out.json"
     rdl_graph({}, out, 42, dict(RUN), train=fake)
     assert fake.calls[0]["dir"] != out.parent
-    assert [p.name for p in tmp_path.iterdir()] == ["out.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out.json", "out_run.json"]
 
 
-def test_rdl_graph_file_has_clinic_entries_unchanged_and_run_block(tmp_path):
+def test_rdl_graph_file_holds_only_the_clinic_entries_and_the_run_block_sits_beside_it(tmp_path):
     out = tmp_path / "out.json"
     result = rdl_graph({}, out, 11, dict(RUN), train=FakeTrain())
     data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["Clinic_A"] == {"auc": 0.7, "n": 1}
-    assert data["Clinic_B"] == {"auc": 0.6, "n": 2}
-    run = data["run"]
+    assert data == {"Clinic_A": {"auc": 0.7, "n": 1}, "Clinic_B": {"auc": 0.6, "n": 2}}
+    run = json.loads((tmp_path / "out_run.json").read_text(encoding="utf-8"))
+    assert run["results_file"] == "out.json"
     for key, value in RUN.items():
         assert run[key] == value
     assert run["seed"] == 11
@@ -235,10 +235,11 @@ def test_main_generates_each_tenant_cohort_and_writes_out(tmp_path, monkeypatch,
     monkeypatch.setattr(sys, "argv", ["run_rdl_graph", "--out", str(out)])
     main()
     assert generated == [(tenant, 400, 42) for tenant in TENANTS]
-    data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["run"]["seed"] == 42
+    assert set(json.loads(out.read_text(encoding="utf-8"))) == {"Clinic_A", "Clinic_B"}
+    run = json.loads((tmp_path / "rdl_run.json").read_text(encoding="utf-8"))
+    assert run["seed"] == 42
     for key, value in RUN.items():
-        assert data["run"][key] == value
+        assert run[key] == value
     assert len(capsys.readouterr().out.strip().splitlines()) == 1
 
 

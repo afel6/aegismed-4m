@@ -1,5 +1,5 @@
 {
-  "benchmark": "vision_bench",
+  "benchmark": "vision_accuracy",
   "field_definition": "A field is patient_ref, report_date (ISO string or null), or the value and the unit of each biomarker named in the ground truth (NAME.value, NAME.unit). Values match within 1e-9; everything else matches exactly. tenant_id is not scored: the caller gives it, it comes from the context, not from the image.",
   "accuracy_denominator": "field_accuracy = correct fields / all truth fields of all images; a failed image counts every one of its fields as wrong.",
   "latency_note": "The clock is read around each parse call; mean and median cover parsed images only, failed images are listed with their own latency.",
