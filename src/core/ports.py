@@ -15,7 +15,7 @@ class LLMClient(Protocol):
         messages: list[dict[str, str]],
         *,
         json_mode: bool = False,
-        max_tokens: int = 512,
+        max_tokens: int = 1024,
     ) -> str:
         """Returns the assistant's reply text for the chat messages."""
         ...

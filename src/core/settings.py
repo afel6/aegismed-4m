@@ -18,8 +18,10 @@ class Settings(BaseSettings):
     MODE: Mode = "AIRGAPPED_LOCAL"
     NVIDIA_NIM_API_KEY: SecretStr = SecretStr("")
     NIM_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
-    NIM_CHAT_MODEL: str = "meta/llama-3.3-70b-instruct"
-    NIM_VISION_MODEL: str = "meta/llama-3.2-11b-vision-instruct"
+    NIM_CHAT_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    NIM_VISION_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    # The cloud model answers without its reasoning trace, which would take the reply's tokens.
+    NIM_DISABLE_THINKING: bool = True
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434/v1"
     OLLAMA_CHAT_MODEL: str = "qwen2.5:3b"
     # The app role's url; it can hold a password, so repr and str leave it out.

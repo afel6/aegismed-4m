@@ -58,7 +58,7 @@ change arrives as a PR that is graded before merge.
 
 | # | Approach | Trade-off |
 |---|----------|-----------|
-| 1 | **Hybrid (chosen)**: NIM cloud for 70B chat + 11B vision; Ollama 3B 4-bit on GTX 1650 for air-gapped; real KV-cache experiment on Kaggle T4 | Needs a NIM key and a separate notebook step; every claim stays real and measurable |
+| 1 | **Hybrid (chosen)**: NIM cloud for chat and vision (`nvidia/nemotron-3.5-super-vl-120b-a12b`; the Llama NIM models were retired, HTTP 410); Ollama 3B 4-bit on GTX 1650 for air-gapped; real KV-cache experiment on Kaggle T4 | Needs a NIM key and a separate notebook step; every claim stays real and measurable |
 | 2 | All local on Ollama | Honest air-gap, but weak quality, slow vision on 4 GB, no meaningful VRAM result |
 | 3 | All cloud (NIM only) | Simplest, but kills the Cloud/Air-Gapped toggle and the $0/query claim; no VRAM result |
 
@@ -71,7 +71,7 @@ Streamlit UI (tenant switcher, mode toggle, status bar)
       │  HTTP + SSE, header X-Tenant-ID
 FastAPI gateway ── middleware: tenant check (400/403), trace_id, PII redactor before any cloud call
       │
-LangGraph supervisor ──► vision_parser   (NIM 11B-Vision | OCR + local LLM)
+LangGraph supervisor ──► vision_parser   (NIM vision model | OCR + local LLM)
                      ├─► rdl_predictor   (PyG hetero GNN, per-tenant model)
                      ├─► atlaskv_lite    (KG subgraph retrieve + prune → context block)
                      ├─► tenant_rag      (Qdrant, filter tenant_id ∈ {SHARED, tid})
@@ -93,13 +93,13 @@ Decided details:
   (HiKVP-inspired) → serialized triple block in the prompt. Named "AtlasKV-inspired" everywhere.
 - **AtlasKV experiment (Kaggle T4)**: precompute KV cache for the triple block on a small open model and reuse it vs.
   re-encoding the same triples as text; report peak VRAM, latency, answer accuracy. Results JSON committed to `eval/results/`.
-- **Vision**: path A NIM `meta/llama-3.2-11b-vision-instruct` → JSON; path B pip-only OCR + LLM (also the air-gapped path).
+- **Vision**: path A NIM `nvidia/nemotron-3.5-super-vl-120b-a12b` → JSON; path B pip-only OCR + LLM (also the air-gapped path).
   Pydantic validation. 10 generated lab-report images with known ground truth.
 - **Data**: deterministic synthetic EHR generator (seeded), disjoint cohorts per clinic; PubMedQA labeled subset as SHARED corpus;
   clinic protocols as tenant docs. KG source: a filtered public biomedical KG subset (e.g. PrimeKG / Hetionet; builder picks
   after checking licence and size).
 - **Eval**: `eval/run_all_benchmarks.py` runs all metrics and writes `eval/results/*.json`; report tables are generated from those
-  files. RAGAS judge = NIM 70B. Metrics: RDL AUROC/F1 per tenant vs flat-feature baseline; RAGAS (faithfulness, answer relevancy,
+  files. RAGAS judge = the NIM chat model. Metrics: RDL AUROC/F1 per tenant vs flat-feature baseline; RAGAS (faithfulness, answer relevancy,
   context precision) on 30 questions, Vanilla vs AegisMed; SQL execution accuracy on 20 queries; vision field accuracy on 10
   images, both paths; 25/25 attacks blocked; latency per mode; peak VRAM (laptop + Kaggle).
 - **UI**: Streamlit (one-language repo). Header: tenant switcher, mode toggle, latency/VRAM; status bar of pipeline steps with
