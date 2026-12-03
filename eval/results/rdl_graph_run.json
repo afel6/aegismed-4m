@@ -1,7 +1,7 @@
 {
-  "git_commit": "c20940c3ff9ac1629e9b5af51bc3e7ea0e5f8e34",
+  "git_commit": "45bdef09af059429035bdf90c960588f643b8d62",
   "git_dirty": false,
-  "timestamp_utc": "2026-12-03T17:04:28Z",
+  "timestamp_utc": "2026-12-03T19:15:51Z",
   "results_file": "rdl_graph.json",
   "benchmark": "rdl_graph",
   "model": "ReadmissionGNN (PyG heterogeneous GNN, one per clinic)",
@@ -11,5 +11,5 @@
   "cohort_seed": 42,
   "seed": 42,
   "test_share": 0.25,
-  "split": "split_by_patient of eval/run_rdl_graph.py: whole patients go to one side, the test patients are drawn with a numpy default_rng permutation of the sorted patient ids (the rule of docs/tasks/M8.md; eval/baselines/flat_readmission.py has no split of its own yet)."
+  "split": "split_by_patient of eval/baselines/flat_readmission.py, the split the flat baseline uses: whole patients go to one side, the test patients are drawn with a numpy default_rng permutation of the sorted patient ids, so both readmission models score the same test patients."
 }

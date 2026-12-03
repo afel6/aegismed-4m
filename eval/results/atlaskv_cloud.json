@@ -11,7 +11,7 @@
   "max_prompt_chars": 7000,
   "n_triples": 50000,
   "n_questions": 20,
-  "build_ms": 2086.9104999874253,
+  "build_ms": 1697.8986999893095,
   "summary": {
     "pruned": {
       "triples": {
@@ -28,8 +28,8 @@
       },
       "latency_ms": {
         "n": 20,
-        "mean": 995.6143499992322,
-        "median": 1010.652150005626
+        "mean": 1054.8340450026444,
+        "median": 1031.810000014957
       },
       "n_failed": 0
     },
@@ -48,8 +48,8 @@
       },
       "latency_ms": {
         "n": 20,
-        "mean": 1584.9677350015554,
-        "median": 1461.5215500016348
+        "mean": 1852.6021400015452,
+        "median": 1951.7559000087203
       },
       "n_failed": 0
     }
@@ -62,15 +62,15 @@
         "triples": 12,
         "chars": 843,
         "sent_chars": 1452,
-        "latency_ms": 1124.7244000114733,
-        "reply_chars": 370
+        "latency_ms": 1027.0093000144698,
+        "reply_chars": 287
       },
       "full": {
         "triples": 6300,
         "chars": 381953,
         "sent_chars": 6989,
-        "latency_ms": 1400.211100000888,
-        "reply_chars": 537
+        "latency_ms": 3302.5522000098135,
+        "reply_chars": 655
       }
     },
     {
@@ -80,14 +80,14 @@
         "triples": 12,
         "chars": 780,
         "sent_chars": 1369,
-        "latency_ms": 1065.4376999882516,
-        "reply_chars": 175
+        "latency_ms": 1189.6970999951009,
+        "reply_chars": 254
       },
       "full": {
         "triples": 11946,
         "chars": 730509,
         "sent_chars": 6988,
-        "latency_ms": 1191.6575000068406,
+        "latency_ms": 957.6545000018086,
         "reply_chars": 165
       }
     },
@@ -98,15 +98,15 @@
         "triples": 12,
         "chars": 838,
         "sent_chars": 1436,
-        "latency_ms": 1044.046899987734,
-        "reply_chars": 365
+        "latency_ms": 1071.19600000442,
+        "reply_chars": 370
       },
       "full": {
         "triples": 7084,
         "chars": 439784,
         "sent_chars": 6990,
-        "latency_ms": 1956.8048999935854,
-        "reply_chars": 876
+        "latency_ms": 2079.2510000173934,
+        "reply_chars": 868
       }
     },
     {
@@ -116,15 +116,15 @@
         "triples": 12,
         "chars": 774,
         "sent_chars": 1368,
-        "latency_ms": 974.0572000009706,
-        "reply_chars": 219
+        "latency_ms": 884.0649000194389,
+        "reply_chars": 205
       },
       "full": {
         "triples": 5345,
         "chars": 312791,
         "sent_chars": 6990,
-        "latency_ms": 1522.8320000023814,
-        "reply_chars": 616
+        "latency_ms": 2222.2046999959275,
+        "reply_chars": 666
       }
     },
     {
@@ -134,15 +134,15 @@
         "triples": 12,
         "chars": 651,
         "sent_chars": 1231,
-        "latency_ms": 781.6894999996293,
-        "reply_chars": 120
+        "latency_ms": 917.7024999808054,
+        "reply_chars": 96
       },
       "full": {
         "triples": 47,
         "chars": 2496,
         "sent_chars": 3076,
-        "latency_ms": 880.8270000008633,
-        "reply_chars": 136
+        "latency_ms": 1098.9315999904647,
+        "reply_chars": 129
       }
     },
     {
@@ -152,15 +152,15 @@
         "triples": 12,
         "chars": 841,
         "sent_chars": 1401,
-        "latency_ms": 920.6260999926599,
+        "latency_ms": 973.387800011551,
         "reply_chars": 207
       },
       "full": {
         "triples": 4296,
         "chars": 256284,
         "sent_chars": 6998,
-        "latency_ms": 1047.2101000050316,
-        "reply_chars": 226
+        "latency_ms": 1352.6526999776252,
+        "reply_chars": 223
       }
     },
     {
@@ -170,15 +170,15 @@
         "triples": 12,
         "chars": 845,
         "sent_chars": 1452,
-        "latency_ms": 757.8033000027062,
-        "reply_chars": 162
+        "latency_ms": 753.8951999740675,
+        "reply_chars": 142
       },
       "full": {
         "triples": 6004,
         "chars": 374610,
         "sent_chars": 6995,
-        "latency_ms": 1257.2222000017064,
-        "reply_chars": 256
+        "latency_ms": 1330.765099992277,
+        "reply_chars": 226
       }
     },
     {
@@ -188,14 +188,14 @@
         "triples": 12,
         "chars": 812,
         "sent_chars": 1410,
-        "latency_ms": 987.0192000089446,
-        "reply_chars": 276
+        "latency_ms": 1072.2771000000648,
+        "reply_chars": 330
       },
       "full": {
         "triples": 1423,
         "chars": 84929,
         "sent_chars": 6983,
-        "latency_ms": 1270.066900004167,
+        "latency_ms": 1017.0486000133678,
         "reply_chars": 283
       }
     },
@@ -206,15 +206,15 @@
         "triples": 12,
         "chars": 773,
         "sent_chars": 1352,
-        "latency_ms": 770.4900999960955,
-        "reply_chars": 112
+        "latency_ms": 864.26709999796,
+        "reply_chars": 172
       },
       "full": {
         "triples": 2510,
         "chars": 156954,
         "sent_chars": 6997,
-        "latency_ms": 1005.4150000069058,
-        "reply_chars": 122
+        "latency_ms": 902.4315999995451,
+        "reply_chars": 82
       }
     },
     {
@@ -224,14 +224,14 @@
         "triples": 12,
         "chars": 791,
         "sent_chars": 1376,
-        "latency_ms": 1092.7798000047915,
-        "reply_chars": 313
+        "latency_ms": 1081.7957000108436,
+        "reply_chars": 300
       },
       "full": {
         "triples": 3582,
         "chars": 216157,
         "sent_chars": 6991,
-        "latency_ms": 1679.0471999993315,
+        "latency_ms": 1920.4053000139538,
         "reply_chars": 601
       }
     },
@@ -242,15 +242,15 @@
         "triples": 12,
         "chars": 765,
         "sent_chars": 1362,
-        "latency_ms": 1070.817400002852,
-        "reply_chars": 227
+        "latency_ms": 1539.9689999758266,
+        "reply_chars": 379
       },
       "full": {
         "triples": 6434,
         "chars": 380025,
         "sent_chars": 6987,
-        "latency_ms": 2950.763700006064,
-        "reply_chars": 839
+        "latency_ms": 3260.4085999773815,
+        "reply_chars": 874
       }
     },
     {
@@ -260,15 +260,15 @@
         "triples": 12,
         "chars": 762,
         "sent_chars": 1350,
-        "latency_ms": 1616.2667000025976,
-        "reply_chars": 427
+        "latency_ms": 1331.3406000088435,
+        "reply_chars": 319
       },
       "full": {
         "triples": 4005,
         "chars": 248461,
         "sent_chars": 6989,
-        "latency_ms": 2727.3819999973057,
-        "reply_chars": 724
+        "latency_ms": 2505.2596000023186,
+        "reply_chars": 694
       }
     },
     {
@@ -278,15 +278,15 @@
         "triples": 12,
         "chars": 850,
         "sent_chars": 1460,
-        "latency_ms": 1155.7342000014614,
-        "reply_chars": 374
+        "latency_ms": 1358.840600005351,
+        "reply_chars": 272
       },
       "full": {
         "triples": 6033,
         "chars": 373481,
         "sent_chars": 6988,
-        "latency_ms": 1332.1591000130866,
-        "reply_chars": 477
+        "latency_ms": 1983.1065000034869,
+        "reply_chars": 496
       }
     },
     {
@@ -296,15 +296,15 @@
         "triples": 12,
         "chars": 729,
         "sent_chars": 1320,
-        "latency_ms": 1321.543300000485,
-        "reply_chars": 230
+        "latency_ms": 1009.2798999976367,
+        "reply_chars": 207
       },
       "full": {
         "triples": 3319,
         "chars": 203993,
         "sent_chars": 6995,
-        "latency_ms": 2537.7894999983255,
-        "reply_chars": 753
+        "latency_ms": 2725.4239000030793,
+        "reply_chars": 740
       }
     },
     {
@@ -314,15 +314,15 @@
         "triples": 12,
         "chars": 765,
         "sent_chars": 1327,
-        "latency_ms": 800.5549999943469,
-        "reply_chars": 63
+        "latency_ms": 850.3179999825079,
+        "reply_chars": 85
       },
       "full": {
         "triples": 4596,
         "chars": 267772,
         "sent_chars": 6984,
-        "latency_ms": 1554.6667000016896,
-        "reply_chars": 329
+        "latency_ms": 1387.801800010493,
+        "reply_chars": 350
       }
     },
     {
@@ -332,15 +332,15 @@
         "triples": 12,
         "chars": 861,
         "sent_chars": 1468,
-        "latency_ms": 900.2770999941276,
-        "reply_chars": 276
+        "latency_ms": 1036.6107000154443,
+        "reply_chars": 305
       },
       "full": {
         "triples": 7889,
         "chars": 478512,
         "sent_chars": 6994,
-        "latency_ms": 1657.4916999961715,
-        "reply_chars": 666
+        "latency_ms": 1672.7786999836098,
+        "reply_chars": 593
       }
     },
     {
@@ -350,14 +350,14 @@
         "triples": 12,
         "chars": 651,
         "sent_chars": 1193,
-        "latency_ms": 678.9067999925464,
-        "reply_chars": 51
+        "latency_ms": 898.0459000158589,
+        "reply_chars": 70
       },
       "full": {
         "triples": 849,
         "chars": 52723,
         "sent_chars": 6993,
-        "latency_ms": 765.5232999968575,
+        "latency_ms": 768.8631000055466,
         "reply_chars": 51
       }
     },
@@ -368,15 +368,15 @@
         "triples": 12,
         "chars": 866,
         "sent_chars": 1467,
-        "latency_ms": 1083.2147000037367,
-        "reply_chars": 223
+        "latency_ms": 1196.0710000130348,
+        "reply_chars": 178
       },
       "full": {
         "triples": 898,
         "chars": 59200,
         "sent_chars": 6997,
-        "latency_ms": 1297.9749999940395,
-        "reply_chars": 360
+        "latency_ms": 2186.366000009002,
+        "reply_chars": 677
       }
     },
     {
@@ -386,15 +386,15 @@
         "triples": 12,
         "chars": 883,
         "sent_chars": 1492,
-        "latency_ms": 1034.2851000023074,
-        "reply_chars": 319
+        "latency_ms": 1257.0848000177648,
+        "reply_chars": 295
       },
       "full": {
         "triples": 4295,
         "chars": 265974,
         "sent_chars": 6997,
-        "latency_ms": 1745.9106000023894,
-        "reply_chars": 745
+        "latency_ms": 2234.0939000132494,
+        "reply_chars": 747
       }
     },
     {
@@ -404,21 +404,21 @@
         "triples": 12,
         "chars": 807,
         "sent_chars": 1405,
-        "latency_ms": 732.0124999969266,
-        "reply_chars": 111
+        "latency_ms": 783.8277000118978,
+        "reply_chars": 157
       },
       "full": {
         "triples": 4277,
         "chars": 260561,
         "sent_chars": 6989,
-        "latency_ms": 1918.3992000034777,
-        "reply_chars": 973
+        "latency_ms": 2144.0434000105597,
+        "reply_chars": 977
       }
     }
   ],
   "run": {
-    "git_commit": "df82060e7b3fad597c574a5920871ad95ce729db",
-    "git_dirty": false,
-    "timestamp_utc": "2026-12-03T16:56:27Z"
+    "git_commit": "45bdef09af059429035bdf90c960588f643b8d62",
+    "git_dirty": true,
+    "timestamp_utc": "2026-12-03T19:19:20Z"
   }
 }
