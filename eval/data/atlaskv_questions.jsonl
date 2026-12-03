@@ -1,0 +1,20 @@
+{"id": "kq01", "tenant_id": "Clinic_A", "question": "Which side effects should we watch for when a patient starts Simvastatin for atherosclerosis?"}
+{"id": "kq02", "tenant_id": "Clinic_B", "question": "What is Doxazosin used for, and which symptoms does hypertension present?"}
+{"id": "kq03", "tenant_id": "Clinic_A", "question": "Which drugs treat multiple sclerosis, and what side effects does Cladribine cause?"}
+{"id": "kq04", "tenant_id": "Clinic_B", "question": "Which symptoms does pancreatic cancer present, and which diseases resemble it?"}
+{"id": "kq05", "tenant_id": "Clinic_A", "question": "What does Rifampicin treat, and which side effects can it cause?"}
+{"id": "kq06", "tenant_id": "Clinic_B", "question": "Which drugs palliate chronic kidney failure?"}
+{"id": "kq07", "tenant_id": "Clinic_A", "question": "Which genes are associated with Parkinson's disease, and what does Bromocriptine do for it?"}
+{"id": "kq08", "tenant_id": "Clinic_B", "question": "What symptoms does gestational diabetes present, and which conditions resemble it?"}
+{"id": "kq09", "tenant_id": "Clinic_A", "question": "Which side effects are linked to Clozapine in bipolar disorder?"}
+{"id": "kq10", "tenant_id": "Clinic_B", "question": "What does Orlistat treat, and which side effects are reported for it?"}
+{"id": "kq11", "tenant_id": "Clinic_A", "question": "Which drugs treat hematologic cancer, and what side effects does Cytarabine have?"}
+{"id": "kq12", "tenant_id": "Clinic_B", "question": "Which symptoms does systemic scleroderma present, and what palliates it?"}
+{"id": "kq13", "tenant_id": "Clinic_A", "question": "What drugs palliate chronic obstructive pulmonary disease, and what does Acetylcysteine cause?"}
+{"id": "kq14", "tenant_id": "Clinic_B", "question": "Which genes are associated with schizophrenia, and which drugs palliate it?"}
+{"id": "kq15", "tenant_id": "Clinic_A", "question": "Which symptoms does esophageal cancer present?"}
+{"id": "kq16", "tenant_id": "Clinic_B", "question": "What does Dipyridamole do in coronary artery disease, and which side effects does it cause?"}
+{"id": "kq17", "tenant_id": "Clinic_A", "question": "Which drugs treat leprosy?"}
+{"id": "kq18", "tenant_id": "Clinic_B", "question": "Which diseases resemble Creutzfeldt-Jakob disease, and what symptoms does it present?"}
+{"id": "kq19", "tenant_id": "Clinic_A", "question": "Which drugs treat lymphatic system cancer, and which side effects does Mechlorethamine cause?"}
+{"id": "kq20", "tenant_id": "Clinic_B", "question": "What symptoms does endogenous depression present, and which disorders resemble it?"}
