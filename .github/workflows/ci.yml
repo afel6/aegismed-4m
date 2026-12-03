@@ -42,9 +42,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      qdrant:
+        image: qdrant/qdrant:v1.20.2
+        env:
+          QDRANT__TELEMETRY_DISABLED: "true"
+        ports:
+          - 6333:6333
     env:
       POSTGRES_URL: postgresql://aegis_app:change-me@localhost:5432/aegismed
       POSTGRES_OWNER_URL: postgresql://aegis_owner:change-me@localhost:5432/aegismed
+      QDRANT_URL: http://localhost:6333
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
