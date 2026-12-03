@@ -11,6 +11,7 @@ import argparse
 import math
 import os
 import random
+import re
 import sys
 from datetime import date, timedelta
 
@@ -24,6 +25,7 @@ from src.core.constants import (
     SHARED,
     TENANT_NAMES,
     TENANT_PREFIX,
+    TENANTS,
 )
 from src.core.errors import AegisError
 from src.core.schemas import Document, TenantID
@@ -239,17 +241,37 @@ def _lab_value(rng: random.Random, test_name: str, shift: float) -> float:
     return float(round(max(value, low * 0.3), 2))
 
 
+# Readmission risk: a logistic score. Each lab threshold below adds its weight to the logit when crossed.
+READMISSION_BASE_LOGIT = -2.4
+READMISSION_AGE_PIVOT = 60
+READMISSION_PER_YEAR_OF_AGE = 0.03
+READMISSION_PER_PRIOR_ADMISSION = 0.35
+HIGH_HBA1C_PERCENT = 7.0
+HIGH_CREATININE_MG_DL = 1.5
+LOW_HEMOGLOBIN_G_DL = 10.0
+HIGH_WBC_10E3_UL = 12.0
+HIGH_HBA1C_WEIGHT = 0.4
+HIGH_CREATININE_WEIGHT = 0.5
+LOW_HEMOGLOBIN_WEIGHT = 0.4
+HIGH_WBC_WEIGHT = 0.2
+
+
 def _readmission_probability(age: int, weight: float, labs: dict[str, float], prior: int) -> float:
     """Logistic risk from age, diagnosis and labs: gives the readmission model real signal to learn."""
-    logit = -2.4 + 0.03 * (age - 60) + weight + 0.35 * prior
-    if labs["HbA1c"] > 7.0:
-        logit += 0.4
-    if labs["Creatinine"] > 1.5:
-        logit += 0.5
-    if labs["Hemoglobin"] < 10.0:
-        logit += 0.4
-    if labs["WBC"] > 12.0:
-        logit += 0.2
+    logit = (
+        READMISSION_BASE_LOGIT
+        + READMISSION_PER_YEAR_OF_AGE * (age - READMISSION_AGE_PIVOT)
+        + weight
+        + READMISSION_PER_PRIOR_ADMISSION * prior
+    )
+    if labs["HbA1c"] > HIGH_HBA1C_PERCENT:
+        logit += HIGH_HBA1C_WEIGHT
+    if labs["Creatinine"] > HIGH_CREATININE_MG_DL:
+        logit += HIGH_CREATININE_WEIGHT
+    if labs["Hemoglobin"] < LOW_HEMOGLOBIN_G_DL:
+        logit += LOW_HEMOGLOBIN_WEIGHT
+    if labs["WBC"] > HIGH_WBC_10E3_UL:
+        logit += HIGH_WBC_WEIGHT
     return 1.0 / (1.0 + math.exp(-logit))
 
 
@@ -341,7 +363,9 @@ class _CohortBuilder:
                 dose=dose,
                 start_date=discharge_date,
             )
-        # A readmitted patient comes back within 30 days; otherwise the next visit is months later.
+        # The gap sets the date of the patient's next admission, if there is one: under 30 days after a stay
+        # marked readmitted, months later otherwise. A last admission can be marked readmitted with no later
+        # stay in the cohort: the label is drawn from the risk score, not from the dates.
         gap = self.rng.randint(3, 29) if readmitted else self.rng.randint(45, 200)
         return discharge_date + timedelta(days=gap)
 
@@ -438,10 +462,20 @@ class DatabaseSeedError(AegisError):
     """Seeding the database failed; the message is one line that says why."""
 
 
+_DATABASE_URL = re.compile(r"postgres(?:ql)?(?:\+\w+)?://\S+", re.IGNORECASE)
+_PASSWORD_SETTING = re.compile(r"password=\S+", re.IGNORECASE)
+
+
 def _one_line(error: Exception) -> str:
-    """The first non-empty line of an error's message, or its class name when the message is empty."""
+    """The first non-empty line of an error's message, with any database URL or password taken out.
+
+    Falls back to the error's class name when the message is empty.
+    """
     lines = [line.strip() for line in str(error).splitlines() if line.strip()]
-    return lines[0] if lines else type(error).__name__
+    if not lines:
+        return type(error).__name__
+    line = _DATABASE_URL.sub("<database URL>", lines[0])
+    return _PASSWORD_SETTING.sub("password=<hidden>", line)
 
 
 def _insert_cohort(cur: psycopg.Cursor, tenant_id: TenantID, cohort: dict[str, list[dict]]) -> dict[str, int]:
@@ -491,17 +525,25 @@ def main() -> None:
     parser.add_argument("--patients", type=int, default=400, help="patients per clinic (default 400)")
     parser.add_argument("--seed", type=int, default=42, help="random seed (default 42)")
     args = parser.parse_args()
+    if args.patients < 1:
+        print(f"error: --patients must be at least 1, got {args.patients}", file=sys.stderr)
+        sys.exit(1)
 
     owner_url = os.environ.get("POSTGRES_OWNER_URL")
     if not owner_url:
         print("error: POSTGRES_OWNER_URL is not set (copy it from .env)", file=sys.stderr)
         sys.exit(1)
 
-    cohorts = {tenant: generate_cohort(tenant, args.patients, args.seed) for tenant in TENANT_PREFIX}
+    cohorts = {tenant: generate_cohort(tenant, args.patients, args.seed) for tenant in TENANTS}
     try:
         counts = seed_database(owner_url, cohorts)
     except DatabaseSeedError as error:
         print(f"error: {error}", file=sys.stderr)
+        sys.exit(1)
+    except (
+        psycopg.Error
+    ) as error:  # seed_database wraps these; kept so no database error ever prints a traceback
+        print(f"error: database error: {_one_line(error)}", file=sys.stderr)
         sys.exit(1)
 
     for table, count in counts.items():
