@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
-from src.core.constants import BIOMARKER_UNITS, REF_RANGES, TENANT_NAMES, TENANT_PREFIX  # noqa: E402
+from src.core.constants import BIOMARKER_UNITS, REF_RANGES, TENANT_NAMES, TENANT_PREFIX, TENANTS  # noqa: E402
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "eval" / "data" / "lab_reports"
 SEED = 4
@@ -47,10 +47,10 @@ def _reports(rng: random.Random) -> list[dict]:
     bands = ["LOW", "NORMAL", "HIGH"]
     entries = []
     for index in range(N_REPORTS):
-        tenant = "Clinic_A" if index % 2 == 0 else "Clinic_B"
+        tenant = TENANTS[index % len(TENANTS)]
         patient_ref = f"{TENANT_PREFIX[tenant]}-{rng.randint(1, 120):04d}"
         report_date = date(2026, 11, 1) + timedelta(days=rng.randint(0, 29))
-        # Reports 4 and 9 leave out one or two biomarkers, as a partial panel would.
+        # lab_05.png shows 3 of the 5 biomarkers and lab_10.png shows 4, as partial panels would.
         shown = names if index not in (4, 9) else rng.sample(names, k=3 if index == 4 else 4)
         biomarkers = []
         for position, name in enumerate(names):

@@ -4,12 +4,15 @@ Owner: M4. What each function must do, and the acceptance tests that check it, a
 """
 
 import functools
+import io
 import json
 import math
 import re
 import time
 from datetime import date, datetime
 from typing import Any, Literal
+
+from PIL import Image
 
 from src.core.constants import BIOMARKER_UNITS, REF_RANGES, TENANT_PREFIX
 from src.core.errors import CrossTenantAccessError, VisionParseError
@@ -21,6 +24,8 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 JPEG_SIGNATURE = b"\xff\xd8\xff"
+# The whitespace JSON allows between tokens (RFC 8259); str.strip() would also strip other Unicode spaces.
+JSON_WHITESPACE = " \t\n\r"
 
 _UNITS_TEXT = ", ".join(f"{name} ({unit})" for name, unit in BIOMARKER_UNITS.items())
 
@@ -35,7 +40,7 @@ PROMPT = (
     "do not add flags or interpretations."
 )
 
-_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
+_FENCE = re.compile(r"^```(?:json)?[ \t\n\r]*(.*?)[ \t\n\r]*```$", re.DOTALL)
 
 
 def parse_lab_report(
@@ -101,10 +106,22 @@ def _check_image(image_bytes: bytes) -> str:
     if len(image_bytes) > MAX_IMAGE_BYTES:
         raise VisionParseError("The image is larger than the 5 MB upload limit.")
     if image_bytes.startswith(PNG_SIGNATURE):
-        return "image/png"
-    if image_bytes.startswith(JPEG_SIGNATURE):
-        return "image/jpeg"
-    raise VisionParseError("Only PNG and JPEG lab-report images are accepted.")
+        mime, image_format = "image/png", "PNG"
+    elif image_bytes.startswith(JPEG_SIGNATURE):
+        mime, image_format = "image/jpeg", "JPEG"
+    else:
+        raise VisionParseError("Only PNG and JPEG lab-report images are accepted.")
+    _decode(image_bytes, image_format)
+    return mime
+
+
+def _decode(image_bytes: bytes, image_format: str) -> None:
+    """Decodes the whole image; raises VisionParseError for a damaged, mislabelled or bomb file."""
+    try:
+        with Image.open(io.BytesIO(image_bytes), formats=[image_format]) as image:
+            image.load()
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        raise VisionParseError("The lab-report image is damaged or could not be decoded.") from None
 
 
 def _refuse_constant(_name: str) -> float:
@@ -113,13 +130,13 @@ def _refuse_constant(_name: str) -> float:
 
 def _read_reply(reply: str) -> dict[str, Any]:
     """The reply as a JSON object; raises VisionParseError, never quoting the reply."""
-    text = (reply or "").strip()
+    text = (reply or "").strip(JSON_WHITESPACE)
     fenced = _FENCE.match(text)
     if fenced:
         text = fenced.group(1)
     try:
         fields = json.loads(text, parse_constant=_refuse_constant)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise VisionParseError("The lab report could not be read: the reply is not valid JSON.") from None
     if not isinstance(fields, dict):
         raise VisionParseError("The lab report could not be read: the model reply was not a JSON object.")
@@ -131,13 +148,13 @@ def _read_patient_ref(value: Any) -> str | None:
         return None
     if not isinstance(value, str):
         raise VisionParseError("The lab report could not be read: the patient id is not text.")
-    return value.strip() or None
+    return value.strip(JSON_WHITESPACE) or None
 
 
 def _tenant_of(patient_ref: str) -> str | None:
     """The tenant whose TENANT_PREFIX starts this patient id, or None for an id of no known form."""
     for tenant, prefix in TENANT_PREFIX.items():
-        if re.fullmatch(rf"{prefix}-[0-9]+", patient_ref):
+        if re.fullmatch(rf"{prefix}-[0-9]{{4,}}", patient_ref):
             return tenant
     return None
 
@@ -161,11 +178,14 @@ def _read_value(value: Any) -> float:
     if isinstance(value, bool) or value is None:
         raise VisionParseError("The lab report could not be read: a biomarker value is missing.")
     if isinstance(value, int | float):
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            raise VisionParseError("The lab report could not be read: a value is too large.") from None
     elif isinstance(value, str):
         try:
-            number = float(value.strip())
-        except ValueError:
+            number = float(value.strip(JSON_WHITESPACE))
+        except (ValueError, OverflowError):
             raise VisionParseError(
                 "The lab report could not be read: a biomarker value is not a number."
             ) from None
@@ -185,11 +205,11 @@ def _read_biomarkers(items: Any) -> list[Biomarker]:
         if not isinstance(item, dict):
             raise VisionParseError("The lab report could not be read: a biomarker entry is not an object.")
         name = item.get("name")
-        if name not in BIOMARKER_UNITS:
+        if not isinstance(name, str) or name not in BIOMARKER_UNITS:
             continue
         value = _read_value(item.get("value"))
         unit = item.get("unit")
-        if not isinstance(unit, str) or not unit.strip():
+        if not isinstance(unit, str) or not unit.strip(JSON_WHITESPACE):
             unit = BIOMARKER_UNITS[name]
         biomarkers.append(Biomarker(name=name, value=value, unit=unit, flag=flag_for(name, value)))
     return biomarkers
