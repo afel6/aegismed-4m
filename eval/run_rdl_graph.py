@@ -11,8 +11,7 @@ import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-import numpy as np
-
+from eval.baselines.flat_readmission import TEST_SHARE, split_by_patient
 from eval.bench_common import fail, run_info, write_json
 from src.core.constants import TENANTS
 from src.data.load_ehr_data import generate_cohort
@@ -21,31 +20,13 @@ from src.rdl.train import EPOCHS, run_rdl
 
 SEED = 42
 N_PATIENTS = 400
-TEST_SHARE = 0.25
 DEFAULT_OUT = Path("eval/results/rdl_graph.json")
-_MIN_PATIENTS = 2
 _MODEL = "ReadmissionGNN (PyG heterogeneous GNN, one per clinic)"
 _SPLIT_NOTE = (
-    "split_by_patient of eval/run_rdl_graph.py: whole patients go to one side, the test patients are drawn "
-    "with a numpy default_rng permutation of the sorted patient ids"
-    " (the rule of docs/tasks/M8.md; eval/baselines/flat_readmission.py has no split of its own yet)."
+    "split_by_patient of eval/baselines/flat_readmission.py, the split the flat baseline uses: whole "
+    "patients go to one side, the test patients are drawn with a numpy default_rng permutation of the "
+    "sorted patient ids, so both readmission models score the same test patients."
 )
-
-
-def split_by_patient(
-    patient_ids: list[str], seed: int, test_share: float = TEST_SHARE
-) -> tuple[list[int], list[int]]:
-    """Row indices of the train side and the test side; no patient is on both sides."""
-    unique = sorted(set(patient_ids))
-    count = len(unique)
-    if count < _MIN_PATIENTS:
-        raise ValueError("A split by patient needs at least 2 patients.")
-    test_count = min(max(round(test_share * count), 1), count - 1)
-    order = np.random.default_rng(seed).permutation(count)[:test_count]
-    test_patients = {unique[int(i)] for i in order}
-    test = [i for i, patient in enumerate(patient_ids) if patient in test_patients]
-    train = [i for i, patient in enumerate(patient_ids) if patient not in test_patients]
-    return train, test
 
 
 def run_path(out: Path) -> Path:

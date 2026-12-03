@@ -15,13 +15,13 @@
       "field_accuracy": 1.0,
       "latency_ms": {
         "n": 10,
-        "mean": 12350.922620001074,
-        "median": 9018.351099999563
+        "mean": 16980.04492999753,
+        "median": 13485.92335000285
       },
       "images": [
         {
           "file": "lab_01.png",
-          "latency_ms": 36078.56170000741,
+          "latency_ms": 13762.564999982715,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -29,7 +29,7 @@
         },
         {
           "file": "lab_02.png",
-          "latency_ms": 7985.63570000988,
+          "latency_ms": 25833.304100000532,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -37,7 +37,7 @@
         },
         {
           "file": "lab_03.png",
-          "latency_ms": 7507.012400004896,
+          "latency_ms": 13209.281700022984,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -45,7 +45,7 @@
         },
         {
           "file": "lab_04.png",
-          "latency_ms": 9163.815399995656,
+          "latency_ms": 18511.16659998661,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -53,7 +53,7 @@
         },
         {
           "file": "lab_05.png",
-          "latency_ms": 7490.540799990413,
+          "latency_ms": 7932.48630000744,
           "fields": 8,
           "correct": 8,
           "wrong": [],
@@ -61,7 +61,7 @@
         },
         {
           "file": "lab_06.png",
-          "latency_ms": 8872.88680000347,
+          "latency_ms": 17406.86249997816,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -69,7 +69,7 @@
         },
         {
           "file": "lab_07.png",
-          "latency_ms": 16021.369699999923,
+          "latency_ms": 45658.047700009774,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -77,7 +77,7 @@
         },
         {
           "file": "lab_08.png",
-          "latency_ms": 10608.300199994119,
+          "latency_ms": 9664.530599984573,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -85,7 +85,7 @@
         },
         {
           "file": "lab_09.png",
-          "latency_ms": 11100.940300006187,
+          "latency_ms": 7839.074599993182,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -93,7 +93,7 @@
         },
         {
           "file": "lab_10.png",
-          "latency_ms": 8680.163199998788,
+          "latency_ms": 9983.130200009327,
           "fields": 10,
           "correct": 10,
           "wrong": [],
@@ -111,13 +111,13 @@
       "field_accuracy": 1.0,
       "latency_ms": {
         "n": 10,
-        "mean": 3361.776630001259,
-        "median": 2925.8761500022956
+        "mean": 3047.1251700015273,
+        "median": 2951.3956000009784
       },
       "images": [
         {
           "file": "lab_01.png",
-          "latency_ms": 2856.949400011217,
+          "latency_ms": 2878.921299998183,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -125,7 +125,7 @@
         },
         {
           "file": "lab_02.png",
-          "latency_ms": 2726.4518000010867,
+          "latency_ms": 2805.198400019435,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -133,7 +133,7 @@
         },
         {
           "file": "lab_03.png",
-          "latency_ms": 3016.7040999949677,
+          "latency_ms": 3140.178500005277,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -141,7 +141,7 @@
         },
         {
           "file": "lab_04.png",
-          "latency_ms": 2949.740700001712,
+          "latency_ms": 2893.3550999790896,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -149,7 +149,7 @@
         },
         {
           "file": "lab_05.png",
-          "latency_ms": 2609.663499999442,
+          "latency_ms": 2847.9721000185236,
           "fields": 8,
           "correct": 8,
           "wrong": [],
@@ -157,7 +157,7 @@
         },
         {
           "file": "lab_06.png",
-          "latency_ms": 2902.0116000028793,
+          "latency_ms": 2951.3377000112087,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -165,7 +165,7 @@
         },
         {
           "file": "lab_07.png",
-          "latency_ms": 3705.3751000057673,
+          "latency_ms": 3701.362899999367,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -173,7 +173,7 @@
         },
         {
           "file": "lab_08.png",
-          "latency_ms": 3179.355000000214,
+          "latency_ms": 3034.808799973689,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -181,7 +181,7 @@
         },
         {
           "file": "lab_09.png",
-          "latency_ms": 6895.433099998627,
+          "latency_ms": 3266.663400019752,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -189,7 +189,7 @@
         },
         {
           "file": "lab_10.png",
-          "latency_ms": 2776.081999996677,
+          "latency_ms": 2951.4534999907482,
           "fields": 10,
           "correct": 10,
           "wrong": [],
@@ -199,9 +199,9 @@
     }
   },
   "run": {
-    "git_commit": "881d23b394771a3e6285eb9fa04bc31055f1d5ce",
-    "git_dirty": false,
-    "timestamp_utc": "2026-12-03T17:30:06Z",
+    "git_commit": "45bdef09af059429035bdf90c960588f643b8d62",
+    "git_dirty": true,
+    "timestamp_utc": "2026-12-03T19:15:59Z",
     "mode": "CLOUD_NIM",
     "ocr_engine_warmed_before_timing": true
   }

@@ -10,13 +10,23 @@ import math
 from collections.abc import Callable
 from pathlib import Path
 
+from eval import run_atlaskv_bench, run_kg_stats, run_rdl_graph, run_vision_bench
 from eval.baselines import flat_readmission as flat
 from src.core.constants import TENANTS
 from src.data import load_ehr_data as ehr
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 # The result files the report tables are written from, in table order.
-RESULT_FILES = ("readmission_flat.json", "ragas_vanilla.json", "ragas_aegismed.json", "sql_accuracy.json")
+RESULT_FILES = (
+    "readmission_flat.json",
+    "rdl_graph.json",
+    "ragas_vanilla.json",
+    "ragas_aegismed.json",
+    "sql_accuracy.json",
+    "vision_accuracy.json",
+    "atlaskv_cloud.json",
+    "kg_triples.json",
+)
 TABLES_NAME = "report_tables.md"
 NOT_RUN = "not run"
 
@@ -33,7 +43,15 @@ def readmission_flat() -> dict:
 
 
 # The benchmarks main runs, by name: the benchmark `x` writes `x.json` into RESULTS_DIR.
-BENCHMARKS: dict[str, Callable[[], object]] = {"readmission_flat": readmission_flat}
+# Each script's main reads its defaults (this runner takes no arguments) and ends with SystemExit on failure,
+# after printing the reason on stderr; run_benchmarks logs it as failed and goes on.
+BENCHMARKS: dict[str, Callable[[], object]] = {
+    "readmission_flat": readmission_flat,
+    "rdl_graph": run_rdl_graph.main,
+    "kg_triples": run_kg_stats.main,
+    "vision_accuracy": run_vision_bench.main,
+    "atlaskv_cloud": run_atlaskv_bench.main,
+}
 
 
 def run_benchmarks(
