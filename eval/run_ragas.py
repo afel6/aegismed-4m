@@ -152,6 +152,20 @@ def _retrieve(
     return TenantRAG(client, embedder).search(ctx, question, k=DEFAULT_K).passages
 
 
+def answer_messages(question: str, contexts: list[str]) -> list[dict[str, str]]:
+    """The answer prompt, the passages in a message of their own before the question.
+
+    The router keeps a prompt under MAX_PROMPT_CHARS by cutting the messages between the system prompt and the
+    last one, as src/pipeline/prompt.py lays them out; passages in the question's message could not be cut.
+    """
+    numbered = "\n\n".join(f"[{n}] {text}" for n, text in enumerate(contexts, start=1))
+    return [
+        {"role": "system", "content": ANSWER_PROMPT},
+        {"role": "user", "content": f"Passages:\n{numbered}"},
+        {"role": "user", "content": f"Question: {question}"},
+    ]
+
+
 def _answer(
     settings: "Settings", client: "QdrantClient", embedder: "Embedder", system: str, row: dict[str, str]
 ) -> dict[str, Any]:
@@ -161,16 +175,23 @@ def _answer(
 
     ctx = TenantContext(tenant_id=row["tenant_id"], trace_id=f"ragas-{row['id']}", mode="CLOUD_NIM")
     contexts = [passage.text for passage in _retrieve(client, embedder, system, ctx, row["question"])]
-    numbered = "\n\n".join(f"[{n}] {text}" for n, text in enumerate(contexts, start=1))
-    messages = [
-        {"role": "system", "content": ANSWER_PROMPT},
-        {"role": "user", "content": f"Passages:\n{numbered}\n\nQuestion: {row['question']}"},
-    ]
     try:
-        answer = LLMRouter(settings).chat(ctx, messages, max_tokens=ANSWER_MAX_TOKENS)
+        answer = LLMRouter(settings).chat(
+            ctx, answer_messages(row["question"], contexts), max_tokens=ANSWER_MAX_TOKENS
+        )
     except LLMUnavailableError as error:
         raise SystemExit(f"Question {row['id']}: {error}") from None
     return {"row": row, "contexts": contexts, "answer": answer}
+
+
+def judge_args(settings: "Settings") -> dict[str, Any]:
+    """The judge's extra request arguments: thinking off when the router turns it off for NIM chat.
+
+    Thinking off, so the judge's reply tokens go to its JSON, not to a reasoning trace.
+    """
+    if not settings.NIM_DISABLE_THINKING:
+        return {}
+    return {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
 
 
 async def _judge_all(
@@ -188,7 +209,9 @@ async def _judge_all(
         api_key=settings.NVIDIA_NIM_API_KEY.get_secret_value(),
         timeout=JUDGE_TIMEOUT_S,
     )
-    judge = llm_factory(settings.NIM_CHAT_MODEL, client=judge_client, mode=instructor.Mode.JSON)
+    judge = llm_factory(
+        settings.NIM_CHAT_MODEL, client=judge_client, mode=instructor.Mode.JSON, **judge_args(settings)
+    )
     faithfulness = Faithfulness(llm=judge)
     relevancy = AnswerRelevancy(llm=judge, embeddings=_ragas_embeddings(embedder))
     precision = ContextPrecision(llm=judge)

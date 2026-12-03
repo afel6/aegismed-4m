@@ -182,3 +182,48 @@ def test_search_k_edges_and_empty_index(ctx_a, hash_embedder):
             vanilla_search(client, hash_embedder, "some text", k=-1)
     finally:
         client.close()
+
+
+def test_answer_messages_let_the_router_cut_long_passages_but_never_the_question():
+    from eval.run_ragas import ANSWER_PROMPT, answer_messages
+    from src.core.llm_router import MAX_PROMPT_CHARS, fit_prompt
+
+    contexts = [f"passage {n} " + "x" * 3000 for n in range(5)]
+    fitted = fit_prompt(answer_messages("Why?", contexts))
+
+    assert fitted[0] == {"role": "system", "content": ANSWER_PROMPT}
+    assert fitted[-1] == {"role": "user", "content": "Question: Why?"}
+    assert fitted[1]["content"].startswith("Passages:\n[1] passage 0 ")
+    assert sum(len(message["content"]) for message in fitted) <= MAX_PROMPT_CHARS
+
+
+@pytest.mark.parametrize("disabled", [True, False])
+def test_judge_args_turn_thinking_off_as_the_router_does(disabled):
+    from eval.run_ragas import judge_args
+
+    args = judge_args(Settings(NVIDIA_NIM_API_KEY="k", NIM_DISABLE_THINKING=disabled))
+
+    off = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+    assert args == (off if disabled else {})
+
+
+def test_the_judge_is_built_with_the_judge_args(monkeypatch, hash_embedder):
+    import asyncio
+
+    import ragas.llms
+
+    seen = {}
+
+    class Built(Exception):
+        pass
+
+    def record(*args, **kwargs):
+        seen.update(kwargs)
+        raise Built
+
+    monkeypatch.setattr(ragas.llms, "llm_factory", record)
+    settings = Settings(NVIDIA_NIM_API_KEY="k", NIM_DISABLE_THINKING=True)
+    with pytest.raises(Built):
+        asyncio.run(run_ragas_module._judge_all(settings, hash_embedder, []))
+
+    assert seen["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
