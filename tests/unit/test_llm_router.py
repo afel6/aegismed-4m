@@ -236,6 +236,16 @@ def test_cloud_vision_sends_the_prompt_and_the_image(router, nim):
     ]
 
 
+def test_cloud_vision_leaves_4096_tokens_for_reasoning_and_the_answer(router, nim):
+    # The vision model thinks before it answers; a live lab image took 1031-1132 tokens in all.
+    nim.body = completion("{}")
+
+    router.chat_vision(CLOUD, "Read the report.", b"\x89PNG", "image/png")
+
+    (request,) = nim.requests
+    assert request["body"]["max_tokens"] == 4096
+
+
 def test_air_gapped_vision_is_unavailable_and_sends_nothing(router, nim, ollama):
     with pytest.raises(LLMUnavailableError) as raised:
         router.chat_vision(LOCAL, "Read the report.", b"\x89PNG", "image/png")
