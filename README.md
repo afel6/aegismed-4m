@@ -74,8 +74,8 @@ docker compose up -d postgres qdrant
 ```
 
 The integration tests run once `POSTGRES_URL` is set and need `POSTGRES_OWNER_URL` as well (both values are in
-`.env`). Another Postgres on port 5432 or Qdrant on 6333 already running? Stop it, or publish ours on another host
-port with a compose override file and change the port in your `.env` URLs.
+`.env`). Another Postgres on port 5432 or Qdrant on 6333 already running? Stop it, or set `POSTGRES_HOST_PORT` or
+`QDRANT_HOST_PORT` in `.env` and change the port in the matching `.env` URLs.
 
 `CLOUD_NIM` mode and the RAGAS benchmarks need an NVIDIA NIM key (`NVIDIA_NIM_API_KEY` in `.env`): each member gets
 their own free key at https://build.nvidia.com and puts it only in their local `.env`. `AIRGAPPED_LOCAL` mode uses a
@@ -134,8 +134,10 @@ Without containers, with Postgres and Qdrant up and `.env` in place, each in its
 
 ### Troubleshooting
 
-- **A port is taken** (5432, 6333, 8000 or 8501): stop the other program, or publish ours elsewhere with a
-  `docker-compose.override.yml`, for example `ports: !override ["127.0.0.1:8010:8000"]` under `services: api:`.
+- **A port is taken** (5432, 6333, 8000 or 8501): stop the other program. For 5432 or 6333, set
+  `POSTGRES_HOST_PORT` or `QDRANT_HOST_PORT` in `.env` and change the port in `POSTGRES_URL`, `POSTGRES_OWNER_URL` or
+  `QDRANT_URL` to match. For 8000 or 8501, publish ours elsewhere with a `docker-compose.override.yml`, for example
+  `ports: !override ["127.0.0.1:8010:8000"]` under `services: api:`.
 - **`"models_loaded": false`**: Ollama is not running or has no `qwen2.5:3b`. Start it and run `ollama pull qwen2.5:3b`.
   On Linux it listens on 127.0.0.1 only, which a container cannot reach: start it with `OLLAMA_HOST=172.17.0.1` (the
   address of Docker's bridge by default; `ollama pull` needs it too).
