@@ -22,11 +22,11 @@ def point_id(doc_id: str) -> str:
 
 
 def check_query(query: str, k: int) -> None:
-    """Refuses a blank query and a k below 1."""
+    """Refuses a blank query and a negative k."""
     if not query.strip():
         raise ValueError("query must not be blank")
-    if k < 1:
-        raise ValueError("k must be at least 1")
+    if k < 0:
+        raise ValueError("k must not be negative")
 
 
 def query_passages(
@@ -39,6 +39,8 @@ def query_passages(
 ) -> list[Passage]:
     """The k passages nearest to query, best first, each built from its point's payload."""
     check_query(query, k)
+    if k == 0:
+        return []
     vector = embedder.embed([query])[0]
     hits = client.query_points(
         collection, query=vector, query_filter=query_filter, limit=k, with_payload=True
@@ -63,7 +65,9 @@ class TenantRAG:
     never by the caller.
     """
 
-    def __init__(self, client: QdrantClient, embedder: Embedder, collection: str = DEFAULT_COLLECTION) -> None:
+    def __init__(
+        self, client: QdrantClient, embedder: Embedder, collection: str = DEFAULT_COLLECTION
+    ) -> None:
         self._client = client
         self._embedder = embedder
         self._collection = collection

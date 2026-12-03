@@ -11,7 +11,11 @@ from src.rag.tenant_rag import DEFAULT_COLLECTION, DEFAULT_K, query_passages
 
 
 def vanilla_search(
-    client: QdrantClient, embedder: Embedder, query: str, k: int = DEFAULT_K, collection: str = DEFAULT_COLLECTION
+    client: QdrantClient,
+    embedder: Embedder,
+    query: str,
+    k: int = DEFAULT_K,
+    collection: str = DEFAULT_COLLECTION,
 ) -> list[Passage]:
     """The k passages most similar to query across every tenant, best first; no tenant filter."""
     return query_passages(client, embedder, collection, query, k)
