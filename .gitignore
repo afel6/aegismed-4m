@@ -23,3 +23,7 @@ __pycache__/
 id_rsa*
 .envrc
 credentials*.json
+docs/report/REPORT.md
+docs/report/REPORT.html
+docs/report/REPORT.pdf
+docs/report/img/
