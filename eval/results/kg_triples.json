@@ -1,0 +1,18 @@
+{
+  "total": 50000,
+  "per_predicate": {
+    "associates_gene": 12623,
+    "causes_side_effect": 32332,
+    "palliates": 390,
+    "presents_symptom": 3357,
+    "resembles": 543,
+    "treats": 755
+  },
+  "distinct_subjects": 1242,
+  "distinct_objects": 8948,
+  "sources": [
+    "hetionet-v1.0"
+  ],
+  "path": "data/med_triples.parquet",
+  "sha256": "272f90ee770f367fc347eaffdfb1a92f22f50b4a91ff913d7b08e2bcccce1781"
+}
