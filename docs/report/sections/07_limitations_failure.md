@@ -15,15 +15,16 @@ Answer quality, model latency and whether the configured NIM and Ollama model na
 unverified. The prompt limit `MAX_PROMPT_CHARS` (7000, `src/core/llm_router.py`) comes from an estimate of
 about two characters per token for Ollama's default context window, not from a run.
 
-**Several parts are still stubs.** On `main`, these parts raise `NotImplementedError`: retrieval
-(`src/rag/tenant_rag.py`), text-to-SQL (`src/sql/tenant_sql_charts.py`), the lab-report parser
-(`src/vision/vision_parser.py`), the synthetic data loader (`src/data/load_ehr_data.py`) and the UI (`ui/`).
+**Several parts are still stubs.** On `main`, these parts raise `NotImplementedError`: text-to-SQL
+(`src/sql/tenant_sql_charts.py`), the lab-report parser (`src/vision/vision_parser.py`), the synthetic data
+loader (`src/data/load_ehr_data.py`) and the UI (`ui/`).
 The gateway starts, reports each of their steps as "not ready", and still sends one result
-(`src/pipeline/supervisor.py`). Until they are merged, an answer uses no retrieved passages and no SQL rows. The readmission model is
+(`src/pipeline/supervisor.py`). Until text-to-SQL is merged, an answer uses no SQL rows. The readmission model is
 built, but `scripts/bootstrap.py` trains it from the seeded rows. While the loader is a stub, no model file
 exists and `RDL_RISK` is "not ready" too.
-The Qdrant tenant filter is also only a contract in the retrieval stub. The tenant check that is built is
-the supervisor's own: it rejects any passage outside `SHARED` and the caller's clinic.
+Retrieval is built and wired into the gateway (`src/rag/tenant_rag.py`, `src/api/deps.py`), but
+`scripts/bootstrap.py` takes the documents it indexes (the clinics' protocols and PubMedQA) from the same
+loader. While the loader is a stub, bootstrap indexes no documents, so retrieval has nothing to return and an answer uses no retrieved passages.
 
 **No login: the header chooses the tenant.** `X-Tenant-ID` decides which clinic a request acts for
 (`src/core/tenancy.py`, `src/api/app.py`). No user, password or token proves that the caller belongs to that
