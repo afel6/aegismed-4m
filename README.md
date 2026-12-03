@@ -28,7 +28,8 @@ llm_router: one OpenAI-compatible client; base_url = NIM or Ollama by MODE
 Postgres 16 (RLS) · Qdrant · Ollama on host (host.docker.internal:11434)
 ```
 
-The HTTP and SSE contract is `docs/contracts/api.md`; the data models are `src/core/schemas.py`.
+The HTTP and SSE contract is `docs/contracts/api.md`; the data models are `src/core/schemas.py`. An answer describes
+the data as it was read for the request: what changes in the database while the model writes is not in it.
 
 ## Status
 
