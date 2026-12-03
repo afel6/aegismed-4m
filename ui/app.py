@@ -10,7 +10,6 @@ never leaves the other clinic's answer on the page. A reply that holds another c
 """
 
 import os
-import re
 from typing import Any, get_args
 
 import pandas as pd
@@ -42,9 +41,6 @@ STATUS_ICONS = {"started": "⏳", "done": "✅", "blocked": "⛔", "error": "❌
 FLAG_LABELS = {"LOW": "▼ LOW", "NORMAL": "NORMAL", "HIGH": "▲ HIGH"}
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # the gateway's limit, docs/contracts/api.md
 QUESTION_MAX_CHARS = 2000  # the gateway's limit, docs/contracts/api.md
-# The browser would load a markdown image found in a model's answer or a retrieved passage, and its URL could
-# carry data out of the page, so such images are shown as text.
-MARKDOWN_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
 PIE_SPEC = {
     "mark": {"type": "arc", "tooltip": True},
     "encoding": {
@@ -126,8 +122,11 @@ def check_tenant(tenant: TenantID, reply: Any) -> None:
 
 
 def without_images(text: str) -> str:
-    """Markdown images become plain text, so the page loads nothing a model or a document points at."""
-    return MARKDOWN_IMAGE.sub(r"[image not shown: \1]", text)
+    """The text with every "![" escaped. Each markdown image starts with "![", inline or reference-style, so
+    none is drawn: the browser would load the image's URL, and the URL could carry data out of the page. The
+    text still reads the same. Every text the gateway sends goes through here before Streamlit renders it as
+    markdown, labels and alerts included."""
+    return text.replace("![", "!\\[")
 
 
 # Clinical Q&A
@@ -170,7 +169,7 @@ def ask(tenant: TenantID, mode: Mode, question: str, patient_id: str | None) -> 
             raise ApiError("No answer came back from the gateway.")
     except ApiError as error:
         status.update(label="The question was not answered", state="error")
-        st.error(error.detail)
+        st.error(without_images(error.detail))
         return
     status.update(label=f"Pipeline finished in {total_ms(events):.0f} ms", state="complete", expanded=True)
     record = {"question": question.strip(), "events": events, "response": response}
@@ -201,13 +200,14 @@ def render_answer(record: dict[str, Any]) -> None:
     response: ClinicalQueryResponse = record["response"]
     st.subheader("Answer")
     st.markdown(without_images(response.answer))
-    st.caption(f"Trace `{response.trace_id}` · {total_ms(record['events']):.0f} ms in the pipeline")
+    trace = without_images(response.trace_id)
+    st.caption(f"Trace `{trace}` · {total_ms(record['events']):.0f} ms in the pipeline")
     if response.prognosis is not None:
         render_risk_card(response.prognosis)
     if response.citations:
         st.subheader("Sources")
         for passage in response.citations:
-            with st.expander(f"{passage.doc_id} · {passage.source}"):
+            with st.expander(without_images(f"{passage.doc_id} · {passage.source}")):
                 st.caption(f"Scope: {passage.tenant_id} · relevance {passage.score:.2f}")
                 st.caption(without_images(passage.text))
     if response.triples_used:
@@ -219,12 +219,12 @@ def render_answer(record: dict[str, Any]) -> None:
 def render_risk_card(prognosis: RDLPrognosis) -> None:
     """The readmission model's prediction for the patient the question is about."""
     with st.container(border=True):
-        st.subheader(f"30-day readmission risk · {prognosis.patient_id}")
+        st.subheader(f"30-day readmission risk · {without_images(prognosis.patient_id)}")
         risk_column, level_column = st.columns(2)
         risk_column.metric("Predicted risk", f"{prognosis.readmission_risk:.0%}")
         level_column.metric("Risk level", prognosis.label)
         st.progress(prognosis.readmission_risk)
-        st.caption(f"Model: {prognosis.model}")
+        st.caption(f"Model: {without_images(prognosis.model)}")
 
 
 def render_triples(triples: list[Triple]) -> None:
@@ -261,7 +261,7 @@ def read_lab_report(tenant: TenantID, mode: Mode, upload: Any, method: str) -> N
             result = build_client(tenant, mode).lab_report(upload.getvalue(), upload.name, method)
         check_tenant(tenant, result)
     except ApiError as error:
-        st.error(error.detail)
+        st.error(without_images(error.detail))
         return
     save("lab", tenant, result)
     render_lab_result(result)
@@ -269,7 +269,7 @@ def read_lab_report(tenant: TenantID, mode: Mode, upload: Any, method: str) -> N
 
 def render_lab_result(result: LabExtractionResult) -> None:
     patient_column, date_column, time_column = st.columns(3)
-    patient_column.metric("Patient", result.patient_ref or "not found")
+    patient_column.metric("Patient", without_images(result.patient_ref or "not found"))
     date_column.metric("Report date", result.report_date.isoformat() if result.report_date else "not found")
     time_column.metric("Read in", f"{result.latency_ms:.0f} ms")
     st.caption(f"Read with: {LAB_METHODS[result.method]}")
@@ -306,7 +306,7 @@ def run_sql_question(tenant: TenantID, mode: Mode, question: str) -> None:
             result = build_client(tenant, mode).sql(question.strip())
         check_tenant(tenant, result)
     except ApiError as error:
-        st.error(error.detail)
+        st.error(without_images(error.detail))
         return
     save("sql", tenant, result)
     render_sql_result(result)
