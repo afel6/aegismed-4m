@@ -4,10 +4,10 @@ import shutil
 import subprocess
 import sys
 
-import numpy as np
 import pytest
 
 from eval import run_rdl_graph as module
+from eval.baselines import flat_readmission as flat
 from eval.bench_common import error_name, run_info, summary_ms, write_json
 from eval.run_rdl_graph import main, rdl_graph, split_by_patient
 from src.core.constants import TENANTS
@@ -15,89 +15,8 @@ from src.core.constants import TENANTS
 RUN = {"git_commit": "a" * 40, "git_dirty": False, "timestamp_utc": "2026-01-01T00:00:00Z"}
 
 
-def interleaved_ids(n_patients: int, rows_each: int = 4) -> list[str]:
-    return [f"P{i % n_patients:03d}" for i in range(n_patients * rows_each)]
-
-
-def test_split_12_patients_puts_exactly_3_on_the_test_side():
-    ids = interleaved_ids(12)
-    _, test = split_by_patient(ids, 42)
-    assert len({ids[i] for i in test}) == 3
-
-
-def test_split_2_patients_gives_1_test_patient():
-    ids = interleaved_ids(2)
-    _, test = split_by_patient(ids, 42)
-    assert len({ids[i] for i in test}) == 1
-
-
-def test_split_3_patients_gives_1_test_patient():
-    ids = interleaved_ids(3)
-    _, test = split_by_patient(ids, 42)
-    assert len({ids[i] for i in test}) == 1
-
-
-@pytest.mark.parametrize("ids", [[], ["P1"], ["P1", "P1", "P1"]])
-def test_split_fewer_than_2_patients_raises_value_error(ids):
-    with pytest.raises(ValueError):
-        split_by_patient(ids, 42)
-
-
-def test_split_every_row_on_exactly_one_side_both_ascending():
-    ids = interleaved_ids(12)
-    train, test = split_by_patient(ids, 42)
-    assert train == sorted(train)
-    assert test == sorted(test)
-    assert sorted(train + test) == list(range(len(ids)))
-    assert not set(train) & set(test)
-
-
-def test_split_no_patient_on_both_sides():
-    ids = interleaved_ids(12)
-    train, test = split_by_patient(ids, 42)
-    assert not {ids[i] for i in train} & {ids[i] for i in test}
-
-
-def test_split_same_seed_gives_same_split():
-    ids = interleaved_ids(12)
-    assert split_by_patient(ids, 7) == split_by_patient(ids, 7)
-
-
-@pytest.mark.parametrize("seed", [0, 1, 42, 43, 12345])
-def test_split_test_patients_follow_default_rng_permutation_of_sorted_ids(seed):
-    ids = interleaved_ids(12)
-    unique = sorted(set(ids))
-    expected = {unique[i] for i in np.random.default_rng(seed).permutation(len(unique))[:3]}
-    _, test = split_by_patient(ids, seed)
-    assert {ids[i] for i in test} == expected
-
-
-def test_split_with_share_half_uses_round_of_share_times_n():
-    ids = interleaved_ids(10)
-    unique = sorted(set(ids))
-    expected = {unique[i] for i in np.random.default_rng(5).permutation(10)[:5]}
-    _, test = split_by_patient(ids, 5, 0.5)
-    assert {ids[i] for i in test} == expected
-
-
-def test_split_share_near_one_still_leaves_one_train_patient():
-    ids = interleaved_ids(5)
-    train, _ = split_by_patient(ids, 42, 0.99)
-    assert len({ids[i] for i in train}) == 1
-
-
-def test_split_seeds_42_and_43_give_different_test_sets_for_40_patients():
-    ids = interleaved_ids(40, 2)
-    test_42 = {ids[i] for i in split_by_patient(ids, 42)[1]}
-    test_43 = {ids[i] for i in split_by_patient(ids, 43)[1]}
-    assert test_42 != test_43
-
-
-def test_split_ignores_row_order_and_rows_per_patient():
-    ids = interleaved_ids(12)
-    base = {ids[i] for i in split_by_patient(ids, 42)[1]}
-    reordered = list(reversed(ids)) + ["P003"] * 9
-    assert {reordered[i] for i in split_by_patient(reordered, 42)[1]} == base
+def test_rdl_graph_uses_the_flat_baseline_split_so_both_models_score_the_same_patients():
+    assert split_by_patient is flat.split_by_patient
 
 
 class FakeTrain:
