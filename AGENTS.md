@@ -10,8 +10,8 @@ LangGraph supervisor, with a Streamlit UI. M1 builds the core; members M2–M8 e
 
 **First: ask your human which member you are (M2–M8) and read `docs/tasks/M<n>.md`.** If they already told you
 ("I am M3"), read that card now. The card is your whole task: goal, owned files, contract, acceptance tests, how to
-run, done checklist, report section outline and deadlines. `docs/ROLES.md` maps names to member numbers (ask M1 while
-it reads `TBD`). M1 reads `CLAUDE.md` as well.
+run, done checklist, report section outline and deadlines. `docs/ROLES.md` maps GitHub accounts to member
+numbers. M1 reads `CLAUDE.md` as well.
 
 ## Hard rules
 

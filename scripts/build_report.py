@@ -62,6 +62,8 @@ h1 { page-break-before: always; }
 h1:first-of-type { page-break-before: avoid; }
 table { border-collapse: collapse; margin: 12px 0; width: 100%; }
 th, td { border: 1px solid #888; padding: 4px 8px; text-align: left; vertical-align: top; }
+td { overflow-wrap: anywhere; }
+th { overflow-wrap: normal; }
 code { background: #f1f1f1; padding: 1px 4px; border-radius: 3px; }
 pre { background: #f1f1f1; padding: 8px; white-space: pre-wrap; word-wrap: break-word; }
 pre code { background: none; padding: 0; }
@@ -105,6 +107,12 @@ def ai_usage_table(ai_dir: Path) -> str:
     if header is None or not body:
         return NO_AI_ROWS
     return _md_table([header, *body])
+
+
+def roles_file(docs: Path) -> Path:
+    """docs/ROLES.local.md (git-ignored: the table with the names) when it exists, else docs/ROLES.md."""
+    local = docs / "ROLES.local.md"
+    return local if local.is_file() else docs / "ROLES.md"
 
 
 def roles_table(roles_path: Path) -> str:
@@ -168,7 +176,7 @@ def build_markdown(root: Path, today: date, mmdc: str | None, run=subprocess.run
         f"## Contents\n\n{_contents(texts)}",
         *texts,
         f"# {APPENDIX_A}\n\n{ai_usage_table(root / 'docs' / 'ai_usage')}",
-        f"# {APPENDIX_B}\n\n{roles_table(root / 'docs' / 'ROLES.md')}",
+        f"# {APPENDIX_B}\n\n{roles_table(roles_file(root / 'docs'))}",
     ]
     full = "\n\n".join(parts) + "\n"
     return render_mermaid(full, root / "docs" / "report" / "img", mmdc, run)

@@ -1,5 +1,34 @@
 # AegisMed-4M
 
+## For graders
+
+Start everything with one command (Docker, and a `.env` copied from `.env.example`; details in
+[Run the app](#run-the-app)):
+
+```bash
+docker compose up
+```
+
+Tests, with the Python 3.12 venv from [Setup](#setup) active (no Docker or network needed):
+
+```bash
+python -m pytest --ignore=tests/security
+```
+
+Attack tests, with the stack up and `POSTGRES_URL` and `POSTGRES_OWNER_URL` from `.env` set in the shell:
+
+```bash
+python -m pytest tests/security -v
+```
+
+Number check (lists every number in the report sections that is not found in `eval/results`):
+
+```bash
+python scripts/build_report.py --skip-pdf
+```
+
+Results: [`eval/results/report_tables.md`](eval/results/report_tables.md), built from the files in `eval/results/`.
+
 A multi-tenant clinical assistant for two clinics, `Clinic_A` (İstinye University Hospital) and `Clinic_B` (Ankara
 Research Clinic), that never lets one clinic's data reach the other clinic's answers. It is a team project for SWE015
 Introduction to LLMs (İstinye University) and combines four parts:
@@ -46,7 +75,7 @@ M1 updates this table as pull requests merge.
 | Lab-report parser and test images | `src/vision/vision_parser.py`, `scripts/make_lab_images.py` | M4 | Done |
 | Knowledge-graph triple builder | `src/kg/build_triples.py`, `data/med_triples.parquet` | M5 | Done |
 | Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py`, `eval/data/sql_questions.jsonl` | M6 | Done; no accuracy result committed yet |
-| Streamlit UI, API client, security audit | `ui/`, `scripts/security_audit.py` | M7 | Stub; acceptance tests pending |
+| Streamlit UI, API client, attack tests, security audit | `ui/`, `tests/security/`, `scripts/security_audit.py`, `docs/security_audit.md` | M7 | Done (#19, audit #58); CI runs the attack tests as a blocking step (#57) |
 | Readmission baseline, benchmark runner | `eval/baselines/flat_readmission.py`, `eval/run_all_benchmarks.py` | M8 | Done (built by M1, #50) |
 | FastAPI gateway, tenant middleware, PII redactor, LLM router | `src/api/app.py`, `src/core/tenancy.py`, `src/core/pii.py`, `src/core/llm_router.py` | M1 | Done |
 | SQL guard, read-only SQL runner | `src/core/safe_sql.py`, `src/core/sql_parser.py`, `src/core/sql_runner.py` | M1 | Done |
@@ -65,7 +94,10 @@ py -3.12 -m venv .venv
 .venv/Scripts/python -m pytest --ignore=tests/security
 ```
 
-The tests need no network and no Docker; without `POSTGRES_URL` set, the integration tests are skipped. For the local
+The tests need no network and no Docker; without `POSTGRES_URL` set, the integration tests are skipped. The attack
+tests (`python -m pytest tests/security`) need Postgres (`POSTGRES_URL` and `POSTGRES_OWNER_URL`; they seed an empty
+database themselves) and skip without `POSTGRES_URL`; CI runs them with
+Postgres and Qdrant as their own step, and a failing one fails the job. For the local
 services, copy the settings first, because the database passwords come from `.env` (never committed):
 
 ```bash
@@ -108,9 +140,9 @@ there" and the embedder "ready":
 `docker compose run --rm bootstrap python -m scripts.bootstrap --only seed train` runs some steps again, `--skip` leaves
 some out. The gateway looks for the models when it starts: follow it with `docker compose restart api`.
 
-**A part that is not merged yet** does not stop the start. Its tasks say "not ready", the bootstrap still succeeds, and
-the gateway and `/api/health` run without it. The one part still missing is `ui/` (M7): until it is merged the page
-only shows an error. After a merge, `docker compose up --build` completes what was missing.
+**A part that cannot be built or loaded** does not stop the start. Its tasks say "not ready", the bootstrap still
+succeeds, and the gateway and `/api/health` run without it. Every member's part is merged on `main`; after pulling new
+code, `docker compose up --build` completes what was missing.
 
 **The demo data** is there when the bootstrap says `seed: … rows added for Clinic_A, Clinic_B` or
 `seed: already there for Clinic_A, Clinic_B`. Clinic_A's patients are `A-0001` to `A-0400`, Clinic_B's `B-0001` to
