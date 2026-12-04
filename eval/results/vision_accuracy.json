@@ -9,34 +9,43 @@
       "method": "VLM_NIM",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "n_images": 10,
-      "n_failed": 5,
+      "n_failed": 0,
       "fields_total": 114,
-      "fields_correct": 56,
-      "field_accuracy": 0.49122807017543857,
+      "fields_correct": 114,
+      "field_accuracy": 1.0,
       "latency_ms": {
-        "n": 5,
-        "mean": 7459.381180003402,
-        "median": 7788.420099997893
+        "n": 10,
+        "mean": 16980.04492999753,
+        "median": 13485.92335000285
       },
       "images": [
         {
           "file": "lab_01.png",
-          "latency_ms": 9832.418799996958,
-          "error": "LLMUnavailableError"
+          "latency_ms": 13762.564999982715,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
         },
         {
           "file": "lab_02.png",
-          "latency_ms": 15223.230199990212,
-          "error": "LLMUnavailableError"
+          "latency_ms": 25833.304100000532,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
         },
         {
           "file": "lab_03.png",
-          "latency_ms": 8935.304699989501,
-          "error": "VisionParseError"
+          "latency_ms": 13209.281700022984,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
         },
         {
           "file": "lab_04.png",
-          "latency_ms": 6852.098799994565,
+          "latency_ms": 18511.16659998661,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -44,7 +53,7 @@
         },
         {
           "file": "lab_05.png",
-          "latency_ms": 8182.546000010916,
+          "latency_ms": 7932.48630000744,
           "fields": 8,
           "correct": 8,
           "wrong": [],
@@ -52,7 +61,7 @@
         },
         {
           "file": "lab_06.png",
-          "latency_ms": 6205.850600003032,
+          "latency_ms": 17406.86249997816,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -60,7 +69,7 @@
         },
         {
           "file": "lab_07.png",
-          "latency_ms": 7788.420099997893,
+          "latency_ms": 45658.047700009774,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -68,12 +77,15 @@
         },
         {
           "file": "lab_08.png",
-          "latency_ms": 7129.82099999499,
-          "error": "LLMUnavailableError"
+          "latency_ms": 9664.530599984573,
+          "fields": 12,
+          "correct": 12,
+          "wrong": [],
+          "extra_biomarkers": []
         },
         {
           "file": "lab_09.png",
-          "latency_ms": 8267.990400010603,
+          "latency_ms": 7839.074599993182,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -81,8 +93,11 @@
         },
         {
           "file": "lab_10.png",
-          "latency_ms": 7825.648900005035,
-          "error": "VisionParseError"
+          "latency_ms": 9983.130200009327,
+          "fields": 10,
+          "correct": 10,
+          "wrong": [],
+          "extra_biomarkers": []
         }
       ]
     },
@@ -96,13 +111,13 @@
       "field_accuracy": 1.0,
       "latency_ms": {
         "n": 10,
-        "mean": 3040.647709998302,
-        "median": 3071.7175000027055
+        "mean": 3047.1251700015273,
+        "median": 2951.3956000009784
       },
       "images": [
         {
           "file": "lab_01.png",
-          "latency_ms": 3175.066499999957,
+          "latency_ms": 2878.921299998183,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -110,7 +125,7 @@
         },
         {
           "file": "lab_02.png",
-          "latency_ms": 3071.576600006665,
+          "latency_ms": 2805.198400019435,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -118,7 +133,7 @@
         },
         {
           "file": "lab_03.png",
-          "latency_ms": 3166.527199995471,
+          "latency_ms": 3140.178500005277,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -126,7 +141,7 @@
         },
         {
           "file": "lab_04.png",
-          "latency_ms": 2911.7530999938026,
+          "latency_ms": 2893.3550999790896,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -134,7 +149,7 @@
         },
         {
           "file": "lab_05.png",
-          "latency_ms": 2826.485199999297,
+          "latency_ms": 2847.9721000185236,
           "fields": 8,
           "correct": 8,
           "wrong": [],
@@ -142,7 +157,7 @@
         },
         {
           "file": "lab_06.png",
-          "latency_ms": 3071.858399998746,
+          "latency_ms": 2951.3377000112087,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -150,7 +165,7 @@
         },
         {
           "file": "lab_07.png",
-          "latency_ms": 2910.3444000065792,
+          "latency_ms": 3701.362899999367,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -158,7 +173,7 @@
         },
         {
           "file": "lab_08.png",
-          "latency_ms": 3116.1350999900606,
+          "latency_ms": 3034.808799973689,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -166,7 +181,7 @@
         },
         {
           "file": "lab_09.png",
-          "latency_ms": 3030.00400000019,
+          "latency_ms": 3266.663400019752,
           "fields": 12,
           "correct": 12,
           "wrong": [],
@@ -174,7 +189,7 @@
         },
         {
           "file": "lab_10.png",
-          "latency_ms": 3126.726599992253,
+          "latency_ms": 2951.4534999907482,
           "fields": 10,
           "correct": 10,
           "wrong": [],
@@ -184,9 +199,9 @@
     }
   },
   "run": {
-    "git_commit": "df82060e7b3fad597c574a5920871ad95ce729db",
-    "git_dirty": false,
-    "timestamp_utc": "2026-12-03T16:54:27Z",
+    "git_commit": "45bdef09af059429035bdf90c960588f643b8d62",
+    "git_dirty": true,
+    "timestamp_utc": "2026-12-03T19:15:59Z",
     "mode": "CLOUD_NIM",
     "ocr_engine_warmed_before_timing": true
   }
