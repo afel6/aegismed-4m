@@ -53,9 +53,11 @@ def _score(
             _report(question["id"], "REFUSED", str(refusal))
             continue
         # LLMUnavailableError is not caught: it stops the run.
-        match = execution_match(predicted.rows, gold)
-        correct += match
-        _report(question["id"], "OK" if match else "WRONG", predicted.sql_executed)
+        if execution_match(predicted.rows, gold):
+            correct += 1
+            _report(question["id"], "OK", predicted.sql_executed)
+        else:
+            _report(question["id"], "WRONG", predicted.sql_executed)
     scores = {
         "execution_accuracy": correct / len(questions) if questions else 0.0,
         "questions": len(questions),

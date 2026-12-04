@@ -19,8 +19,9 @@ from src.core.ports import LLMClient, RunSQL
 from src.core.safe_sql import ALLOWED_CAST_TYPES, ALLOWED_FUNCTIONS, ROW_LIMIT
 from src.core.schemas import ChartDataset, SQLChartResponse, TenantContext
 
-# Postgres types of the columns, shown to the model beside each name. A column missing here (one the schema
-# gains later) is still listed, with no type, because the list is built from SCHEMA_COLUMNS.
+# Postgres types of the columns, shown to the model beside each name. They must match the column types in
+# src/data/schema.sql: change both together. A column missing here (one the schema gains later) is still
+# listed, with no type, because the list is built from SCHEMA_COLUMNS.
 _COLUMN_TYPES = {
     "birth_date": "date",
     "admit_date": "date",
