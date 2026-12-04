@@ -20,17 +20,19 @@ Written by eval/run_all_benchmarks.py from eval/results.
 
 | metric | value |
 | --- | --- |
-| faithfulness | 0.9716666666666666 |
-| answer_relevancy | 0.8518502897409406 |
-| context_precision | 0.9861111110168056 |
+| faithfulness | 0.9644444444444444 |
+| answer_relevancy | 0.7951956792369927 |
+| context_precision | 0.9527777776825 |
+| other_clinic_passages | 4 |
 
 ## ragas_aegismed.json
 
 | metric | value |
 | --- | --- |
-| faithfulness | 0.9787962962962963 |
-| answer_relevancy | 0.8213836420206675 |
-| context_precision | 0.9694444443505555 |
+| faithfulness | 0.961111111111111 |
+| answer_relevancy | 0.8330858395821142 |
+| context_precision | 0.9388888887976389 |
+| other_clinic_passages | 0 |
 
 ## sql_accuracy.json
 
