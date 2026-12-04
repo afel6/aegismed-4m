@@ -8,18 +8,19 @@ merged it into `main`.
 
 ## 8.1 Roles
 
-The table follows `docs/ROLES.md`; the names are those of the team's registration sheet.
+The table follows `docs/ROLES.md`. Members' names are not kept in this public repository; the submitted PDF
+prints them in Appendix B.
 
-| Member | Name | GitHub | Code task | Report sections |
-|--------|------|--------|-----------|-----------------|
-| M1 | TBD | `afel6` | Repository scaffold, CI, Docker Compose, the frozen contracts in `src/core/`, database schema with row-level security, SQL guard, PII redactor, LLM router, RDL readmission model, AtlasKV-lite, LangGraph supervisor and gateway; the stubs and acceptance tests of every member task | Section 4 (Technical architecture); Section 7 (Limitations and failure case) |
-| M2 | TBD | `felbakary82-sys` | Synthetic EHR cohorts and PubMedQA loader | Section 1 (Problem and scope); Section 5.1 (Data) |
-| M3 | TBD | `Yamfy` | Qdrant ingest, tenant-filtered retrieval and the RAGAS script | Section 2 (Literature review: RAG and its evaluation); Section 5.2 (RAGAS evaluation) |
-| M4 | TBD | `yousifaslan` | Lab-report parser, with a vision-model path and an OCR path, and the test images with their ground truth | Section 3 (Alternative methods); Section 5.3 (Vision) |
-| M5 | TBD | `Abdulkader-Sabbagh` | Knowledge-graph triple builder | Section 2 (Literature review: relational deep learning and AtlasKV); Section 5.4 (Knowledge graph) |
-| M6 | TBD | `mohdelsayedd` | Questions to SQL with charts, on M1's SQL guard, and the SQL accuracy question set | Section 6 (Gain and value); Section 5.5 (Natural-language SQL) |
-| M7 | Osama Elrammah | `9i0s` | Streamlit UI, API client, tenant-isolation attack tests and the security audit | Section 8 (Team and roles); Section 9 (References and AI usage) |
-| M8 | TBD | `aahmad88ahmad-bit` | Flat-feature readmission baseline and the benchmark runner with the report tables | Section 5.6 (Readmission baseline and graph model) |
+| Member | GitHub | Code task | Report sections |
+|--------|--------|-----------|-----------------|
+| M1 | `afel6` | Repository scaffold, CI, Docker Compose, the frozen contracts in `src/core/`, database schema with row-level security, SQL guard, PII redactor, LLM router, RDL readmission model, AtlasKV-lite (the Kaggle KV-cache experiment was dropped), LangGraph supervisor and gateway; the stubs and acceptance tests of every member task | Section 4 (Technical architecture); Section 7 (Limitations and failure case) |
+| M2 | `felbakary82-sys` | Synthetic EHR cohorts and PubMedQA loader | Section 1 (Problem and scope); Section 5.1 (Data) |
+| M3 | `Yamfy` | Qdrant ingest, tenant-filtered retrieval and the RAGAS script (code built by M1, see Section 8.2) | Section 2 (Literature review: RAG and its evaluation); Section 5.2 (RAGAS evaluation) |
+| M4 | `yousifaslan` | Lab-report parser, with a vision-model path and an OCR path, and the test images with their ground truth | Section 3 (Alternative methods); Section 5.3 (Vision) |
+| M5 | `Abdulkader-Sabbagh` | Knowledge-graph triple builder | Section 2 (Literature review: relational deep learning and AtlasKV); Section 5.4 (Knowledge graph) |
+| M6 | `mohdelsayedd` | Questions to SQL with charts, on M1's SQL guard, and the SQL accuracy question set | Section 6 (Gain and value); Section 5.5 (Natural-language SQL) |
+| M7 | `9i0s` | Streamlit UI, API client, tenant-isolation attack tests and the security audit | Section 8 (Team and roles); Section 9 (References and AI usage) |
+| M8 | `aahmad88ahmad-bit` | Flat-feature readmission baseline and the benchmark runner with the report tables (code built by M1, see Section 8.2) | Section 5.6 (Readmission baseline and graph model) |
 
 ## 8.2 Who built each component
 

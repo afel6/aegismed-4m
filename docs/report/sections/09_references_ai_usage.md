@@ -23,10 +23,9 @@ Du, Y., Li, C., Guo, R., Yin, X., Liu, W., Zhou, J., Bai, Y., Yu, Z., Yang, Y., 
 *PP-OCR: A practical ultra lightweight OCR system* (arXiv:2009.09941). arXiv. https://arxiv.org/abs/2009.09941
 [Section 3]
 
-Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2023). *Ragas: Automated evaluation of retrieval augmented
-generation* (arXiv:2309.15217). arXiv. https://arxiv.org/abs/2309.15217. Published in *Proceedings of EACL 2024:
-System Demonstrations*, Association for Computational Linguistics, https://doi.org/10.18653/v1/2024.eacl-demo.16
-[Section 3]
+Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAs: Automated evaluation of retrieval augmented
+generation. In *Proceedings of EACL 2024: System Demonstrations*. Association for Computational Linguistics.
+https://doi.org/10.18653/v1/2024.eacl-demo.16 (preprint 2023: arXiv:2309.15217) [Section 2, RAG and its evaluation; Section 3]
 
 Fey, M., Hu, W., Huang, K., Lenssen, J. E., Ranjan, R., Robinson, J., Ying, R., You, J., & Leskovec, J. (2024).
 Position: Relational deep learning—Graph representation learning on relational databases. In *Proceedings of the
@@ -52,7 +51,11 @@ https://doi.org/10.1145/3503161.3548112 (preprint: arXiv:2204.08387) [Section 3]
 
 Jin, Q., Dhingra, B., Liu, Z., Cohen, W. W., & Lu, X. (2019). PubMedQA: A dataset for biomedical research question
 answering. In *Proceedings of EMNLP-IJCNLP 2019*. Association for Computational Linguistics.
-https://doi.org/10.18653/v1/D19-1259 (preprint: arXiv:1909.06146) [Section 5.1]
+https://doi.org/10.18653/v1/D19-1259 (preprint: arXiv:1909.06146) [Section 2, RAG and its evaluation; Section 5.1]
+
+Karpukhin, V., Oğuz, B., Min, S., Lewis, P., Wu, L., Edunov, S., Chen, D., & Yih, W.-t. (2020). Dense passage
+retrieval for open-domain question answering. In *Proceedings of EMNLP 2020*. Association for Computational
+Linguistics. https://doi.org/10.18653/v1/2020.emnlp-main.550 (preprint: arXiv:2004.04906) [Section 2, RAG and its evaluation]
 
 Kim, G., Hong, T., Yim, M., Nam, J., Park, J., Yim, J., Hwang, W., Yun, S., Han, D., & Park, S. (2022). OCR-free
 document understanding transformer. In *Computer Vision – ECCV 2022*. Springer.
@@ -62,7 +65,19 @@ Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., Küttle
 Rocktäschel, T., Riedel, S., & Kiela, D. (2020). Retrieval-augmented generation for knowledge-intensive NLP tasks. In
 *Advances in Neural Information Processing Systems (NeurIPS 2020)*.
 https://papers.nips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html (preprint: arXiv:2005.11401)
-[Section 3]
+[Section 2, RAG and its evaluation; Section 3]
+
+Malkov, Y. A., & Yashunin, D. A. (2020). Efficient and robust approximate nearest neighbor search using hierarchical
+navigable small world graphs. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, *42*(4).
+https://doi.org/10.1109/TPAMI.2018.2889473 (preprint: arXiv:1603.09320) [Section 2, RAG and its evaluation]
+
+Min, S., Krishna, K., Lyu, X., Lewis, M., Yih, W.-t., Koh, P. W., Iyyer, M., Zettlemoyer, L., & Hajishirzi, H. (2023).
+FActScore: Fine-grained atomic evaluation of factual precision in long form text generation. In *Proceedings of EMNLP
+2023*. Association for Computational Linguistics. https://doi.org/10.18653/v1/2023.emnlp-main.741 (preprint:
+arXiv:2305.14251) [Section 2, RAG and its evaluation]
+
+Qdrant. (n.d.). *Multitenancy*. Qdrant documentation. Retrieved December 4, 2026, from
+https://qdrant.tech/documentation/manage-data/multitenancy/ [Section 2, RAG and its evaluation]
 
 qiaojin. (n.d.). *PubMedQA* [Data set]. Hugging Face. Retrieved December 4, 2026, from
 https://huggingface.co/datasets/qiaojin/PubMedQA [Section 5.1]
@@ -72,6 +87,24 @@ X., & Leskovec, J. (2024). RelBench: A benchmark for deep learning on relational
 Information Processing Systems (NeurIPS 2024), Datasets and Benchmarks Track*.
 https://proceedings.nips.cc/paper_files/paper/2024/hash/25cd345233c65fac1fec0ce61d0f7836-Abstract-Datasets_and_Benchmarks_Track.html
 [Section 2, relational deep learning and AtlasKV]
+
+Saad-Falcon, J., Khattab, O., Potts, C., & Zaharia, M. (2024). ARES: An automated evaluation framework for
+retrieval-augmented generation systems. In *Proceedings of NAACL 2024: Long Papers*. Association for Computational
+Linguistics. https://doi.org/10.18653/v1/2024.naacl-long.20 (preprint: arXiv:2311.09476) [Section 2, RAG and its evaluation]
+
+Xiong, G., Jin, Q., Lu, Z., & Zhang, A. (2024). Benchmarking retrieval-augmented generation for medicine. In *Findings
+of the Association for Computational Linguistics: ACL 2024*. Association for Computational Linguistics.
+https://doi.org/10.18653/v1/2024.findings-acl.372 [Section 2, RAG and its evaluation]
+
+Zeng, S., Zhang, J., He, P., Xing, Y., Liu, Y., Xu, H., Ren, J., Wang, S., Yin, D., Chang, Y., & Tang, J. (2024). The
+good and the bad: Exploring privacy issues in retrieval-augmented generation (RAG). In *Findings of the Association
+for Computational Linguistics: ACL 2024*. Association for Computational Linguistics.
+https://doi.org/10.18653/v1/2024.findings-acl.267 [Section 2, RAG and its evaluation]
+
+Zheng, L., Chiang, W.-L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., Lin, Z., Li, Z., Li, D., Xing, E. P., Zhang, H.,
+Gonzalez, J. E., & Stoica, I. (2023). *Judging LLM-as-a-judge with MT-Bench and Chatbot Arena* (arXiv:2306.05685).
+arXiv. https://arxiv.org/abs/2306.05685. Published in *Advances in Neural Information Processing Systems (NeurIPS
+2023), Datasets and Benchmarks Track* [Section 2, RAG and its evaluation]
 
 ## 9.2 AI usage
 
@@ -83,10 +116,13 @@ built.
 
 | Tool | What for | Part | Member | How checked |
 |---|---|---|---|---|
-| Claude Code (Opus 5.5) | Wrote the report build script: assembles docs/report/sections into REPORT.md, REPORT.html and REPORT.pdf (Edge headless), parses the AI usage and roles tables, and lists every section number not found in eval/results | scripts/build_report.py, scripts/report_md.py, scripts/report_numbers.py | M1 | Unit tests in tests/unit/test_build_report.py, test_report_md.py and test_report_numbers.py fail without the scripts and pass with them; full pytest run and ruff clean; ran the script on the sections and checked REPORT.pdf was written |
+| Claude Code (Opus 5.5) | Wrote the core: repo scaffold and tooling, the schema with row-level security, the gateway (tenant check, PII redaction, model router), the SQL guard and read-only runner, the LangGraph supervisor and the API endpoints, the readmission graph model (RDL), the AtlasKV-lite context, the one-command Docker start and bootstrap script, CI and the merge gate, and every member's task card, stubs and acceptance tests | src/core, src/api, src/pipeline, src/rdl, src/atlaskv, src/data/schema.sql, docker-compose.yml, scripts/bootstrap.py, scripts/grade_pr.py, scripts/check_ownership.py, .github/workflows, docs/tasks, tests/acceptance | M1 | M1 checked every change and coordinated the other members and their coding agents; unit, integration and acceptance tests and ruff run in CI on every pull request, the 25 attack tests from PR #19 on (a blocking step since PR #57); a pull request was merged only after scripts/grade_pr.py passed |
+| Claude Code (Opus 5.5) | Wrote and ran the benchmarks: KG triple stats, RDL graph, lab-report reader, AtlasKV-lite and the benchmark runner with the report tables; ran the RAGAS script for both retrievers (PR #49) | eval/run_kg_stats.py, eval/run_rdl_graph.py, eval/run_vision_bench.py, eval/run_atlaskv_bench.py, eval/bench_common.py, eval/run_all_benchmarks.py, eval/results | M1 | Every number in eval/results is written by a script, none typed by hand; unit tests for each script; a second run of the RDL benchmark gave a byte-identical results file; M1 checked each results file |
+| Claude Code (Opus 5.5) | Drafted report sections 4 and 7 and the README, and reviewed the members' pull requests to write the fix list sent to each member | docs/report/sections/04_technical_architecture.md, docs/report/sections/07_limitations_failure.md, README.md, pull request reviews | M1 | M1 checked each claim against the code and eval/results, and each review finding against the diff before sending it |
+| Claude Code (Opus 5.5) | Wrote the report build script: assembles docs/report/sections into REPORT.md, REPORT.html and REPORT.pdf (Edge headless), parses the AI usage and roles tables (the roles from the git-ignored docs/ROLES.local.md, with the names, when it exists), wraps long table cells to fit the page, and lists every section number not found in eval/results | scripts/build_report.py, scripts/report_md.py, scripts/report_numbers.py | M1 | Unit tests in tests/unit/test_build_report.py, test_report_md.py and test_report_numbers.py fail without the scripts and pass with them; full pytest run and ruff clean; ran the script on the sections and checked REPORT.pdf was written |
 | Claude (Opus 5.5, Anthropic) | Drafted `src/data/load_ehr_data.py` from the M2 task card: synthetic cohort generator, clinic protocols, PubMedQA conversion and loader, database seeding and CLI | M2 code | M2 | Ran `tests/acceptance/test_m2_data.py` locally: 10 passed with Postgres up; ran `ruff check .`; read through the code and checked the readmission rate per clinic |
 | Claude (Opus 5.5, Anthropic) | Drafted report Sections 1 (Problem & Scope) and 5.1 (Data) | M2 report | M2 | Checked every statement against the code and task card; checked the PubMedQA size and licence on the Hugging Face dataset card and the paper on arXiv (1909.06146); no measured numbers typed by hand |
-| Claude Code (Opus 5.5) | Wrote the tenant-filtered Qdrant retrieval, the unfiltered baseline, the RAGAS 0.4 script and its unit tests; pulled the 30 questions verbatim from PubMedQA pqa_labeled with the datasets package | src/rag/tenant_rag.py, eval/baselines/vanilla_rag.py, eval/run_ragas.py, eval/data/rag_questions.jsonl | M3 | All 8 acceptance tests pass without the pending flag; full pytest run and ruff clean; RAGAS imports checked against the installed ragas 0.4.4; the RAGAS run itself not yet done (needs a NIM key) |
+| Claude Code (Opus 5.5) | Wrote the tenant-filtered Qdrant retrieval, the unfiltered baseline, the RAGAS 0.4 script and its unit tests; pulled the 30 questions verbatim from PubMedQA pqa_labeled with the datasets package | src/rag/tenant_rag.py, eval/baselines/vanilla_rag.py, eval/run_ragas.py, eval/data/rag_questions.jsonl | M3 (built by M1) | All 8 acceptance tests pass without the pending flag; full pytest run and ruff clean; RAGAS imports checked against the installed ragas 0.4.4; M1 ran the RAGAS script later (PR #49: eval/results/ragas_vanilla.json and ragas_aegismed.json) |
 | Claude Code (Claude Opus 5.5) | Wrote the lab-report parser (`src/vision/vision_parser.py`) and the 10-image generator (`scripts/make_lab_images.py`) from the M4 task card, then the fixes from the PR review | M4 vision | M4 | `tests/acceptance/test_m4_vision.py` all PASSED; `ruff check .` clean; the review's error cases (non-text names, damaged images, huge numbers, deeply nested JSON) run by hand and each raised VisionParseError; RapidOCR run by hand on `lab_01.png` read every value |
 | Claude Code (Claude Opus 5.5) | Drafted report Sections 3 (Alternative methods) and 5.3 (Vision) from the task card, the design spec and the result files | M4 report | M4 | Every number checked by a script against `eval/results/vision_accuracy.json`, `ragas_aegismed.json`, `ragas_vanilla.json`, `readmission_flat.json` and `rdl_graph.json`; every cited paper opened on arXiv |
 | ChatGPT (GPT-6 Astra Pro, including parallel research and review agents) | Implemented the Hetionet builder, reviewed edge cases, and drafted the assigned report sections | Knowledge graph; RDL/AtlasKV literature; KG/VRAM report | M5 | Unmodified acceptance tests and repository suite; real-source build and independent review; unmeasured GPU results explicitly left pending |
@@ -95,6 +131,6 @@ built.
 | Python/terminal tools (pytest, Ruff, PyArrow, Git) | Ran tests, lint, real-data conversion, reproducibility checks, and branch preparation | M5 implementation and validation | M5 | Saved actual command output and JSON diagnostics; checked exact schema, distinctness, shared scope, file size, and deterministic rebuild |
 | Claude Code, run from the Claude app (model Claude Opus 5.5) | Wrote `src/sql/tenant_sql_charts.py` (schema prompt, fence stripping, chart rule, execution match), `eval/run_sql_accuracy.py` and the 20 questions with gold SQL in `eval/data/sql_questions.jsonl` | Code | M6 | 9/9 M6 acceptance tests pass, full suite and `ruff check` clean; every gold query and the prompt's worked examples run through M1's `guard_sql` and `make_run_sql` on Postgres 16 seeded by M2's `generate_cohort(…, 400, 42)` (1–31 rows each); I reviewed the prompt and the questions |
 | Claude (Anthropic) | Wrote the first version of the UI, the API client, the audit table script and the 25 attack tests from docs/tasks/M7.md; ran the 25 attack tests for the security audit | `ui/app.py`, `ui/api_client.py`, `scripts/security_audit.py`, `tests/security/test_tenant_isolation.py` | M7 | M7 acceptance tests all pass; ruff clean; the app was run in a browser against a stand-in gateway; the attack tests were run against a local Postgres with a stand-in gateway, with each defence on and off, and against M1's gateway from main; I read and reviewed the code before opening the PR |
-| Claude (Anthropic) | Drafted report Sections 8 and 9: the role table, who built each part, the reference list and the merged AI usage table | M7 report | M7 | Each "built by" checked against its merged pull request; each reference opened on arXiv, the ACL Anthology or the publisher's site; the AI usage table compared row by row with `docs/ai_usage/`; `scripts/report_numbers.py` run on both sections; the names are those of docs/ROLES.md, which M1 fills from the team's registration sheet; I read both sections before opening the PR |
+| Claude (Anthropic) | Drafted report Sections 8 and 9: the role table, who built each part, the reference list and the merged AI usage table | M7 report | M7 | Each "built by" checked against its merged pull request; each reference opened on arXiv, the ACL Anthology or the publisher's site; the AI usage table compared row by row with `docs/ai_usage/`; `scripts/report_numbers.py` run on both sections; the logins and tasks compared with docs/ROLES.md and docs/OWNERSHIP.yaml; I read both sections before opening the PR |
 | Claude Code (Opus 5.5) | M8 did not deliver, so M1 built the task as the owner's fallback: the flat-feature readmission baseline (features known at discharge, split by patient, rank AUROC, F1, weighted logistic regression per clinic) and the benchmark runner with the report tables | eval/baselines/flat_readmission.py, eval/run_all_benchmarks.py | M8 (built by M1) | All 11 acceptance tests in tests/acceptance/test_m8_readmission.py fail on the stubs and pass after the change, without the pending flag; full pytest run and ruff clean |
 | OpenAI Codex | Drafted section 5.6 and generated the comparison table from the committed JSON results | docs/report/sections/05_6_readmission.md | M8 | Checked every numeric cell against its source and verified the shared patient split |
