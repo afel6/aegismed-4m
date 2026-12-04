@@ -41,13 +41,13 @@ M1 updates this table as pull requests merge.
 | HTTP and SSE API contract | `docs/contracts/api.md` | M1 | Done, frozen |
 | Database schema, roles and row-level security | `src/data/schema.sql`, `infra/postgres/`, `docker-compose.yml` | M1 | Done |
 | CI, ownership check, merge check, PR template, review rubric | `.github/`, `scripts/check_ownership.py`, `scripts/grade_pr.py`, `docs/REVIEW_RUBRIC.md` | M1 | Done |
-| Synthetic EHR + PubMedQA loader | `src/data/load_ehr_data.py` | M2 | Stub; acceptance tests pending |
+| Synthetic EHR + PubMedQA loader | `src/data/load_ehr_data.py` | M2 | Done |
 | Tenant-filtered retrieval, Vanilla RAG baseline, RAG question set, RAGAS script | `src/rag/tenant_rag.py`, `eval/baselines/vanilla_rag.py`, `eval/data/rag_questions.jsonl`, `eval/run_ragas.py` | M3 | Done |
-| Lab-report parser and test images | `src/vision/vision_parser.py`, `scripts/make_lab_images.py` | M4 | Stub; acceptance tests pending |
+| Lab-report parser and test images | `src/vision/vision_parser.py`, `scripts/make_lab_images.py` | M4 | Done |
 | Knowledge-graph triple builder | `src/kg/build_triples.py`, `data/med_triples.parquet` | M5 | Done |
-| Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py` | M6 | Stub; acceptance tests pending |
+| Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py`, `eval/data/sql_questions.jsonl` | M6 | Done; no accuracy result committed yet |
 | Streamlit UI, API client, security audit | `ui/`, `scripts/security_audit.py` | M7 | Stub; acceptance tests pending |
-| Readmission baseline, benchmark runner | `eval/baselines/flat_readmission.py`, `eval/run_all_benchmarks.py` | M8 | Stub; acceptance tests pending |
+| Readmission baseline, benchmark runner | `eval/baselines/flat_readmission.py`, `eval/run_all_benchmarks.py` | M8 | Done (built by M1, #50) |
 | FastAPI gateway, tenant middleware, PII redactor, LLM router | `src/api/app.py`, `src/core/tenancy.py`, `src/core/pii.py`, `src/core/llm_router.py` | M1 | Done |
 | SQL guard, read-only SQL runner | `src/core/safe_sql.py`, `src/core/sql_parser.py`, `src/core/sql_runner.py` | M1 | Done |
 | RDL readmission model | `src/rdl/` | M1 | Done |
@@ -109,9 +109,8 @@ there" and the embedder "ready":
 some out. The gateway looks for the models when it starts: follow it with `docker compose restart api`.
 
 **A part that is not merged yet** does not stop the start. Its tasks say "not ready", the bootstrap still succeeds, and
-the gateway and `/api/health` run without it. Without `src/data/load_ehr_data.py` (M2) there are no records, documents or
-trained models; without `src/rag/tenant_rag.py` (M3) there is no document index; without `ui/` (M7) the page only shows
-an error. After a merge, `docker compose up --build` completes what was missing.
+the gateway and `/api/health` run without it. The one part still missing is `ui/` (M7): until it is merged the page
+only shows an error. After a merge, `docker compose up --build` completes what was missing.
 
 **The demo data** is there when the bootstrap says `seed: … rows added for Clinic_A, Clinic_B` or
 `seed: already there for Clinic_A, Clinic_B`. Clinic_A's patients are `A-0001` to `A-0400`, Clinic_B's `B-0001` to
