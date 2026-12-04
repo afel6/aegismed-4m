@@ -1,5 +1,34 @@
 # AegisMed-4M
 
+## For graders
+
+Start everything with one command (Docker, and a `.env` copied from `.env.example`; details in
+[Run the app](#run-the-app)):
+
+```bash
+docker compose up
+```
+
+Tests, with the Python 3.12 venv from [Setup](#setup) active (no Docker or network needed):
+
+```bash
+python -m pytest --ignore=tests/security
+```
+
+Attack tests, with the stack up and `POSTGRES_URL` and `POSTGRES_OWNER_URL` from `.env` set in the shell:
+
+```bash
+python -m pytest tests/security -v
+```
+
+Number check (lists every number in the report sections that is not found in `eval/results`):
+
+```bash
+python scripts/build_report.py --skip-pdf
+```
+
+Results: [`eval/results/report_tables.md`](eval/results/report_tables.md), built from the files in `eval/results/`.
+
 A multi-tenant clinical assistant for two clinics, `Clinic_A` (İstinye University Hospital) and `Clinic_B` (Ankara
 Research Clinic), that never lets one clinic's data reach the other clinic's answers. It is a team project for SWE015
 Introduction to LLMs (İstinye University) and combines four parts:

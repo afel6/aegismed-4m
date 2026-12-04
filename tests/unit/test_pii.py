@@ -45,7 +45,7 @@ def test_other_numbers_are_no_turkish_id(text):
 
 
 @pytest.mark.parametrize(
-    "email", [EMAIL, "a+b@mail.example.co.uk", "şule@örnek.com", "O'Neil_1@ex-ample.org"]
+    "email", [EMAIL, "a+b@mail.sub.example.com", "şule@örnek.example.com", "O'Neil_1@ex-ample.example.com"]
 )
 def test_email_is_replaced(email):
     assert redact(f"Mail {email}.") == "Mail [EMAIL]."
