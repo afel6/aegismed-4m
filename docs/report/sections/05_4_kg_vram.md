@@ -1,7 +1,5 @@
 # Section 5.4 — Knowledge graph and context evaluation
 
-> Working draft: graph statistics are now supported by a committed results file. Context build time, full versus pruned context size, and cloud answer latency await the forthcoming benchmark artifacts. Air-gapped execution, VRAM measurements, and the Kaggle T4 experiment were not run.
-
 ## Knowledge source and triple construction
 
 The public knowledge source is Hetionet v1.0, introduced by Himmelstein et al. in their study of biomedical knowledge integration for drug repurposing [1]. M5's [triple builder](../../../src/kg/build_triples.py) downloads the official node table and compressed edge file. It resolves node identifiers to their exact stored names, retains the configured relationships, and removes duplicate named triples. The retained mappings are defined in the implementation:
@@ -70,7 +68,7 @@ The artifact's recorded SHA-256 is `272f90ee770f367fc347eaffdfb1a92f22f50b4a91ff
 
 ## Evaluation scope and experiments not run
 
-The revised project evaluation uses the AtlasKV-inspired pruned-context path with cloud-generated answers. No local language model was used for this evaluation.
+The revised project evaluation uses the AtlasKV-inspired pruned-context path with cloud-generated answers. No local language model was used for this evaluation. The committed [cloud benchmark results](https://github.com/afel6/aegismed-4m/blob/247cb38c045b2c974f064bf9d2bafce18de290fb/eval/results/atlaskv_cloud.json) record `mode: "CLOUD_NIM"`, `vram_measured: false`, and `kaggle_kv_cache_experiment: "dropped"`.
 
 | Excluded evaluation | Status | Consequence for this report |
 |---|---|---|
@@ -80,22 +78,27 @@ The revised project evaluation uses the AtlasKV-inspired pruned-context path wit
 
 The offline capability of the triple builder is separate from an air-gapped language-model evaluation. Producing or loading a Parquet file does not demonstrate that the complete assistant ran without a network connection.
 
-## Context and cloud measurements: results pending
+## Context and cloud measurements
 
-The remaining planned measurements are the AtlasKV-inspired context's build time, full versus pruned context size, and cloud answer latency. They will be reported from the actual benchmark artifact or artifacts committed under `eval/results/`. Their filenames and field names have not yet been supplied, so this draft does not invent them.
+All numerical results below come from [`eval/results/atlaskv_cloud.json`](https://github.com/afel6/aegismed-4m/blob/247cb38c045b2c974f064bf9d2bafce18de290fb/eval/results/atlaskv_cloud.json) at pinned repository revision `247cb38c045b2c974f064bf9d2bafce18de290fb`. The benchmark used the `CLOUD_NIM` mode and model `nvidia/nemotron-3.5-super-vl-120b-a12b` (`mode`, `model`). It evaluated 20 questions (`n_questions`) against 50,000 input triples (`n_triples`), with a two-hop neighborhood (`hops: 2`) and `top_k: 12` for the pruned variant. The full variant retains all triples within the same neighborhood before prompt truncation; it does not send the entire stored graph. The [benchmark runner](https://github.com/afel6/aegismed-4m/blob/247cb38c045b2c974f064bf9d2bafce18de290fb/eval/run_atlaskv_bench.py) compares both variants for each question without adding a readmission-risk triple.
 
-| Measurement | Result | Evidence to retain when available |
-|---|---|---|
-| AtlasKV-inspired context build time | Pending committed run | Recorded stage boundaries, timing units, and aggregation method |
-| Full context size | Pending committed run | Definition of the unpruned context and recorded size unit |
-| Pruned context size | Pending committed run | The matching question/configuration and the same size unit as the full context |
-| Cloud answer latency | Pending committed run | Cloud model, request scope, timing units, and aggregation method |
+Constructing the `KnowledgeContext` from the already loaded triples took **1,697.90 ms** (`build_ms`). This is a one-time initialization measurement, not a per-question retrieval time or the offline Parquet build time.
 
-Context build time must be identified as the context operation actually timed, rather than substituted with the offline Hetionet-to-Parquet conversion time. Full and pruned context sizes must use a comparable definition and unit, such as the recorded token or character count. Neither graph row count nor file size substitutes for a prompt-context measurement.
+| Measurement | Pruned mean | Pruned median | Full mean | Full median | JSON field within `summary.pruned` / `summary.full` |
+|---|---:|---:|---:|---:|---|
+| Selected triples | 12 | 12 | 4,556.6 | 4,295.5 | `triples.mean`, `triples.median` |
+| Knowledge text (characters) | 794.35 | 799 | 277,358.45 | 263,267.5 | `chars.mean`, `chars.median` |
+| Prompt sent (characters) | 1,384.55 | 1,388.5 | 6,795.50 | 6,990 | `sent_chars.mean`, `sent_chars.median` |
+| Cloud answer latency (ms) | 1,054.83 | 1,031.81 | 1,852.60 | 1,951.76 | `latency_ms.mean`, `latency_ms.median` |
 
-Cloud answer latency describes the request timing defined by the benchmark. It must not be presented as local-model inference latency, isolated GPU computation time, or a measurement of the cloud provider's VRAM. When the evidence arrives, the report will retain the actual model, mode, question set, stage scope, units, and run settings recorded in the files. A smaller context alone does not demonstrate faster answers or better answer quality.
+| Request outcome | Pruned | Full | JSON field within each variant |
+|---|---:|---:|---|
+| Successful latency observations | 20 | 20 | `latency_ms.n` |
+| Failed requests | 0 | 0 | `n_failed` |
 
-<!-- M5_RESULTS_PENDING: Fill only the context build-time, full/pruned context-size and cloud answer-latency results from actual committed eval/results artifacts. Add their real filenames, revisions and JSON fields. Keep air-gapped execution, VRAM and Kaggle marked Not run. Remove the draft notice when the remaining evidence-backed results are complete. -->
+Values are rounded where necessary for display. `chars` measures the serialized knowledge text before prompt construction. `sent_chars` measures the sum of the message-content character lengths after the prompt builder runs, including instructions and the question as well as the retained knowledge. The configured prompt limit is 7,000 characters (`max_prompt_chars: 7000`); the builder cuts the knowledge block to fit that shared budget. As a result, the full variant's raw knowledge text is much larger than the actual prompt sent, while the pruned variant's sent prompt includes overhead beyond its knowledge text. These are character counts, not token counts, and the full variant is an unpruned-neighborhood baseline with prompt truncation, not a test of transmitting every selected triple.
+
+The pruned variant had lower mean and median cloud answer latency in this recorded run. The runner times the `llm.chat` call after prompt construction and summarizes successful calls only. These measurements describe cloud request/answer time, not local-model inference, end-to-end pipeline time, or isolated GPU computation. Differences in response length, network and service conditions can influence the observed latencies; the comparison does not establish a causal speedup or improved answer accuracy. The run metadata records `run.git_commit: 45bdef09af059429035bdf90c960588f643b8d62` and `run.git_dirty: true`; the pinned results-file revision above identifies the committed evidence, while the dirty flag limits exact reconstruction of the run from its recorded code commit alone.
 
 ## Limitations
 

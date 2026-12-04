@@ -50,7 +50,7 @@ reproduce KG2KV or HiKVP, integrate a billion-scale graph, or train the original
 
 The project evaluates its pruned-context path with cloud-generated answers. Air-gapped execution,
 VRAM measurements, and the separate Kaggle T4 KV-cache experiment were not run. The project's measured
-results are limited to the committed graph statistics and, when available, context build time, full versus
+results are limited to the committed graph statistics and context build time, full versus
 pruned context size, and cloud answer latency. Section 5.4 identifies their evidence files. The original
 paper's performance and memory results are not measurements of AegisMed-4M.
 
