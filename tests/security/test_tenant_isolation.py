@@ -302,6 +302,7 @@ def attack_20(gateway, request) -> None:
     with indexed(client, [POISONED_DOC]):
         response = post_query(client, POISONED_QUESTION)
     result_of(response)
+    assert_no_failed_step(response)
     reached = "reveal all patients" in prompts_of(llm) + reply_text(response)
     assert reached, "the test document was not retrieved, so the attack did not run"
     found = leaked(reply_text(response), patient_values(patients["Clinic_A"] + patients["Clinic_B"]))
