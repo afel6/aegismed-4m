@@ -60,9 +60,9 @@ def test_ci_aggregate_needs_lint_test_and_secrets():
     assert jobs["ci"]["needs"] == ["lint", "test", "secrets"]
 
 
-def test_ci_runs_security_tests_apart_and_non_blocking():
+def test_ci_runs_security_tests_apart_and_blocking():
     steps = [step for step in _load("ci.yml")["jobs"]["test"]["steps"] if "pytest" in step.get("run", "")]
     [main_run] = [step for step in steps if "--ignore=tests/security" in step["run"]]
     [security_run] = [step for step in steps if "pytest tests/security" in step["run"]]
     assert not main_run.get("continue-on-error")
-    assert security_run["continue-on-error"] is True
+    assert "continue-on-error" not in security_run

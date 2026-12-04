@@ -72,11 +72,8 @@ jobs:
           sudo install -D -m 644 src/data/schema.sql /opt/aegismed/schema.sql
           bash infra/postgres/init.sh
       - run: python -m pytest --ignore=tests/security --cov=src --cov=eval --cov=scripts
-      # Non-blocking until the core gateway, SQL guard and PII redactor land; M1 removes continue-on-error then.
-      # This step exits non-zero today (tests/security does not exist yet, so pytest exits 4); continue-on-error
-      # only keeps the job green.
+      # The attack cases of tests/acceptance/attack_cases.yaml: a failing one fails the job.
       - name: Security tests
-        continue-on-error: true
         run: python -m pytest tests/security -v
 
   secrets:
