@@ -4,12 +4,12 @@ This project was built by a team of eight. M1 owns the repository and built the 
 part and one or two report sections. Every part had a task card (`docs/tasks/M<n>.md`) with its contract and
 acceptance tests, and the ownership check in CI (`docs/OWNERSHIP.yaml`) failed any pull request from a member's branch
 that changed a file outside that member's part. M1 graded each member pull request with `docs/REVIEW_RUBRIC.md` and
-merged it into `main`.
+merged those that passed.
 
 ## 8.1 Roles
 
-The table follows `docs/ROLES.md`. Members' names are not kept in this public repository; the submitted PDF
-prints them in Appendix B.
+The table follows `docs/ROLES.md`; GitHub logins come from `docs/OWNERSHIP.yaml`, and the members' names are in
+Appendix B of the submitted PDF.
 
 | Member | GitHub | Code task | Report sections |
 |--------|--------|-----------|-----------------|
@@ -26,12 +26,12 @@ prints them in Appendix B.
 
 The task cards give each part an owner. M1 built the code tasks of M3 and M8 as the fallback the task cards
 provide, and both pull requests say so; every other part was built by its owner. Each link opens the merged pull
-request.
+request, or the commit for the first commits made before pull requests were used.
 
-| Component | Owner | Built by | Pull request |
-|-----------|-------|----------|--------------|
-| Contracts, HTTP and SSE contract, database schema and row-level security, CI with the ownership and merge checks | M1 | M1 | [M1's pull requests](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+is%3Amerged+author%3Aafel6) |
-| Gateway, tenant middleware, PII redactor, LLM router, SQL guard, RDL readmission model, AtlasKV-lite, LangGraph supervisor | M1 | M1 | [M1's pull requests](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+is%3Amerged+author%3Aafel6) |
+| Component | Owner | Built by | Pull request or commit |
+|-----------|-------|----------|------------------------|
+| Contracts, HTTP and SSE contract, database schema and row-level security, CI with the ownership and merge checks | M1 | M1 | [Contracts](https://github.com/afel6/aegismed-4m/commit/8b709ce); [Schema and RLS](https://github.com/afel6/aegismed-4m/commit/ea60db6); [CI](https://github.com/afel6/aegismed-4m/commit/e5ebdf9); [grade_pr.py](https://github.com/afel6/aegismed-4m/commit/074dd8b) |
+| Gateway, tenant middleware, PII redactor, LLM router, SQL guard, RDL readmission model, AtlasKV-lite, LangGraph supervisor | M1 | M1 | [core-gateway](https://github.com/afel6/aegismed-4m/pull/34) (gateway, tenant check, PII redaction, router); [core-safe-sql](https://github.com/afel6/aegismed-4m/pull/18) (SQL guard and runner); [core-rdl](https://github.com/afel6/aegismed-4m/pull/32) (RDL model and AtlasKV-lite); [core-supervisor](https://github.com/afel6/aegismed-4m/pull/35) (supervisor and endpoints) |
 | Benchmark scripts and result files for the RDL graph model, the lab-report reader, AtlasKV-lite and the knowledge-graph statistics | M1 | M1 | [core-kg-stats](https://github.com/afel6/aegismed-4m/pull/42); [core-benchmarks](https://github.com/afel6/aegismed-4m/pull/46); [core-results](https://github.com/afel6/aegismed-4m/pull/51) |
 | Bootstrap script, container image and the report build script | M1 | M1 | [core-deploy](https://github.com/afel6/aegismed-4m/pull/36); [core-report-build](https://github.com/afel6/aegismed-4m/pull/55) |
 | Synthetic EHR cohorts, clinic protocols and PubMedQA loader | M2 | M2 | [m2-data](https://github.com/afel6/aegismed-4m/pull/16) |
