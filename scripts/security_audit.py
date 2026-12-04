@@ -68,9 +68,9 @@ def _result(testcase: ET.Element) -> str:
     return "PASS"
 
 
-def write_audit(junit_xml: Path, cases_yaml: Path, out: Path) -> str:
-    """Writes docs/security_audit.md: the commit the run was made on, the counts read from the table, and
-    the table."""
+def write_audit(junit_xml: Path, cases_yaml: Path, out: Path, environment: str = "") -> str:
+    """Writes docs/security_audit.md: the commit the run was made on, where the run was made (when given),
+    the counts read from the table, and the table."""
     table = render_audit(junit_xml, cases_yaml)
     counts = Counter(_cells(row)[-1] for row in table.splitlines()[2:])
     summary = ", ".join(f"{counts[result]} {result}" for result in RESULTS)
@@ -85,6 +85,7 @@ def write_audit(junit_xml: Path, cases_yaml: Path, out: Path) -> str:
             "",
             f"- Code: commit `{_commit()}`",
             f"- JUnit file: `{_shown_path(junit_xml)}`",
+            *([f"- Run environment: {environment}"] if environment else []),
             f"- Rendered: {datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
             f"- Results: {summary} of {sum(counts.values())} attacks",
             "",
@@ -122,9 +123,10 @@ def main() -> int:
     parser.add_argument("--junit", type=Path, default=DEFAULT_JUNIT, help="JUnit XML of that run")
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES, help="the frozen attack list")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="the markdown file to write")
+    parser.add_argument("--environment", default="", help="where and how the run was made, in one line")
     args = parser.parse_args()
     try:
-        report = write_audit(args.junit, args.cases, args.out)
+        report = write_audit(args.junit, args.cases, args.out, args.environment)
     except AUDIT_ERRORS as error:
         print("security_audit: " + " ".join(f"{type(error).__name__}: {error}".split()), file=sys.stderr)
         return 1
