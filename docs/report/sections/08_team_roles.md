@@ -25,8 +25,9 @@ Appendix B of the submitted PDF.
 ## 8.2 Who built each component
 
 The task cards give each part an owner. M1 built the code tasks of M3 and M8 as the fallback the task cards
-provide, and both pull requests say so; every other part was built by its owner. Each link opens the merged pull
-request, or the commit for the first commits made before pull requests were used.
+provide, and both pull requests say so; M3 then added to the RAGAS question set, script and results. Every
+other part was built by its owner. Each link opens the merged pull request, or the commit for the first commits
+made before pull requests were used.
 
 | Component | Owner | Built by | Pull request or commit |
 |-----------|-------|----------|------------------------|
@@ -35,7 +36,8 @@ request, or the commit for the first commits made before pull requests were used
 | Benchmark scripts and result files for the RDL graph model, the lab-report reader, AtlasKV-lite and the knowledge-graph statistics | M1 | M1 | [core-kg-stats](https://github.com/afel6/aegismed-4m/pull/42); [core-benchmarks](https://github.com/afel6/aegismed-4m/pull/46); [core-results](https://github.com/afel6/aegismed-4m/pull/51) |
 | Bootstrap script, container image and the report build script | M1 | M1 | [core-deploy](https://github.com/afel6/aegismed-4m/pull/36); [core-report-build](https://github.com/afel6/aegismed-4m/pull/55) |
 | Synthetic EHR cohorts, clinic protocols and PubMedQA loader | M2 | M2 | [m2-data](https://github.com/afel6/aegismed-4m/pull/16) |
-| Tenant-filtered retrieval, Vanilla RAG baseline, RAG question set, RAGAS script and its results | M3 | **M1, in place of M3** | [core-m3-rag](https://github.com/afel6/aegismed-4m/pull/38); [core-ragas-results](https://github.com/afel6/aegismed-4m/pull/49) |
+| Tenant-filtered retrieval, Vanilla RAG baseline, RAG question set and RAGAS script | M3 | **M1, in place of M3**; M3 then added the clinic-protocol questions and gave the script a judge reply limit, retries and the cross-clinic passage count | [core-m3-rag](https://github.com/afel6/aegismed-4m/pull/38); [m3-ragas](https://github.com/afel6/aegismed-4m/pull/53) |
+| RAGAS results | M3 | M1 ran the first results; M3 reran them with the clinic-protocol questions | [core-ragas-results](https://github.com/afel6/aegismed-4m/pull/49); [m3-ragas](https://github.com/afel6/aegismed-4m/pull/53) |
 | Lab-report parser and test images | M4 | M4 | [m4-vision](https://github.com/afel6/aegismed-4m/pull/25) |
 | Knowledge-graph triple builder (Hetionet subset) | M5 | M5 | [m5-hetionet](https://github.com/afel6/aegismed-4m/pull/26) |
 | Questions to SQL, charts and SQL accuracy question set | M6 | M6 | [m6-sql](https://github.com/afel6/aegismed-4m/pull/39) |
