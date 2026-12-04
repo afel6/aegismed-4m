@@ -62,6 +62,8 @@ h1 { page-break-before: always; }
 h1:first-of-type { page-break-before: avoid; }
 table { border-collapse: collapse; margin: 12px 0; width: 100%; }
 th, td { border: 1px solid #888; padding: 4px 8px; text-align: left; vertical-align: top; }
+td { overflow-wrap: anywhere; }
+th { overflow-wrap: normal; }
 code { background: #f1f1f1; padding: 1px 4px; border-radius: 3px; }
 pre { background: #f1f1f1; padding: 8px; white-space: pre-wrap; word-wrap: break-word; }
 pre code { background: none; padding: 0; }

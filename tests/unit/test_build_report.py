@@ -1,6 +1,7 @@
 """Tests for the report build script: section order, appendices, diagrams, PDF and exit codes."""
 
 import json
+import re
 import subprocess
 import sys
 from datetime import date
@@ -246,6 +247,25 @@ def test_html_page_skeleton():
         assert part in page
     assert "<title>A &lt;b&gt; title</title>" in page
     assert '<h1 id="hi">Hi</h1>' in page
+
+
+def _style_rules(page: str) -> dict[str, str]:
+    """Each selector of the page's style sheet to the declarations of every rule that names it."""
+    style = page.split("<style>", 1)[1].split("</style>", 1)[0]
+    rules: dict[str, str] = {}
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+        for selector in selectors.split(","):
+            rules[selector.strip()] = rules.get(selector.strip(), "") + body
+    return rules
+
+
+def test_html_page_wraps_long_cell_text_but_not_headers():
+    """A long cell (a path, a command) wraps anywhere so a wide table stays on the printed page; header
+    words are never cut."""
+    rules = _style_rules(build_report.html_page("| a | b |\n|---|---|\n| x | y |\n", "T"))
+    assert re.search(r"overflow-wrap:\s*anywhere", rules["td"])
+    assert re.search(r"overflow-wrap:\s*normal", rules["th"])
+    assert "anywhere" not in rules["th"]
 
 
 # ---------- find_edge ----------
