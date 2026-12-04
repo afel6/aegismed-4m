@@ -21,8 +21,8 @@ The intended users are clinicians and clinic staff. The system supports four mai
   clinic's protocols and in the shared PubMedQA literature, with the sources shown.
 - **Lab-report reading.** A scanned lab report is turned into structured biomarker values, each flagged as LOW,
   NORMAL or HIGH.
-- **Readmission risk.** For a patient, the system estimates the risk of being readmitted within 30 days, using a
-  graph model trained on that clinic's records only.
+- **Readmission risk.** For a patient, the system estimates the risk of being readmitted within thirty days,
+  using a graph model trained on that clinic's records only.
 - **SQL questions and charts.** A question such as "How many admissions per diagnosis last year?" is turned into a
   single read-only SQL query on the clinic's own tables, and the result is shown as a chart.
 
