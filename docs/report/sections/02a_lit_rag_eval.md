@@ -33,8 +33,10 @@ found that the choice of corpus and retriever changes how well a model answers. 
 
 A RAG system can fail in two places. The retriever can return passages that do not help, and the generator can
 ignore them or add claims they do not support. Scoring both by hand needs annotators for every question and every
-system variant. RAGAS (Es et al., 2024) instead uses a language model as the judge and needs at most one reference
-answer per question. It defines several metrics; we use the three below.
+system variant. RAGAS (Es et al., 2024) instead uses a language model as the judge. The paper defines three
+reference-free aspects: faithfulness, answer relevance and context relevance. We use the first two, plus the context
+precision metric of the ragas library (Ragas, n.d.), which is not in the paper and needs one reference answer per
+question.
 
 - **Faithfulness** asks whether the answer is supported by the retrieved contexts. The judge splits the answer into
   separate statements, then checks each statement against the contexts. The score is the share of statements the
@@ -44,29 +46,35 @@ answer per question. It defines several metrics; we use the three below.
 - **Answer relevancy** asks whether the answer addresses the question. The judge writes questions that the answer
   would answer, and the score is the mean cosine similarity between their embeddings and the embedding of the
   original question. It looks at neither the contexts nor correctness; an answer that only partly answers the
-  question, or hedges, scores lower.
-- **Context precision** asks whether the useful passages are ranked at the top. The judge decides, for each
-  retrieved passage, whether it helps to reach the reference answer, and the score is an average precision over the
-  ranks, so a useful passage at rank 1 counts more than one further down. We use the variant that compares against
-  each question's `ground_truth`.
+  question, or hedges, scores lower. The judge also marks each answer as noncommittal or not, and in ragas 0.4.4
+  the score is 0 when it marks the answer noncommittal in all three tries. Our answer prompt tells the model to say
+  so when the passages do not answer the question, so a correct "not in the passages" reply can score 0.
+- **Context precision** (a library metric, not in the paper) asks whether the useful passages are ranked at the
+  top. The judge decides, for each retrieved passage, whether it helps to reach the reference answer. The score is
+  an average precision taken only at the ranks of useful passages: the precision at each such rank, summed and
+  divided by the number of useful passages. A useless passage therefore lowers the score only when it is ranked
+  above a useful one. We use the variant that compares against each question's `ground_truth`.
 
 ARES (Saad-Falcon et al., 2024) scores the same aspects (context relevance, answer faithfulness and answer
 relevance) but trains small judge models on synthetic data and uses a small set of human labels to put confidence
-intervals on the scores. RAGAS needs no training step and no human labels, which is why it fits a project of this
-size, at the price of relying on a single LLM judge.
+intervals on the scores. RAGAS needs no training step and no human relevance labels (the context precision we use
+needs one reference answer per question), which is why it fits a project of this size, at the price of relying on a
+single LLM judge.
 
 **The limits of an LLM judge.** Zheng et al. (2023) studied strong LLMs as judges and found that they mostly agree
-with human preferences, but also found biases: a preference for the answer shown first (position bias), for longer
-answers (verbosity bias) and for answers the judge model wrote itself (self-enhancement bias), and limited ability to
-grade mathematical and reasoning questions. For RAG scores this means:
+with human preferences, but also found biases: a preference for the answer shown first (position bias) and for
+longer answers (verbosity bias), and limited ability to grade mathematical and reasoning questions. They also looked
+for self-enhancement bias, a judge favouring answers it wrote itself, but could not establish it. For RAG scores
+this means:
 
 - The judge's own errors become noise in every metric. A judge that misses a subtle unsupported claim inflates
   faithfulness.
-- When the same model writes the answer and judges it, self-enhancement bias can push scores up. Our run uses the
+- When the same model writes the answer and judges it, self-enhancement may push scores up. Our run uses the
   same NIM chat model for both roles (Section 5.2), so its scores are best read as a comparison of two systems under
   the same judge, not as absolute quality.
-- The scores depend on the judge model and the RAGAS version, so they compare within one setup but not with numbers
-  reported elsewhere.
+- The scores depend on the judge model and the RAGAS version, and answer relevancy also on the embedding model
+  (ours is `BAAI/bge-small-en-v1.5`, set in `src/core/embedding.py`), so they compare within one setup but not with
+  numbers reported elsewhere.
 
 **What RAGAS does not measure.** None of the three metrics asks whether a passage was *allowed* to be retrieved.
 A protocol of the other clinic can be relevant to the question, can support the answer and can sit at rank 1, so it
@@ -84,7 +92,7 @@ AegisMed-4M uses PubMedQA abstracts as the `SHARED` corpus, the part both clinic
 public and holds no patient data, its text is real biomedical writing, and every question comes with the abstract
 that answers it, so a `ground_truth` can be taken word for word from a document instead of written by hand. Its
 limit is that it is research literature, not clinic practice. It also cannot test isolation, because both clinics
-may see it, so our question set adds questions answered by each clinic's own protocols (Section 5.2).
+may see it; that needs questions answered by one clinic's own protocols (Section 5.2).
 
 ## 2.4 Keeping tenants apart in one vector index
 
@@ -100,7 +108,8 @@ When one search service serves several tenants, there are two common ways to sto
    goes only to that collection. Isolation is structural: a query cannot match a collection it is not sent to. The
    costs are one index per tenant to create, keep in step and back up; shared documents either copied into every
    tenant's collection or searched in a second query whose results must be merged; and isolation still depends on
-   the code that picks the collection name.
+   the code that picks the collection name. Qdrant's documentation advises multiple collections "when you have a
+   limited number of tenants that need strict isolation" (Qdrant, n.d.), which is close to our case of two clinics.
 2. **One collection with a tenant field and a filter.** Every point carries a `tenant_id` in its payload, and every
    search adds a filter on it. Qdrant's documentation recommends this layout when many tenants share one deployment,
    and lets the `tenant_id` field be indexed with `is_tenant=True` so that each tenant's points are stored together
@@ -110,31 +119,33 @@ When one search service serves several tenants, there are two common ways to sto
 **Where the filter runs matters.** Approximate nearest-neighbour indexes such as HNSW (Malkov & Yashunin, 2020)
 return the top k vectors by similarity. If the filter is applied after the search (take the top k, then drop the
 other tenant's results), a query whose best matches belong to the other clinic returns fewer than k passages, and in
-the worst case none. If the filter is part of the query, the index searches only the allowed points and returns the
-k best of those. Filtering inside the query is therefore both the safer choice and the one that keeps retrieval
-quality: the other clinic's documents are never candidates, so they cannot push the clinic's own documents out of
-the top k.
+the worst case none. If the filter is part of the query, only the allowed points are candidates, so the other
+clinic's documents cannot take places in the top k. Filtering inside the query is therefore both the safer choice
+and the one that keeps retrieval quality.
 
-AegisMed-4M takes the second layout with the filter inside the query: one Qdrant collection, a `tenant_id` payload
-index with `is_tenant=True`, and a filter that admits only `SHARED` and the caller's clinic
-(`src/rag/tenant_rag.py`). The Vanilla RAG baseline searches the same collection with no filter, so the two systems
-differ only in that filter. The acceptance tests check that the filter is inside the query: they search with the
+AegisMed-4M still takes the second layout, for two reasons. `SHARED` documents are stored and searched once,
+instead of being copied into each clinic's collection or searched in a second query. And the Vanilla RAG baseline
+must search the same collection, so that the two systems differ only in the filter. The layout is one Qdrant
+collection, a `tenant_id` payload index with `is_tenant=True`, and a filter inside the query that admits only
+`SHARED` and the caller's clinic (`src/rag/tenant_rag.py`); the baseline searches the same collection with no
+filter. The acceptance tests check that the filter is inside the query: they search with the
 exact text of the other clinic's protocol and require that it is never returned, and they require exactly k
 passages even when the other clinic's documents are the best matches (`tests/acceptance/test_m3_rag.py`).
 
 We found no peer-reviewed study that compares these two layouts for retrieval-augmented generation. The comparison
 above rests on how the methods work and on vendor documentation; it is a design argument, not a measured result.
 
-## References for this section
+## 2.5 References
 
 - Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAS: Automated Evaluation of Retrieval
   Augmented Generation. In *Proceedings of the 18th Conference of the European Chapter of the Association for
   Computational Linguistics: System Demonstrations (EACL 2024)*, pp. 150–158.
   https://aclanthology.org/2024.eacl-demo.16/ (arXiv:2309.15217)
 - Jin, Q., Dhingra, B., Liu, Z., Cohen, W. W., & Lu, X. (2019). PubMedQA: A Dataset for Biomedical Research
-  Question Answering. In *Proceedings of EMNLP-IJCNLP 2019*. arXiv:1909.06146. https://arxiv.org/abs/1909.06146
+  Question Answering. In *Proceedings of EMNLP-IJCNLP 2019*. https://aclanthology.org/D19-1259/
+  (arXiv:1909.06146)
 - Karpukhin, V., Oğuz, B., Min, S., Lewis, P., Wu, L., Edunov, S., Chen, D., & Yih, W. (2020). Dense Passage
-  Retrieval for Open-Domain Question Answering. In *Proceedings of EMNLP 2020*. arXiv:2004.04906.
+  Retrieval for Open-Domain Question Answering. In *Proceedings of EMNLP 2020*, pp. 6769–6781. arXiv:2004.04906.
   https://arxiv.org/abs/2004.04906
 - Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., Küttler, H., Lewis, M., Yih, W.,
   Rocktäschel, T., Riedel, S., & Kiela, D. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.
@@ -142,13 +153,16 @@ above rests on how the methods work and on vendor documentation; it is a design 
   https://arxiv.org/abs/2005.11401
 - Malkov, Y. A., & Yashunin, D. A. (2020). Efficient and Robust Approximate Nearest Neighbor Search Using
   Hierarchical Navigable Small World Graphs. *IEEE Transactions on Pattern Analysis and Machine Intelligence*,
-  42(4). arXiv:1603.09320. https://arxiv.org/abs/1603.09320
+  42(4), pp. 824–836. arXiv:1603.09320. https://arxiv.org/abs/1603.09320
 - Min, S., Krishna, K., Lyu, X., Lewis, M., Yih, W., Koh, P. W., Iyyer, M., Zettlemoyer, L., & Hajishirzi, H.
   (2023). FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. In
-  *Proceedings of EMNLP 2023*. arXiv:2305.14251. https://arxiv.org/abs/2305.14251
+  *Proceedings of EMNLP 2023*, pp. 12076–12100. arXiv:2305.14251. https://arxiv.org/abs/2305.14251
 - Qdrant (n.d.). Multitenancy. Qdrant documentation. https://qdrant.tech/documentation/manage-data/multitenancy/
+- Ragas (n.d.). Context Precision. Ragas documentation.
+  https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/
 - Saad-Falcon, J., Khattab, O., Potts, C., & Zaharia, M. (2024). ARES: An Automated Evaluation Framework for
-  Retrieval-Augmented Generation Systems. In *Proceedings of NAACL 2024*. arXiv:2311.09476.
+  Retrieval-Augmented Generation Systems. In *Proceedings of NAACL 2024 (Volume 1: Long Papers)*, pp. 338–354.
+  arXiv:2311.09476.
   https://arxiv.org/abs/2311.09476
 - Xiong, G., Jin, Q., Lu, Z., & Zhang, A. (2024). Benchmarking Retrieval-Augmented Generation for Medicine. In
   *Findings of the Association for Computational Linguistics: ACL 2024*.
