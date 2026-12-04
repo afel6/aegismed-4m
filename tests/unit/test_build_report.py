@@ -1,6 +1,7 @@
 """Tests for the report build script: section order, appendices, diagrams, PDF and exit codes."""
 
 import json
+import re
 import subprocess
 import sys
 from datetime import date
@@ -236,6 +237,24 @@ def test_build_markdown_appendices_fall_back_to_notices(tmp_path):
     assert "No roles table found in docs/ROLES.md." in md
 
 
+def test_build_markdown_roles_appendix_prefers_local_names_file(tmp_path):
+    """docs/ROLES.local.md holds the members' names and wins over docs/ROLES.md when it exists."""
+    root = make_repo(tmp_path)
+    docs = root / "docs"
+    (docs / "ROLES.md").write_text("| Member | GitHub |\n|---|---|\n| M1 | x |\n", encoding="utf-8")
+    (docs / "ROLES.local.md").write_text("| Member | Name |\n|---|---|\n| M1 | Sam |\n", encoding="utf-8")
+
+    md = build_markdown(root, TODAY, None)
+
+    assert "| M1 | Sam |" in md
+    assert "| M1 | x |" not in md
+
+
+def test_roles_names_file_is_git_ignored():
+    """The names file never reaches the public repository."""
+    assert "docs/ROLES.local.md" in (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
 # ---------- html_page ----------
 
 
@@ -246,6 +265,25 @@ def test_html_page_skeleton():
         assert part in page
     assert "<title>A &lt;b&gt; title</title>" in page
     assert '<h1 id="hi">Hi</h1>' in page
+
+
+def _style_rules(page: str) -> dict[str, str]:
+    """Each selector of the page's style sheet to the declarations of every rule that names it."""
+    style = page.split("<style>", 1)[1].split("</style>", 1)[0]
+    rules: dict[str, str] = {}
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+        for selector in selectors.split(","):
+            rules[selector.strip()] = rules.get(selector.strip(), "") + body
+    return rules
+
+
+def test_html_page_wraps_long_cell_text_but_not_headers():
+    """A long cell (a path, a command) wraps anywhere so a wide table stays on the printed page; header
+    words are never cut."""
+    rules = _style_rules(build_report.html_page("| a | b |\n|---|---|\n| x | y |\n", "T"))
+    assert re.search(r"overflow-wrap:\s*anywhere", rules["td"])
+    assert re.search(r"overflow-wrap:\s*normal", rules["th"])
+    assert "anywhere" not in rules["th"]
 
 
 # ---------- find_edge ----------
