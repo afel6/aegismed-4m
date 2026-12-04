@@ -1,5 +1,5 @@
 {
-  "ragas_faithfulness_relative_change": 0.007337526205450815,
-  "ragas_answer_relevancy_relative_change": -0.035765260735590526,
-  "ragas_context_precision_relative_change": -0.016901408451898088
+  "ragas_faithfulness_relative_change": -0.003456221198156762,
+  "ragas_answer_relevancy_relative_change": 0.047648850885957925,
+  "ragas_context_precision_relative_change": -0.014577259472449044
 }
