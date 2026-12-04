@@ -1,5 +1,6 @@
 {
   "faithfulness": 0.9644444444444444,
   "answer_relevancy": 0.7951956792369927,
-  "context_precision": 0.9527777776825
+  "context_precision": 0.9527777776825,
+  "other_clinic_passages": 4
 }

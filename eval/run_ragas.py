@@ -27,7 +27,11 @@ if TYPE_CHECKING:
 
 SYSTEMS = ("vanilla", "aegismed")
 METRICS = ("faithfulness", "answer_relevancy", "context_precision")
+# Written beside the three scores by --leaks-only: retrieved passages of the other clinic over all questions.
+LEAK_KEY = "other_clinic_passages"
 N_QUESTIONS = 30
+QUESTIONS_PATH = Path(__file__).resolve().parent / "data" / "rag_questions.jsonl"
+RESULTS_PATH = Path(__file__).resolve().parent / "results"
 QUESTION_KEYS = frozenset({"id", "tenant_id", "question", "ground_truth"})
 QDRANT_TIMEOUT_S = 30
 JUDGE_TIMEOUT_S = 120.0
@@ -135,6 +139,75 @@ def run_ragas(
     return scores
 
 
+def other_clinic_count(passages: list[Passage], tenant_id: str) -> int:
+    """How many passages belong to neither the shared corpus nor the asking clinic."""
+    return sum(passage.tenant_id not in (SHARED, tenant_id) for passage in passages)
+
+
+def write_leaks(questions_path: Path, out_dir: Path) -> dict[str, int]:
+    """Retrieval only, no model call: adds LEAK_KEY to both result files and keeps their three scores."""
+    try:
+        questions = load_questions(questions_path)
+    except (OSError, UnicodeDecodeError, ValueError) as error:
+        raise SystemExit(f"The question file could not be used: {error}.") from None
+    results = {system: _read_scores(out_dir / f"ragas_{system}.json") for system in SYSTEMS}
+    client = _qdrant(settings_or_exit())
+    if not _collection_ready(client):
+        raise SystemExit(f"Qdrant has no '{DEFAULT_COLLECTION}' collection: run scripts/bootstrap.py first.")
+
+    from src.core.embedding import FastEmbedder  # slow to import, so only for a real run
+
+    embedder = FastEmbedder()
+    counts = {}
+    for system in SYSTEMS:
+        counts[system] = sum(_question_leaks(client, embedder, system, row) for row in questions)
+        try:
+            write_scores({**results[system], LEAK_KEY: counts[system]}, system, out_dir)
+        except OSError as error:
+            raise SystemExit(f"The result file could not be written: {error.strerror}.") from None
+    return counts
+
+
+def _read_scores(path: Path) -> dict[str, float]:
+    """The three scores of a result file that run_ragas wrote; anything else ends the run with one line."""
+    try:
+        scores = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise SystemExit(f"{path.name} could not be read: run the full evaluation first.") from None
+    if not isinstance(scores, dict) or not all(isinstance(scores.get(name), float) for name in METRICS):
+        raise SystemExit(f"{path.name} does not hold the three RAGAS scores.")
+    return {name: scores[name] for name in METRICS}
+
+
+def _question_leaks(client: "QdrantClient", embedder: "Embedder", system: str, row: dict[str, str]) -> int:
+    from qdrant_client.http.exceptions import ApiException
+
+    ctx = TenantContext(tenant_id=row["tenant_id"], trace_id=f"leaks-{row['id']}", mode="CLOUD_NIM")
+    try:
+        passages = _retrieve(client, embedder, system, ctx, row["question"])
+    except ApiException as error:
+        raise SystemExit(
+            f"Question {row['id']}: the Qdrant search failed ({type(error).__name__})."
+        ) from None
+    return other_clinic_count(passages, row["tenant_id"])
+
+
+def main(argv: list[str] | None = None) -> int:
+    """python -m eval.run_ragas --leaks-only: counts the other clinic's passages; no model is called."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument(
+        "--leaks-only", action="store_true", required=True, help="retrieval only, no LLM calls"
+    )
+    parser.add_argument("--questions", type=Path, default=QUESTIONS_PATH)
+    parser.add_argument("--out-dir", type=Path, default=RESULTS_PATH)
+    args = parser.parse_args(argv)
+    for system, count in write_leaks(args.questions, args.out_dir).items():
+        print(f"{system}: {count} retrieved passages came from the other clinic")
+    return 0
+
+
 def _qdrant(settings: "Settings") -> "QdrantClient":
     from qdrant_client import QdrantClient
 
@@ -195,8 +268,7 @@ def _answer(
     contexts = [passage.text for passage in passages]
     messages = answer_messages(row["question"], contexts)
     answer = _chat_with_retries(settings, ctx, messages, row["id"])
-    visible = (SHARED, ctx.tenant_id)
-    leaked = sum(passage.tenant_id not in visible for passage in passages)
+    leaked = other_clinic_count(passages, ctx.tenant_id)
     return {"row": row, "contexts": contexts, "answer": answer, "leaked": leaked}
 
 
@@ -314,3 +386,7 @@ def _ragas_embeddings(embedder: "Embedder") -> Any:
             return await asyncio.to_thread(self.embed_text, text)
 
     return _Embeddings()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
