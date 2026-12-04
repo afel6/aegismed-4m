@@ -47,7 +47,7 @@ in this project, so in `AIRGAPPED_LOCAL` mode a lab report can be read only by O
 
 Each number below is quoted from its result file. The full results and their discussion are in the section named.
 
-**Retrieval** (Section 5.2): RAGAS scores (Es et al., 2023), from `eval/results/ragas_aegismed.json` and
+**Retrieval** (Section 5.2): RAGAS scores (Es et al., 2024), from `eval/results/ragas_aegismed.json` and
 `eval/results/ragas_vanilla.json`.
 
 | Metric | AegisMed retrieval | Vanilla RAG |
@@ -76,11 +76,11 @@ metrics. The measured alternative therefore did not confirm the reason the graph
 
 | Method | Field accuracy | Mean latency |
 |---|---|---|
-| `VLM_NIM` | 1.0 (114 / 114 fields) | 16,980 ms |
-| `OCR_LLM` | 1.0 (114 / 114 fields) | 3,047 ms |
+| `VLM_NIM` | 1.0 (114 / 114 fields) | 16,980.0 ms |
+| `OCR_LLM` | 1.0 (114 / 114 fields) | 3,047.1 ms |
 
-Both methods read every field of the 10 reports correctly, and the OCR path was about 5.6 times faster on average
-(16,980 / 3,047 ≈ 5.6).
+Both methods read every field of the 10 reports correctly, and the OCR path was faster: 16,980.0 ms against
+3,047.1 ms on average.
 
 ## 3.4 Why each choice was made
 
@@ -91,12 +91,13 @@ Both methods read every field of the 10 reports correctly, and the OCR path was 
   clinic's answers. Vanilla RAG is kept only as the measured baseline that shows what the filter changes.
 - **The graph model** was chosen because readmission depends on how a patient's admissions, labs and prescriptions
   link together, which one flat row per admission does not keep. The flat-feature model is the baseline that tests
-  whether that pays off. On the synthetic cohorts it did not (Section 3.3): the flat model scored higher. Section
-  5.6 reports this comparison in full.
+  whether that pays off. On the synthetic cohorts it did not (Section 3.3): the flat model scored higher.
+  Section 5.6 reports this comparison in full.
 - **Two lab-report paths** were built because neither one covers every case. The vision model needs the cloud, so
   the OCR path is the only one that runs air-gapped. Measuring both on the same 10 images shows what the air gap
-  costs in accuracy. On the 10 test reports it cost nothing, and the OCR path was faster (Section 3.3). RapidOCR was chosen as the OCR engine because it installs with pip, runs on the CPU, and its
-  models ship inside the package, so it runs with no download. It runs PaddleOCR's PP-OCR models (Du et al., 2020)
+  costs in accuracy. On the 10 test reports it cost nothing, and the OCR path was faster (Section 3.3).
+  RapidOCR was chosen as the OCR engine because it installs with pip, runs on the CPU, and its models ship inside
+  the package, so it runs with no download. It runs PaddleOCR's PP-OCR models (Du et al., 2020)
   through ONNX Runtime.
 - In both lab-report paths the model only reads values. The LOW, NORMAL or HIGH flag is always computed in code from
   the reference ranges (`flag_for` in `src/vision/vision_parser.py`), so a model's mistake cannot change a flag
@@ -114,7 +115,7 @@ Both methods read every field of the 10 reports correctly, and the OCR path was 
 ## References for this section
 
 - Du, Y. et al. (2020). PP-OCR: A Practical Ultra Lightweight OCR System. arXiv:2009.09941.
-- Es, S. et al. (2023). Ragas: Automated Evaluation of Retrieval Augmented Generation. arXiv:2309.15217.
+- Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAS: Automated Evaluation of Retrieval Augmented Generation. In Proceedings of EACL 2024: System Demonstrations. https://aclanthology.org/2024.eacl-demo.16/ (arXiv:2309.15217).
 - Huang, Y. et al. (2022). LayoutLMv3: Pre-training for Document AI with Unified Text and Image Masking. ACM
   Multimedia 2022. arXiv:2204.08387.
 - Kim, G. et al. (2022). OCR-free Document Understanding Transformer. ECCV 2022. arXiv:2111.15664.

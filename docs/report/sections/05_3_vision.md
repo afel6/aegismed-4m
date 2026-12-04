@@ -56,8 +56,8 @@ before timing began, so its start-up time is not counted.
 
 | Method | Fields correct | Field accuracy | Failed images | Mean latency | Median latency |
 |---|---|---|---|---|---|
-| `VLM_NIM` | 114 / 114 | 1.0 | 0 of 10 | 16,980 ms | 13,486 ms |
-| `OCR_LLM` | 114 / 114 | 1.0 | 0 of 10 | 3,047 ms | 2,951 ms |
+| `VLM_NIM` | 114 / 114 | 1.0 | 0 of 10 | 16,980.0 ms | 13,485.9 ms |
+| `OCR_LLM` | 114 / 114 | 1.0 | 0 of 10 | 3,047.1 ms | 2,951.4 ms |
 
 Source: `eval/results/vision_accuracy.json`, keys `methods.VLM_NIM` and `methods.OCR_LLM` (run of 2026-12-03,
 `CLOUD_NIM` mode).
@@ -67,11 +67,10 @@ dates, and the value and unit of all 47 biomarker values (10 + 10 + 2 × 47 = 11
 was not on the report. Because every value was read correctly and the flag is computed from the value, every LOW,
 NORMAL and HIGH flag in the results is also correct.
 
-**The OCR path was much faster.** Its mean latency was 3,047 ms against 16,980 ms for the vision path, so the vision
-path took about 5.6 times as long on average (16,980 / 3,047 ≈ 5.6). The vision path also varied more from image to
-image: its slowest report, `lab_07.png`, took 45,658 ms, while the OCR path's slowest, also `lab_07.png`, took
-3,701 ms. On these clean images the vision model's extra step brings no accuracy gain, so the OCR path is the better
-choice here: it is faster, and it is the same path that runs air-gapped.
+**The OCR path was much faster.** The vision path took 16,980.0 ms against 3,047.1 ms on average for the OCR path.
+The vision path also varied more from image to image: its slowest report, `lab_07.png`, took 45,658.0 ms, while the
+OCR path's slowest, also `lab_07.png`, took 3,701.4 ms. On these clean images the vision model's extra step brings no
+accuracy gain, so the OCR path is the better choice here: it is faster, and it is the same path that runs air-gapped.
 
 ## 5.3.3 Failure examples
 
