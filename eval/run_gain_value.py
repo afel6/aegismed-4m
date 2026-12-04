@@ -1,9 +1,11 @@
 """Gain of AegisMed over the vanilla RAG baseline, as the relative change of each RAGAS metric.
 
 Run ``python -m eval.run_gain_value`` to write eval/results/gain_value.json from
-eval/results/ragas_vanilla.json and eval/results/ragas_aegismed.json: for each metric in both files,
-"ragas_<metric>_relative_change" is (aegismed - vanilla) / vanilla. A metric missing from either file,
-not a number, or with vanilla 0 gets no key.
+eval/results/ragas_vanilla.json and eval/results/ragas_aegismed.json: for each of the three RAGAS scores
+(faithfulness, answer_relevancy, context_precision; METRICS of eval/run_ragas.py),
+"ragas_<metric>_relative_change" is (aegismed - vanilla) / vanilla. Any other key in the files, such as the
+leak count other_clinic_passages, gets none; so does a score missing from either file, not a number, or with
+vanilla 0.
 """
 
 import argparse
@@ -11,6 +13,8 @@ import json
 import math
 import sys
 from pathlib import Path
+
+from eval.run_ragas import METRICS
 
 DEFAULT_RESULTS_DIR = Path("eval/results")
 OUT_NAME = "gain_value.json"
@@ -31,13 +35,13 @@ def _number(value: object) -> bool:
 
 
 def gain_value(results_dir: Path) -> dict[str, float]:
-    """The relative change of each RAGAS metric both files hold as a number, vanilla not 0."""
+    """The relative change of each of the three RAGAS scores both files hold as a number, vanilla not 0."""
     vanilla = _scores(Path(results_dir) / VANILLA_NAME)
     aegismed = _scores(Path(results_dir) / AEGISMED_NAME)
     return {
-        f"ragas_{metric}_relative_change": (aegismed[metric] - base) / base
-        for metric, base in vanilla.items()
-        if metric in aegismed and _number(base) and _number(aegismed[metric]) and base != 0
+        f"ragas_{metric}_relative_change": (aegismed[metric] - vanilla[metric]) / vanilla[metric]
+        for metric in METRICS
+        if _number(vanilla.get(metric)) and _number(aegismed.get(metric)) and vanilla[metric] != 0
     }
 
 

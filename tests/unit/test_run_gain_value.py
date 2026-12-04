@@ -93,3 +93,29 @@ def test_main_turns_a_missing_file_into_one_line_and_exit_1(tmp_path, capsys):
     lines = (captured.out + captured.err).strip().splitlines()
     assert len(lines) == 1 and "Traceback" not in lines[0]
     assert not (tmp_path / OUT_NAME).exists()
+
+
+def test_only_the_three_ragas_scores_get_a_change(tmp_path):
+    vanilla = {"faithfulness": 0.8, "answer_relevancy": 0.5, "context_precision": 0.25}
+    aegismed = {"faithfulness": 0.9, "answer_relevancy": 0.25, "context_precision": 0.5}
+    write_pair(
+        tmp_path,
+        {**vanilla, "other_clinic_passages": 4, "extra_score": 0.5},
+        {**aegismed, "other_clinic_passages": 0, "extra_score": 1.0},
+    )
+    assert gain_value(tmp_path) == {
+        "ragas_faithfulness_relative_change": (0.9 - 0.8) / 0.8,
+        "ragas_answer_relevancy_relative_change": -0.5,
+        "ragas_context_precision_relative_change": 1.0,
+    }
+
+
+def test_the_leak_count_alone_gives_no_change(tmp_path):
+    write_pair(tmp_path, {"other_clinic_passages": 4}, {"other_clinic_passages": 0})
+    assert gain_value(tmp_path) == {}
+
+
+def test_the_metrics_are_run_ragas_metrics():
+    from eval import run_gain_value, run_ragas
+
+    assert run_gain_value.METRICS is run_ragas.METRICS
