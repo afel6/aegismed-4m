@@ -3,8 +3,8 @@
 <!-- Owner: M1. Every measured number comes from a file in eval/results/; none is typed by hand. -->
 
 Each limit below is stated from the code on `main`. The measured results are in `eval/results/` and are
-reported in Section 5; this section adds no number at all. Configuration constants are named with the file
-that sets them, without their values, and the failure case below names the unit test that holds its example
+reported in Section 5; this section adds no measured number. Configuration constants are named with the file
+that sets them, without their values, and the failure case below names the unit tests that hold its example
 inputs.
 
 ## 7.1 Limitations
@@ -12,8 +12,9 @@ inputs.
 **The real-model runs are cloud benchmarks of single steps, not the whole pipeline.**
 `eval/results/atlaskv_cloud.json` and `eval/results/vision_accuracy.json` record `CLOUD_NIM` runs on the NVIDIA
 NIM model named in each file. `eval/bench_common.py` sent them through the router (`src/core/llm_router.py`)
-and `RedactingLLM`. No result file records a question sent through the gateway and the whole supervisor, and
-none records an `AIRGAPPED_LOCAL` run. The quality of the configured Ollama model's answers and the latency of
+and `RedactingLLM`. No result file records a real model answering a question sent through the gateway and
+the whole supervisor (the attack tests below do that with the fake model client), and none records an
+`AIRGAPPED_LOCAL` run. The quality of the configured Ollama model's answers and the latency of
 a full request are therefore unverified. The unit tests replace the model with the fake client of
 `src/core/testing.py`. The prompt limit `MAX_PROMPT_CHARS` (`src/core/llm_router.py`) comes from an estimate
 of about two characters per token for Ollama's default context window, not from a run.
