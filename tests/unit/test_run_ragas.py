@@ -227,3 +227,128 @@ def test_the_judge_is_built_with_the_judge_args(monkeypatch, hash_embedder):
         asyncio.run(run_ragas_module._judge_all(settings, hash_embedder, []))
 
     assert seen["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
+
+
+# --leaks-only: two passages per clinic and one SHARED, five in all, so k=5 returns every passage for vanilla.
+LEAK_DOCS = [
+    Document(doc_id=f"{scope}-{n}", tenant_id=scope, title="t", text="same text", source="s")
+    for scope, count in (("Clinic_A", 2), ("Clinic_B", 2), ("SHARED", 1))
+    for n in range(count)
+]
+LEAK_ROWS = [
+    {
+        "id": f"q{n:02d}",
+        "tenant_id": "Clinic_A" if n % 2 else "Clinic_B",
+        "question": "same text",
+        "ground_truth": "g",
+    }
+    for n in range(N_QUESTIONS)
+]
+SCORES = {
+    "vanilla": {"faithfulness": 0.25, "answer_relevancy": 0.5, "context_precision": 0.75},
+    "aegismed": {"faithfulness": 0.125, "answer_relevancy": 0.375, "context_precision": 0.625},
+}
+
+
+@pytest.fixture
+def leak_setup(tmp_path, monkeypatch, hash_embedder):
+    import src.core.embedding
+
+    client = QdrantClient(":memory:")
+    TenantRAG(client, hash_embedder).index(LEAK_DOCS)
+    monkeypatch.setattr(run_ragas_module, "settings_or_exit", lambda: Settings(NVIDIA_NIM_API_KEY=""))
+    monkeypatch.setattr(run_ragas_module, "_qdrant", lambda settings: client)
+    monkeypatch.setattr(src.core.embedding, "FastEmbedder", lambda: hash_embedder)
+    questions = write_lines(tmp_path, [dumps(row) for row in LEAK_ROWS])
+    out_dir = tmp_path / "results"
+    for system, scores in SCORES.items():
+        write_scores(scores, system, out_dir)
+    yield questions, out_dir
+    client.close()
+
+
+def read_result(out_dir, system):
+    return json.loads((out_dir / f"ragas_{system}.json").read_text(encoding="utf-8"))
+
+
+def test_write_leaks_counts_only_the_other_clinic_and_keeps_the_scores(leak_setup):
+    from eval.run_ragas import LEAK_KEY, write_leaks
+
+    questions, out_dir = leak_setup
+    # vanilla sees both passages of the other clinic on every question; the SHARED one is not a leak.
+    assert write_leaks(questions, out_dir) == {"vanilla": 2 * N_QUESTIONS, "aegismed": 0}
+    for system, scores in SCORES.items():
+        assert read_result(out_dir, system) == {
+            **scores,
+            LEAK_KEY: 0 if system == "aegismed" else 2 * N_QUESTIONS,
+        }
+
+
+def test_write_leaks_runs_again_on_files_that_already_hold_the_count(leak_setup):
+    from eval.run_ragas import write_leaks
+
+    questions, out_dir = leak_setup
+    first = write_leaks(questions, out_dir)
+    before = {system: read_result(out_dir, system) for system in SCORES}
+    assert write_leaks(questions, out_dir) == first
+    assert {system: read_result(out_dir, system) for system in SCORES} == before
+
+
+@pytest.mark.parametrize("content", [None, "not json", json.dumps({"faithfulness": 1.0}), json.dumps([1.0])])
+def test_write_leaks_exits_without_the_three_scores_and_writes_nothing(leak_setup, content):
+    from eval.run_ragas import write_leaks
+
+    questions, out_dir = leak_setup
+    broken = out_dir / "ragas_aegismed.json"
+    if content is None:
+        broken.unlink()
+    else:
+        broken.write_text(content, encoding="utf-8")
+    vanilla_before = (out_dir / "ragas_vanilla.json").read_bytes()
+    with pytest.raises(SystemExit, match="ragas_aegismed.json"):
+        write_leaks(questions, out_dir)
+    assert (out_dir / "ragas_vanilla.json").read_bytes() == vanilla_before
+    assert not broken.exists() if content is None else broken.read_text(encoding="utf-8") == content
+
+
+def test_write_leaks_exits_on_an_invalid_question_file(leak_setup, tmp_path):
+    from eval.run_ragas import write_leaks
+
+    _, out_dir = leak_setup
+    with pytest.raises(SystemExit, match="question file"):
+        write_leaks(write_lines(tmp_path, valid_lines(2)), out_dir)
+
+
+def test_write_leaks_exits_when_the_collection_is_missing(tmp_path, monkeypatch):
+    from eval.run_ragas import write_leaks
+
+    client = QdrantClient(":memory:")
+    monkeypatch.setattr(run_ragas_module, "settings_or_exit", lambda: Settings(NVIDIA_NIM_API_KEY=""))
+    monkeypatch.setattr(run_ragas_module, "_qdrant", lambda settings: client)
+    for system, scores in SCORES.items():
+        write_scores(scores, system, tmp_path)
+    try:
+        with pytest.raises(SystemExit, match=r"scripts/bootstrap\.py"):
+            write_leaks(REAL_QUESTIONS, tmp_path)
+    finally:
+        client.close()
+    assert read_result(tmp_path, "vanilla") == SCORES["vanilla"]
+
+
+def test_main_leaks_only_writes_the_counts_and_prints_them(leak_setup, capsys):
+    from eval.run_ragas import LEAK_KEY, main
+
+    questions, out_dir = leak_setup
+    assert main(["--leaks-only", "--questions", str(questions), "--out-dir", str(out_dir)]) == 0
+    assert read_result(out_dir, "aegismed")[LEAK_KEY] == 0
+    out = capsys.readouterr().out
+    assert f"vanilla: {2 * N_QUESTIONS} retrieved" in out
+    assert "aegismed: 0 retrieved" in out
+
+
+def test_main_requires_the_leaks_only_flag():
+    from eval.run_ragas import main
+
+    with pytest.raises(SystemExit) as raised:
+        main([])
+    assert raised.value.code == 2
