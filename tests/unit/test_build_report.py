@@ -237,6 +237,24 @@ def test_build_markdown_appendices_fall_back_to_notices(tmp_path):
     assert "No roles table found in docs/ROLES.md." in md
 
 
+def test_build_markdown_roles_appendix_prefers_local_names_file(tmp_path):
+    """docs/ROLES.local.md holds the members' names and wins over docs/ROLES.md when it exists."""
+    root = make_repo(tmp_path)
+    docs = root / "docs"
+    (docs / "ROLES.md").write_text("| Member | GitHub |\n|---|---|\n| M1 | x |\n", encoding="utf-8")
+    (docs / "ROLES.local.md").write_text("| Member | Name |\n|---|---|\n| M1 | Sam |\n", encoding="utf-8")
+
+    md = build_markdown(root, TODAY, None)
+
+    assert "| M1 | Sam |" in md
+    assert "| M1 | x |" not in md
+
+
+def test_roles_names_file_is_git_ignored():
+    """The names file never reaches the public repository."""
+    assert "docs/ROLES.local.md" in (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
 # ---------- html_page ----------
 
 

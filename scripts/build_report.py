@@ -109,6 +109,12 @@ def ai_usage_table(ai_dir: Path) -> str:
     return _md_table([header, *body])
 
 
+def roles_file(docs: Path) -> Path:
+    """docs/ROLES.local.md (git-ignored: the table with the names) when it exists, else docs/ROLES.md."""
+    local = docs / "ROLES.local.md"
+    return local if local.is_file() else docs / "ROLES.md"
+
+
 def roles_table(roles_path: Path) -> str:
     """The first table of the roles file as a Markdown table."""
     try:
@@ -170,7 +176,7 @@ def build_markdown(root: Path, today: date, mmdc: str | None, run=subprocess.run
         f"## Contents\n\n{_contents(texts)}",
         *texts,
         f"# {APPENDIX_A}\n\n{ai_usage_table(root / 'docs' / 'ai_usage')}",
-        f"# {APPENDIX_B}\n\n{roles_table(root / 'docs' / 'ROLES.md')}",
+        f"# {APPENDIX_B}\n\n{roles_table(roles_file(root / 'docs'))}",
     ]
     full = "\n\n".join(parts) + "\n"
     return render_mermaid(full, root / "docs" / "report" / "img", mmdc, run)
