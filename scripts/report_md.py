@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 Block = tuple[str, object]
 
@@ -30,6 +30,21 @@ _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 def slugify(text: str) -> str:
     """Return the anchor id for a heading text."""
     return re.sub(r"[^\w -]", "", text.lower()).replace(" ", "-")
+
+
+def unique_slugs(texts: Iterable[str]) -> list[str]:
+    """Anchor ids in document order; a repeated id gets -2, -3, ... skipping any id already taken."""
+    used: set[str] = set()
+    slugs: list[str] = []
+    for text in texts:
+        base = slug = slugify(text)
+        n = 1
+        while slug in used:
+            n += 1
+            slug = f"{base}-{n}"
+        used.add(slug)
+        slugs.append(slug)
+    return slugs
 
 
 def _restore(text: str, stash: list[str]) -> str:
@@ -211,11 +226,11 @@ def _render_list(data: tuple[str, int, list[str]]) -> str:
     return f"<{kind}{attr}>" + "".join(f"<li>{inline(t)}</li>" for t in items) + f"</{kind}>"
 
 
-def _render(block: Block) -> str:
+def _render(block: Block, anchor: str) -> str:
     kind, data = block
     if kind == "heading":
         level, text = data  # type: ignore[misc]
-        return f'<h{level} id="{slugify(text)}">{inline(text)}</h{level}>'
+        return f'<h{level} id="{anchor}">{inline(text)}</h{level}>'
     if kind == "code":
         return _render_code(data)  # type: ignore[arg-type]
     if kind == "table":
@@ -226,8 +241,10 @@ def _render(block: Block) -> str:
 
 
 def to_html(markdown: str) -> str:
-    """Convert a Markdown document to an HTML fragment."""
-    return "\n".join(_render(block) for block in _blocks(markdown))
+    """Convert a Markdown document to an HTML fragment; heading ids are unique within it."""
+    blocks = list(_blocks(markdown))
+    anchors = iter(unique_slugs(data[1] for kind, data in blocks if kind == "heading"))  # type: ignore[index]
+    return "\n".join(_render(block, next(anchors) if block[0] == "heading" else "") for block in blocks)
 
 
 def headings(markdown: str) -> list[tuple[int, str]]:

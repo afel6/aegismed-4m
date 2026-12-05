@@ -231,6 +231,29 @@ def test_build_markdown_front_matter_contents_sections_and_appendices(tmp_path):
     assert md.index("BODY-ONE") > md.index(contents[-1])
 
 
+def test_contents_link_of_a_repeated_heading_opens_that_heading(tmp_path):
+    """A second identical heading gets a -2 id and its contents link points at it, not at the first."""
+    root = make_repo(
+        tmp_path,
+        {
+            "01_a.md": "# Part A\n\n## References\n\nREF-A\n",
+            "02_b.md": "# Part B\n\n## References\n\nREF-B\n",
+            "03_c.md": "# AegisMed-4M\n\nSAME-AS-TITLE\n",
+        },
+    )
+
+    md = build_markdown(root, TODAY, None)
+    page = build_report.html_page(md, "t")
+
+    assert re.findall(r"- \[References\]\(#([^)]+)\)", md) == ["references", "references-2"]
+    assert "- [AegisMed-4M](#aegismed-4m-2)" in md
+    assert re.search(r'id="references-2">References</h2>\s*<p>REF-B</p>', page)
+    assert re.search(r'id="aegismed-4m-2">AegisMed-4M</h1>\s*<p>SAME-AS-TITLE</p>', page)
+    ids = re.findall(r' id="([^"]+)"', page)
+    assert len(ids) == len(set(ids))
+    assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
+
+
 def test_build_markdown_appendices_fall_back_to_notices(tmp_path):
     md = build_markdown(make_repo(tmp_path), TODAY, None)
     assert NO_ROWS in md
