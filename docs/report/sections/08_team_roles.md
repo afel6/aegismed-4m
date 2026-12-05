@@ -25,8 +25,9 @@ Appendix B of the submitted PDF.
 ## 8.2 Who built each component
 
 The task cards give each part an owner. M1 built the code tasks of M3 and M8 as the fallback the task cards
-provide, and both pull requests say so; M3 then added to the RAGAS question set, script and results. Every
-other part was built by its owner. Each link opens the merged pull request, or the commit for the first commits
+provide, and both pull requests say so; M3 then added to the RAGAS question set, script and results. After the
+report deadline M1 also ran M6's SQL accuracy script for its result file (Section 8.3). Every other part was built
+by its owner. Each link opens the merged pull request, or the commit for the first commits
 made before pull requests were used.
 
 | Component | Owner | Built by | Pull request or commit |
@@ -41,8 +42,23 @@ made before pull requests were used.
 | Lab-report parser and test images | M4 | M4 | [m4-vision](https://github.com/afel6/aegismed-4m/pull/25) |
 | Knowledge-graph triple builder (Hetionet subset) | M5 | M5 | [m5-hetionet](https://github.com/afel6/aegismed-4m/pull/26) |
 | Questions to SQL, charts and SQL accuracy question set | M6 | M6 | [m6-sql](https://github.com/afel6/aegismed-4m/pull/39) |
+| SQL accuracy result | M6 | **M1, in place of M6**: ran M6's script on M6's question set after the deadline | [core-fallback-sql-results](https://github.com/afel6/aegismed-4m/pull/72) |
 | Streamlit UI, API client and tenant-isolation attack tests; the security audit from a run of those tests | M7 | M7 | [m7-ui](https://github.com/afel6/aegismed-4m/pull/19); [m7-audit](https://github.com/afel6/aegismed-4m/pull/58) |
 | Flat-feature readmission baseline, benchmark runner and their results | M8 | **M1, in place of M8** | [core-m8-fallback](https://github.com/afel6/aegismed-4m/pull/50); [core-results](https://github.com/afel6/aegismed-4m/pull/51) |
+
+## 8.3 Report sections M1 re-landed or wrote as fallback
+
+The report sections were due on Saturday 5 December at noon. After that deadline M1 finished the sections that were
+not yet on main, as the task cards provide:
+
+| Section | Owner | What M1 did | Pull request |
+|---------|-------|-------------|--------------|
+| Section 2 (Literature review: RAG and its evaluation) and Section 5.2 (RAGAS evaluation) | M3 | **Re-landed** M3's text from M3's open pull request ([m3-report](https://github.com/afel6/aegismed-4m/pull/62)), with two small fixes: the Section 5.2 references heading and the wording of the retry count | [core-fallback-rag-report](https://github.com/afel6/aegismed-4m/pull/74) |
+| Section 5.5 (Natural-language SQL) | M6 | **Wrote it as fallback** (M6 opened no report pull request) | [core-fallback-sql-report](https://github.com/afel6/aegismed-4m/pull/75) |
+| Section 6 (Gain and value) | M6 | **Wrote it as fallback** | [core-fallback-gain-value](https://github.com/afel6/aegismed-4m/pull/76) |
+
+Every other section is its owner's own text. The re-landed and fallback work is also recorded in the owner's AI usage
+file, with the member written as "re-landed by M1" or "built by M1".
 
 The tools each member used to build their part, and how they checked the output, are in the AI usage table of
 Section 9.
