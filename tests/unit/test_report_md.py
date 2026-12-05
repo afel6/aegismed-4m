@@ -86,6 +86,18 @@ def test_headings_with_ids():
     assert squash(to_html("###### deep")) == '<h6 id="deep">deep</h6>'
 
 
+def test_repeated_heading_ids_get_numbered_suffixes():
+    assert squash(to_html("## References\n\n## References\n\n### References")) == (
+        '<h2 id="references">References</h2><h2 id="references-2">References</h2>'
+        '<h3 id="references-3">References</h3>'
+    )
+
+
+def test_suffix_skips_an_id_a_heading_already_has():
+    html = squash(to_html("## A-2\n\n## A\n\n## A"))
+    assert re.findall(r' id="([^"]+)"', html) == ["a-2", "a", "a-3"]
+
+
 def test_paragraphs_join_lines_with_newline():
     assert squash(to_html("a\nb\n\nc")) == "<p>a\nb</p><p>c</p>"
 

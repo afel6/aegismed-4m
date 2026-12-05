@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # run as a file, only scripts/ is on the import path
     sys.path.insert(0, str(ROOT))
 
-from scripts.report_md import headings, parse_table, slugify, to_html  # noqa: E402
+from scripts.report_md import headings, parse_table, to_html, unique_slugs  # noqa: E402
 from scripts.report_numbers import check_sections  # noqa: E402
 
 EDGE_TIMEOUT_S = 120
@@ -50,6 +50,7 @@ NO_AI_ROWS = "No AI usage rows recorded."
 NO_ROLES = "No roles table found in docs/ROLES.md."
 NOTE_NO_MMDC = "*Diagram not rendered: Mermaid CLI (mmdc) not found.*"
 NOTE_MMDC_FAILED = "*Diagram not rendered: Mermaid CLI (mmdc) failed.*"
+CONTENTS_HEADING = "Contents"
 CONTENTS_LEVELS = (1, 2)
 MERMAID_BLOCK = re.compile(r"^```mermaid[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
@@ -160,9 +161,13 @@ def render_mermaid(markdown: str, img_dir: Path, mmdc: str | None, run=subproces
 
 
 def _contents(section_texts: list[str]) -> str:
-    entries = [(lvl, txt) for text in section_texts for lvl, txt in headings(text) if lvl in CONTENTS_LEVELS]
-    entries += [(1, APPENDIX_A), (1, APPENDIX_B)]
-    return "\n".join(f"- [{txt}](#{slugify(txt)})" for _, txt in entries)
+    """Contents links; ids are numbered over every heading of the report in order, as to_html numbers them."""
+    entries = [(REPORT_TITLE, False), (CONTENTS_HEADING, False)]
+    entries += [(txt, lvl in CONTENTS_LEVELS) for text in section_texts for lvl, txt in headings(text)]
+    entries += [(APPENDIX_A, True), (APPENDIX_B, True)]
+    slugs = unique_slugs(txt for txt, _ in entries)
+    pairs = zip(entries, slugs, strict=True)
+    return "\n".join(f"- [{txt}](#{slug})" for (txt, listed), slug in pairs if listed)
 
 
 def build_markdown(root: Path, today: date, mmdc: str | None, run=subprocess.run) -> str:
@@ -173,7 +178,7 @@ def build_markdown(root: Path, today: date, mmdc: str | None, run=subprocess.run
         f"# {REPORT_TITLE}",
         COURSE_LINE,
         today.isoformat(),
-        f"## Contents\n\n{_contents(texts)}",
+        f"## {CONTENTS_HEADING}\n\n{_contents(texts)}",
         *texts,
         f"# {APPENDIX_A}\n\n{ai_usage_table(root / 'docs' / 'ai_usage')}",
         f"# {APPENDIX_B}\n\n{roles_table(roles_file(root / 'docs'))}",
