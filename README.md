@@ -86,7 +86,10 @@ M1 updates this table as pull requests merge.
 
 ## Setup
 
-Python 3.12. On macOS or Linux use `python3.12 -m venv .venv` and `.venv/bin/python`.
+Python 3.12, the version CI uses; 3.13 also passes the suite. Python 3.14 is not supported
+(`requires-python = ">=3.12,<3.14"` in `pyproject.toml`): one PII test fails there, because its newer Unicode table
+has a dash the redactor does not treat as a phone-number separator. On macOS or Linux use `python3.12 -m venv .venv`
+and `.venv/bin/python`.
 
 ```bash
 py -3.12 -m venv .venv
