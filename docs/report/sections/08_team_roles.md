@@ -49,7 +49,7 @@ made before pull requests were used.
 ## 8.3 Report sections M1 re-landed, wrote as fallback or edited
 
 The report sections were due on Saturday 5 December at noon. After that deadline M1 finished the sections that were
-not yet on main, as the task cards provide, and brought one table up to date:
+not yet on main, as the task cards provide, brought one table up to date and wrote one definition in words:
 
 | Section | Owner | What M1 did | Pull request |
 |---------|-------|-------------|--------------|
@@ -57,6 +57,7 @@ not yet on main, as the task cards provide, and brought one table up to date:
 | Section 5.5 (Natural-language SQL) | M6 | **Wrote it as fallback** (M6 opened no report pull request) | [core-fallback-sql-report](https://github.com/afel6/aegismed-4m/pull/75) |
 | Section 6 (Gain and value) | M6 | **Wrote it as fallback** | [core-fallback-gain-value](https://github.com/afel6/aegismed-4m/pull/76) |
 | Section 3.3 (Results of the measured alternatives: the RAGAS table) | M4 | **Edited**: replaced the scores of the RAGAS run that M3's rerun ([m3-ragas](https://github.com/afel6/aegismed-4m/pull/53)) replaced with the scores of the current result files, as Section 5.2 gives them, and said the run now covers the clinic-protocol questions and counts the other clinic's passages | [core-report-section3](https://github.com/afel6/aegismed-4m/pull/81) |
+| Section 5.6 (Readmission baseline and graph model) | M8 | **Edited**: wrote the readmission window in the first sentence in words ("thirty-day"), as the report's number rules ask for a definition | [core-report-readmission-word](https://github.com/afel6/aegismed-4m/pull/84) |
 
 M1 also added this Section 8.3 and the new rows of Section 9.2 to M7's Sections 8 and 9, and named Section 5.2 in two
 references of Section 9.1. Every other section is its owner's own text. The re-landed, fallback and edited work is also
