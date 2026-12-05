@@ -16,7 +16,8 @@ def loads(monkeypatch):
         def __init__(self, **kwargs):
             recorded.append(kwargs)
 
-        def embed(self, documents):
+        def embed(self, documents, batch_size=256):  # 256 is fastembed's own default
+            recorded.append({"batch_size": batch_size})
             for text in documents:
                 yield np.full(DIM, float(len(text)), dtype=np.float32)
 
@@ -46,4 +47,13 @@ def test_the_model_is_bge_small_on_the_cpu_and_is_loaded_once(loads):
     embedder.embed(["a"])
     embedder.embed(["b"])
 
-    assert loads == [{"model_name": "BAAI/bge-small-en-v1.5", "providers": ["CPUExecutionProvider"]}]
+    assert [load for load in loads if "model_name" in load] == [
+        {"model_name": "BAAI/bge-small-en-v1.5", "providers": ["CPUExecutionProvider"]}
+    ]
+
+
+def test_texts_go_to_the_model_sixteen_at_a_time(loads):
+    """At fastembed's default of 256, long PubMedQA texts need about 8 GB, more than a laptop Docker VM."""
+    FastEmbedder().embed(["a"] * 40)
+
+    assert [load["batch_size"] for load in loads if "batch_size" in load] == [16]
