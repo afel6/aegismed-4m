@@ -46,20 +46,21 @@ made before pull requests were used.
 | Streamlit UI, API client and tenant-isolation attack tests; the security audit from a run of those tests | M7 | M7 | [m7-ui](https://github.com/afel6/aegismed-4m/pull/19); [m7-audit](https://github.com/afel6/aegismed-4m/pull/58) |
 | Flat-feature readmission baseline, benchmark runner and their results | M8 | **M1, in place of M8** | [core-m8-fallback](https://github.com/afel6/aegismed-4m/pull/50); [core-results](https://github.com/afel6/aegismed-4m/pull/51) |
 
-## 8.3 Report sections M1 re-landed or wrote as fallback
+## 8.3 Report sections M1 re-landed, wrote as fallback or edited
 
 The report sections were due on Saturday 5 December at noon. After that deadline M1 finished the sections that were
-not yet on main, as the task cards provide:
+not yet on main, as the task cards provide, and brought one table up to date:
 
 | Section | Owner | What M1 did | Pull request |
 |---------|-------|-------------|--------------|
 | Section 2 (Literature review: RAG and its evaluation) and Section 5.2 (RAGAS evaluation) | M3 | **Re-landed** M3's text from M3's open pull request ([m3-report](https://github.com/afel6/aegismed-4m/pull/62)), with two small fixes: the Section 5.2 references heading and the wording of the retry count | [core-fallback-rag-report](https://github.com/afel6/aegismed-4m/pull/74) |
 | Section 5.5 (Natural-language SQL) | M6 | **Wrote it as fallback** (M6 opened no report pull request) | [core-fallback-sql-report](https://github.com/afel6/aegismed-4m/pull/75) |
 | Section 6 (Gain and value) | M6 | **Wrote it as fallback** | [core-fallback-gain-value](https://github.com/afel6/aegismed-4m/pull/76) |
+| Section 3.3 (Results of the measured alternatives: the RAGAS table) | M4 | **Edited**: replaced the scores of the RAGAS run that M3's rerun ([m3-ragas](https://github.com/afel6/aegismed-4m/pull/53)) replaced with the scores of the current result files, as Section 5.2 gives them, and said the run now covers the clinic-protocol questions and counts the other clinic's passages | PR_LINK |
 
 M1 also added this Section 8.3 and the new rows of Section 9.2 to M7's Sections 8 and 9, and named Section 5.2 in two
-references of Section 9.1. Every other section is its owner's own text. The re-landed and fallback work is also recorded in the owner's AI usage
-file, with the member written as "re-landed by M1" or "built by M1".
+references of Section 9.1. Every other section is its owner's own text. The re-landed, fallback and edited work is also
+recorded in the owner's AI usage file, with the member written as "re-landed by M1", "built by M1" or "edited by M1".
 
 The tools each member used to build their part, and how they checked the output, are in the AI usage table of
 Section 9.

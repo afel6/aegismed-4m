@@ -52,14 +52,14 @@ Each number below is quoted from its result file. The full results and their dis
 
 | Metric | AegisMed retrieval | Vanilla RAG |
 |---|---|---|
-| Faithfulness | 0.979 | 0.972 |
-| Answer relevancy | 0.821 | 0.852 |
-| Context precision | 0.969 | 0.986 |
+| Faithfulness | 0.961 | 0.964 |
+| Answer relevancy | 0.833 | 0.795 |
+| Context precision | 0.939 | 0.953 |
 
-The two are close on every metric. These scores cover the shared PubMedQA questions only. Both systems may search
-the `SHARED` corpus, so on these questions the tenant filter changes little; what it prevents is the other clinic's
-documents reaching an answer, which these questions do not test. Section 5.2 reports the run that adds
-clinic-protocol questions.
+The two are close on every metric. The run covers the shared PubMedQA questions and the clinic-protocol questions
+(Section 5.2). Both systems may search the `SHARED` corpus, so on the PubMedQA questions the tenant filter changes
+little; what it prevents is the other clinic's documents reaching an answer. The same files count the retrieved
+passages of the other clinic (`other_clinic_passages`): 4 for Vanilla RAG and 0 for AegisMed retrieval.
 
 **Readmission risk** (Section 5.6): the same patients, split with seed 42, from
 `eval/results/readmission_flat.json` and `eval/results/rdl_graph.json`.
