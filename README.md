@@ -74,7 +74,7 @@ M1 updates this table as pull requests merge.
 | Tenant-filtered retrieval, Vanilla RAG baseline, RAG question set, RAGAS script | `src/rag/tenant_rag.py`, `eval/baselines/vanilla_rag.py`, `eval/data/rag_questions.jsonl`, `eval/run_ragas.py` | M3 | Done |
 | Lab-report parser and test images | `src/vision/vision_parser.py`, `scripts/make_lab_images.py` | M4 | Done |
 | Knowledge-graph triple builder | `src/kg/build_triples.py`, `data/med_triples.parquet` | M5 | Done |
-| Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py`, `eval/data/sql_questions.jsonl` | M6 | Done; accuracy result `eval/results/sql_accuracy.json` run by M1 after the deadline (#72) |
+| Questions to SQL, charts, SQL accuracy set | `src/sql/tenant_sql_charts.py`, `eval/run_sql_accuracy.py`, `eval/data/sql_questions.jsonl` | M6 | Done; accuracy result `eval/results/sql_accuracy.json` run by M1, landed after the deadline (#72) |
 | Streamlit UI, API client, attack tests, security audit | `ui/`, `tests/security/`, `scripts/security_audit.py`, `docs/security_audit.md` | M7 | Done (#19, audit #58); CI runs the attack tests as a blocking step (#57) |
 | Readmission baseline, benchmark runner | `eval/baselines/flat_readmission.py`, `eval/run_all_benchmarks.py` | M8 | Done (built by M1, #50) |
 | FastAPI gateway, tenant middleware, PII redactor, LLM router | `src/api/app.py`, `src/core/tenancy.py`, `src/core/pii.py`, `src/core/llm_router.py` | M1 | Done |
@@ -82,7 +82,7 @@ M1 updates this table as pull requests merge.
 | RDL readmission model | `src/rdl/` | M1 | Done |
 | AtlasKV-lite | `src/atlaskv/context.py` | M1 | Done |
 | LangGraph supervisor; query, SQL and lab-report endpoints | `src/pipeline/`, `src/api/deps.py`, `src/api/stream.py` | M1 | Done |
-| Bootstrap script, container image, application services | `scripts/bootstrap.py`, `Dockerfile`, `docker-compose.yml` | M1 | Done; image built and the stack started with Docker Compose on a local machine |
+| Bootstrap script, container image, application services | `scripts/bootstrap.py`, `Dockerfile`, `docker-compose.yml` | M1 | Done; `docker compose build` builds the image from a fresh clone |
 
 ## Setup
 
