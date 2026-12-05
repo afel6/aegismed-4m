@@ -23,13 +23,14 @@ For each of the three RAGAS scores, the gain is the relative change of AegisMed 
 
 The inputs are the scores in [`eval/results/ragas_vanilla.json`](../../../eval/results/ragas_vanilla.json) and
 [`eval/results/ragas_aegismed.json`](../../../eval/results/ragas_aegismed.json); the result is the key
-`ragas_<metric>_relative_change` of `gain_value.json`.
+`ragas_<metric>_relative_change` of `gain_value.json`. The table gives the scores rounded half up to three
+decimals, as Section 5.2 does; the relative change is computed from the unrounded scores and quoted in full.
 
 | Metric | Vanilla | AegisMed | Relative change |
 |---|---:|---:|---:|
-| Faithfulness | 0.9644444444444444 | 0.961111111111111 | −0.003456221198156762 |
-| Answer relevancy | 0.7951956792369927 | 0.8330858395821142 | 0.047648850885957925 |
-| Context precision | 0.9527777776825 | 0.9388888887976389 | −0.014577259472449044 |
+| Faithfulness | 0.964 | 0.961 | −0.003456221198156762 |
+| Answer relevancy | 0.795 | 0.833 | 0.047648850885957925 |
+| Context precision | 0.953 | 0.939 | −0.014577259472449044 |
 
 **Answer relevancy rose; faithfulness and context precision fell slightly.** The relative changes are negative for
 faithfulness and context precision and positive for answer relevancy. No run isolated the cause of these
