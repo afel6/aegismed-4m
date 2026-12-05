@@ -2,7 +2,7 @@
 
 ## Setup
 
-The task predicts 30-day readmission from information available at discharge. The flat baseline uses one row
+The task predicts thirty-day readmission from information available at discharge. The flat baseline uses one row
 per admission and fits a separate weighted logistic regression for each clinic. Its features include age at
 discharge, sex, length of stay, a hashed diagnosis code, counts of earlier admissions and eligible
 prescriptions, and the latest eligible biomarker values. Missing values use fixed defaults and indicators.
