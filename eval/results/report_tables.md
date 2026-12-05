@@ -36,7 +36,10 @@ Written by eval/run_all_benchmarks.py from eval/results.
 
 ## sql_accuracy.json
 
-not run
+| metric | value |
+| --- | --- |
+| execution_accuracy | 1.0 |
+| questions | 20 |
 
 ## vision_accuracy.json
 
