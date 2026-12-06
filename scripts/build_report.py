@@ -1,15 +1,23 @@
 """Assemble the report sections into REPORT.md, REPORT.html and REPORT.pdf.
 
-    python scripts/build_report.py [--root PATH] [--skip-pdf]
+    python scripts/build_report.py [--root PATH] [--skip-pdf] [--final]
 
 The sections in docs/report/sections are joined with a title page, a contents list, the AI usage
 appendix and the team roles appendix. Mermaid diagrams become images when the Mermaid CLI (mmdc)
 is installed. The HTML page is printed to PDF with Microsoft Edge in headless mode. Numbers in the
 sections that are not found in eval/results are listed as warnings.
 
+The title page takes the group number, team name, topic and video link from docs/FRONT.local.md
+(git-ignored), one `Key: value` line each with the keys `Group No`, `Team name`, `Topic` and
+`Video` written exactly so, the video an https:// URL. Each member's name and student ID come from
+the `Member`, `Name` and `Student ID` columns of the roles table (docs/ROLES.local.md, git-ignored,
+when it exists, else docs/ROLES.md). An item that is missing prints as "not set" and is listed in
+one warning line; with --final the build stops instead and writes nothing.
+
 Exit codes:
     0  the report was written (the PDF was written, skipped by the flag, or Edge is not installed).
-    1  the sections cannot be read, the output cannot be written, or Edge is installed but wrote no PDF.
+    1  the sections or docs/FRONT.local.md cannot be read, --final finds a title-page item not set,
+       the output cannot be written, or Edge is installed but wrote no PDF.
 """
 
 import argparse
@@ -20,10 +28,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from collections.abc import Iterable
 from datetime import date
 from html import escape, unescape
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # run as a file, only scripts/ is on the import path
@@ -52,6 +62,17 @@ NOTE_NO_MMDC = "*Diagram not rendered: Mermaid CLI (mmdc) not found.*"
 NOTE_MMDC_FAILED = "*Diagram not rendered: Mermaid CLI (mmdc) failed.*"
 CONTENTS_HEADING = "Contents"
 CONTENTS_LEVELS = (1, 2)
+REPO_URL = "https://github.com/afel6/aegismed-4m"
+FRONT_FILE = "FRONT.local.md"
+FRONT_KEYS = ("Group No", "Team name", "Topic", "Video")
+TEXT_KEYS = FRONT_KEYS[:3]
+HTTPS_PREFIX = "https://"
+NOT_SET = "not set"
+NOT_SET_MARK = f"**{NOT_SET}**"
+NAMES_NOT_SET_MARK = "**names not set**"
+CONTROL_CATEGORY = "Cc"
+REPLACEMENT_CHARACTER = chr(0xFFFD)  # stands for a NUL, as CommonMark asks
+MD_PUNCTUATION = re.compile(r"[!-/:-@\[-`{-~]")
 MERMAID_BLOCK = re.compile(r"^```mermaid[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
 # A table-cell token longer than this many printed characters (a path, a long decimal) may break anywhere,
@@ -135,6 +156,87 @@ def roles_table(roles_path: Path) -> str:
     return _md_table(table) if table else NO_ROLES
 
 
+def front_fields(path: Path) -> dict[str, str]:
+    """The `Key: value` lines of the title-page file whose key is one of FRONT_KEYS; {} without the file.
+
+    The line is split at its first colon and the key compared exactly; the value loses its surrounding
+    whitespace; when a key comes twice the later line wins.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    pairs = (line.partition(":") for line in text.splitlines())
+    return {key: value.strip() for key, colon, value in pairs if colon and key in FRONT_KEYS}
+
+
+def team_members(roles_path: Path) -> list[tuple[str, ...]]:
+    """(member, name, student ID) for each row of the roles table, in table order; a missing cell is empty."""
+    try:
+        table = parse_table(roles_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    if not table or "Member" not in table[0]:
+        return []
+    columns = [table[0].index(c) if c in table[0] else None for c in ("Member", "Name", "Student ID")]
+    return [tuple(row[i] if i is not None and i < len(row) else "" for i in columns) for row in table[1:]]
+
+
+def _escape_md(value: str) -> str:
+    """The value as Markdown text that prints as written: each ASCII punctuation mark backslash-escaped."""
+    return MD_PUNCTUATION.sub(r"\\\g<0>", value.replace("\0", REPLACEMENT_CHARACTER))
+
+
+def _is_set(value: str) -> bool:
+    return value not in ("", NOT_SET)
+
+
+def _is_https_url(value: str) -> bool:
+    """True for a URL that starts with exactly https://, names a host and has no whitespace or control."""
+    if not value.startswith(HTTPS_PREFIX):
+        return False
+    if any(c.isspace() or unicodedata.category(c) == CONTROL_CATEGORY for c in value):
+        return False
+    try:
+        return bool(urlsplit(value).hostname)
+    except ValueError:
+        return False
+
+
+def _link(url: str) -> str:
+    escaped = _escape_md(url)
+    return f"[{escaped}]({escaped})"
+
+
+def _member_line(member: tuple[str, ...]) -> tuple[str, list[str]]:
+    """The member's list line and the items of it that are not set."""
+    code, name, student_id = member
+    items = (("name", name), ("student ID", student_id))
+    gaps = [f"{code} {item}" for item, value in items if not _is_set(value)]
+    shown = NAMES_NOT_SET_MARK if gaps else f"{_escape_md(name)} ({_escape_md(student_id)})"
+    return f"- {_escape_md(code)} — {shown}", gaps
+
+
+def title_page(fields: dict[str, str], members: list[tuple[str, ...]]) -> tuple[str, list[str]]:
+    """The title-page Markdown and the items it shows as not set: the text fields, Video, then the members."""
+    texts = {key: fields.get(key, "") for key in TEXT_KEYS}
+    video = fields.get("Video", "")
+    video_ok = _is_https_url(video)
+    rows = [_member_line(member) for member in members]
+    missing = [key for key, value in texts.items() if not _is_set(value)]
+    if not video_ok:
+        missing.append(f"Video (needs an {HTTPS_PREFIX} URL)" if _is_set(video) else "Video")
+    missing += [gap for _, gaps in rows for gap in gaps] if rows else ["team members"]
+    parts = [
+        *(f"**{key}:** {_escape_md(text) if _is_set(text) else NOT_SET_MARK}" for key, text in texts.items()),
+        "**Team members:**",
+        "\n".join(line for line, _ in rows) or f"- {NAMES_NOT_SET_MARK}",
+        f"**Repository:** {_link(REPO_URL)}",
+        f"**Video:** {_link(video) if video_ok else NOT_SET_MARK}",
+    ]
+    return "\n\n".join(parts), missing
+
+
 def _render_one(block: str, n: int, img_dir: Path, mmdc: str, run) -> bool:
     try:
         img_dir.mkdir(parents=True, exist_ok=True)
@@ -179,14 +281,20 @@ def _contents(section_texts: list[str]) -> str:
     return "\n".join(f"- [{txt}](#{slug})" for (txt, listed), slug in pairs if listed)
 
 
-def build_markdown(root: Path, today: date, mmdc: str | None, run=subprocess.run) -> str:
-    """The whole report as one Markdown text."""
-    files = section_files(root / "docs" / "report" / "sections")
+def build_markdown(
+    root: Path, today: date, mmdc: str | None, run=subprocess.run, title: str | None = None
+) -> str:
+    """The whole report as one Markdown text; the title page is read from the docs folder unless given."""
+    docs = root / "docs"
+    files = section_files(docs / "report" / "sections")
     texts = [f.read_text(encoding="utf-8").rstrip("\n") for f in files]
+    if title is None:
+        title = title_page(front_fields(docs / FRONT_FILE), team_members(roles_file(docs)))[0]
     parts = [
         f"# {REPORT_TITLE}",
         COURSE_LINE,
         today.isoformat(),
+        title,
         f"## {CONTENTS_HEADING}\n\n{_contents(texts)}",
         *texts,
         f"# {APPENDIX_A}\n\n{ai_usage_table(root / 'docs' / 'ai_usage')}",
@@ -281,14 +389,36 @@ def _fail(message: str) -> int:
     return 1
 
 
-def _write_report(root: Path, today: date, mmdc: str | None, run) -> tuple[list[Path] | None, int]:
+def _title(root: Path, final: bool) -> tuple[str | None, int]:
+    """The title page, or None and the exit code; items not set are listed, or with --final stop the build."""
+    docs = root / "docs"
+    try:
+        fields = front_fields(docs / FRONT_FILE)
+    except OSError as exc:
+        return None, _fail(f"cannot read docs/{FRONT_FILE} ({_reason(exc)})")
+    except UnicodeDecodeError:
+        return None, _fail(f"cannot read docs/{FRONT_FILE} (not UTF-8 text)")
+    title, missing = title_page(fields, team_members(roles_file(docs)))
+    if missing and final:
+        return None, _fail(f"final build stopped, title page items not set: {', '.join(missing)}")
+    if missing:
+        print(f"Title page items not set: {', '.join(missing)}")
+    return title, 0
+
+
+def _write_report(
+    root: Path, today: date, mmdc: str | None, run, final: bool
+) -> tuple[list[Path] | None, int]:
     out = root / "docs" / "report"
     try:
         files = section_files(out / "sections")
     except OSError as exc:
         return None, _fail(f"cannot read docs/report/sections ({_reason(exc)})")
     try:
-        markdown = build_markdown(root, today, mmdc, run)
+        title, code = _title(root, final)
+        if title is None:
+            return None, code
+        markdown = build_markdown(root, today, mmdc, run, title)
     except OSError as exc:
         return None, _fail(f"cannot read the report ({_reason(exc)})")
     except UnicodeDecodeError:
@@ -329,9 +459,10 @@ def main(
     parser = argparse.ArgumentParser(description="Build the AegisMed-4M report.")
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--skip-pdf", action="store_true")
+    parser.add_argument("--final", action="store_true", help="stop when a title-page item is not set")
     args = parser.parse_args(argv)
     root: Path = args.root
-    files, code = _write_report(root, today or date.today(), which("mmdc"), run)
+    files, code = _write_report(root, today or date.today(), which("mmdc"), run, args.final)
     if files is None:
         return code
     try:

@@ -1,7 +1,8 @@
 """Small Markdown to HTML converter used to build the project report.
 
-Supports headings, fenced code, tables, flat lists, paragraphs and the usual
-inline marks. HTML comments are dropped. Only the standard library is used.
+Supports headings, fenced code, tables, flat lists, paragraphs, the usual inline
+marks and backslash escapes (a backslash before an ASCII punctuation mark prints
+that mark as written). HTML comments are dropped. Only the standard library is used.
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ _FENCE = re.compile(r"^\s*(```|~~~)\s*([^\s`]*)")
 _UL_ITEM = re.compile(r"^\s*[-*]\s+(.*)$")
 _OL_ITEM = re.compile(r"^\s*(\d+)\.\s+(.*)$")
 _TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
-_CODE_SPAN = re.compile(r"`([^`]+)`")
+# A code span or a backslash before an ASCII punctuation mark, whichever starts first.
+_CODE_OR_ESCAPE = re.compile(r"`([^`]+)`|\\([!-/:-@\[-`{-~])")
 _IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]*)\)")
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
 _BOLD = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*")
@@ -67,7 +69,12 @@ def inline(text: str) -> str:
         stash.append(fragment)
         return f"\x00{len(stash) - 1}\x00"
 
-    text = _CODE_SPAN.sub(lambda m: keep(f"<code>{html.escape(m[1], quote=True)}</code>"), text)
+    def literal(match: re.Match[str]) -> str:
+        if match[1] is not None:
+            return keep(f"<code>{html.escape(match[1], quote=True)}</code>")
+        return keep(html.escape(match[2], quote=True))
+
+    text = _CODE_OR_ESCAPE.sub(literal, text)
     text = html.escape(text, quote=True)
     text = _IMAGE.sub(lambda m: keep(f'<img src="{m[2]}" alt="{m[1]}">'), text)
     text = _LINK.sub(lambda m: keep(f'<a href="{m[2]}">') + m[1] + keep("</a>"), text)
