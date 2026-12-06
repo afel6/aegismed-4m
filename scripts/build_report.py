@@ -22,7 +22,7 @@ import tempfile
 import time
 from collections.abc import Iterable
 from datetime import date
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +54,14 @@ CONTENTS_HEADING = "Contents"
 CONTENTS_LEVELS = (1, 2)
 MERMAID_BLOCK = re.compile(r"^```mermaid[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
+# A table-cell token longer than this many printed characters (a path, a long decimal) may break anywhere,
+# so a wide table fits the printed page; shorter words and numbers stay whole. The limit counts characters,
+# not printed width, so a table with many columns of tokens just under it can still be too wide.
+LONG_TOKEN_CHARS = 14
+BODY_CELL = re.compile(r"<td>.*?</td>", re.DOTALL)
+HTML_TAG = re.compile(r"(<[^>]+>)")
+TOKEN = re.compile(r"\S+")
+
 PAGE_STYLE = """
 @page { margin: 18mm; }
 body { font-family: Georgia, "Times New Roman", serif; line-height: 1.5; max-width: 820px; margin: 0 auto;
@@ -63,8 +71,9 @@ h1 { page-break-before: always; }
 h1:first-of-type { page-break-before: avoid; }
 table { border-collapse: collapse; margin: 12px 0; width: 100%; }
 th, td { border: 1px solid #888; padding: 4px 8px; text-align: left; vertical-align: top; }
-td { overflow-wrap: anywhere; }
+td { overflow-wrap: break-word; }
 th { overflow-wrap: normal; }
+.long-token { overflow-wrap: anywhere; }
 code { background: #f1f1f1; padding: 1px 4px; border-radius: 3px; }
 pre { background: #f1f1f1; padding: 8px; white-space: pre-wrap; word-wrap: break-word; }
 pre code { background: none; padding: 0; }
@@ -187,12 +196,26 @@ def build_markdown(root: Path, today: date, mmdc: str | None, run=subprocess.run
     return render_mermaid(full, root / "docs" / "report" / "img", mmdc, run)
 
 
+def _mark_long_token(match: re.Match[str]) -> str:
+    token = match.group(0)
+    if len(unescape(token)) > LONG_TOKEN_CHARS:
+        return f'<span class="long-token">{token}</span>'
+    return token
+
+
+def _mark_long_cell_tokens(cell: re.Match[str]) -> str:
+    """The cell with each long token of its text marked; its tags (the odd split parts) stay as they are."""
+    parts = HTML_TAG.split(cell.group(0))
+    return "".join(part if i % 2 else TOKEN.sub(_mark_long_token, part) for i, part in enumerate(parts))
+
+
 def html_page(markdown: str, title: str) -> str:
     """A self-contained HTML page for the report."""
+    body = BODY_CELL.sub(_mark_long_cell_tokens, to_html(markdown))
     return (
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f"<title>{escape(title)}</title>\n<style>{PAGE_STYLE}</style>\n</head>\n"
-        f"<body>\n{to_html(markdown)}\n</body>\n</html>\n"
+        f"<body>\n{body}\n</body>\n</html>\n"
     )
 
 
