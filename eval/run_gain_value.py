@@ -11,6 +11,10 @@ gets none; so does a score missing from either file, not a number, or with vanil
 "user_gains": five entries computed from the result files (the RAGAS files, vision_accuracy.json,
 atlaskv_cloud.json, sql_accuracy.json) and the question list, each with the formula and the files it
 comes from. Every value is stored unrounded.
+
+A mean that is JSON null (a method that failed on every image) is read as null, and so is every value
+derived from it. A ratio whose denominator is 0, or whose input is null, is null too. A missing key, or
+a value that is not a finite number or a valid count, still fails with a message naming the file and key.
 """
 
 import argparse
@@ -77,6 +81,11 @@ def _num(data: dict, name: str, key: str) -> float:
     return value
 
 
+def _mean(data: dict, name: str, key: str) -> float | None:
+    """The finite number at the key, or None when the key holds JSON null; ValueError otherwise."""
+    return None if _get(data, name, key) is None else _num(data, name, key)
+
+
 def _count(data: dict, name: str, key: str, minimum: int = 0) -> int:
     value = _get(data, name, key)
     if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
@@ -84,10 +93,13 @@ def _count(data: dict, name: str, key: str, minimum: int = 0) -> int:
     return value
 
 
-def _ratio(numerator: float, denominator: float, name: str, key: str) -> float:
-    if denominator == 0:
-        raise _fail(name, key, "is zero")
-    return numerator / denominator
+def _minus(a: float | None, b: float | None) -> float | None:
+    return None if a is None or b is None else a - b
+
+
+def _ratio(numerator: float | None, denominator: float | None) -> float | None:
+    """None when an input is None or the denominator is 0."""
+    return None if numerator is None or not denominator else numerator / denominator
 
 
 def _question_count(path: Path) -> int:
@@ -113,7 +125,7 @@ def _leaks(results_dir: Path, questions_path: Path) -> dict:
         "vanilla": vanilla,
         "aegismed": aegismed,
         "removed": vanilla - aegismed,
-        "removed_fraction": _ratio(vanilla - aegismed, vanilla, VANILLA_NAME, LEAK_KEY),
+        "removed_fraction": _ratio(vanilla - aegismed, vanilla),
         "formula": "removed = vanilla - aegismed; removed_fraction = removed / vanilla",
         "sources": [VANILLA_NAME, AEGISMED_NAME, questions_path.name],
     }
@@ -122,7 +134,7 @@ def _leaks(results_dir: Path, questions_path: Path) -> dict:
 def _method(vision: dict, method: str) -> dict:
     prefix = f"methods.{method}."
     return {
-        "mean_ms": _num(vision, VISION_NAME, prefix + "latency_ms.mean"),
+        "mean_ms": _mean(vision, VISION_NAME, prefix + "latency_ms.mean"),
         "correct": _count(vision, VISION_NAME, prefix + "fields_correct"),
         "total": _count(vision, VISION_NAME, prefix + "fields_total"),
         "images": _count(vision, VISION_NAME, prefix + "n_images"),
@@ -130,14 +142,14 @@ def _method(vision: dict, method: str) -> dict:
 
 
 def _reading(vlm: dict, ocr: dict) -> dict:
-    saved = vlm["mean_ms"] - ocr["mean_ms"]
+    saved = _minus(vlm["mean_ms"], ocr["mean_ms"])
     return {
         "reports": ocr["images"],
         "vlm_nim_mean_ms": vlm["mean_ms"],
         "ocr_llm_mean_ms": ocr["mean_ms"],
         "saved_ms": saved,
-        "saved_s": saved / MS_PER_S,
-        "saved_fraction": _ratio(saved, vlm["mean_ms"], VISION_NAME, "methods.VLM_NIM.latency_ms.mean"),
+        "saved_s": _ratio(saved, MS_PER_S),
+        "saved_fraction": _ratio(saved, vlm["mean_ms"]),
         "vlm_nim_fields_correct": vlm["correct"],
         "ocr_llm_fields_correct": ocr["correct"],
         "fields_total": ocr["total"],
@@ -153,7 +165,7 @@ def _per_report(ocr: dict) -> dict:
     return {
         "fields_correct": ocr["correct"],
         "reports": ocr["images"],
-        "per_report": _ratio(ocr["correct"], ocr["images"], VISION_NAME, "methods.OCR_LLM.n_images"),
+        "per_report": _ratio(ocr["correct"], ocr["images"]),
         "formula": "per_report = fields_correct / reports",
         "sources": [VISION_NAME],
     }
@@ -170,22 +182,20 @@ def _vision_entries(results_dir: Path) -> tuple[dict, dict]:
 
 def _kg_context(results_dir: Path) -> dict:
     kg = _scores(results_dir / ATLASKV_NAME)
-    chars = {m: _num(kg, ATLASKV_NAME, f"summary.{m}.sent_chars.mean") for m in ("full", "pruned")}
-    ms = {m: _num(kg, ATLASKV_NAME, f"summary.{m}.latency_ms.mean") for m in ("full", "pruned")}
-    saved_chars = chars["full"] - chars["pruned"]
-    saved_ms = ms["full"] - ms["pruned"]
+    chars = {m: _mean(kg, ATLASKV_NAME, f"summary.{m}.sent_chars.mean") for m in ("full", "pruned")}
+    ms = {m: _mean(kg, ATLASKV_NAME, f"summary.{m}.latency_ms.mean") for m in ("full", "pruned")}
+    saved_chars = _minus(chars["full"], chars["pruned"])
+    saved_ms = _minus(ms["full"], ms["pruned"])
     return {
         "questions": _count(kg, ATLASKV_NAME, "n_questions"),
         "full_sent_chars_mean": chars["full"],
         "pruned_sent_chars_mean": chars["pruned"],
         "chars_saved": saved_chars,
-        "chars_saved_fraction": _ratio(
-            saved_chars, chars["full"], ATLASKV_NAME, "summary.full.sent_chars.mean"
-        ),
+        "chars_saved_fraction": _ratio(saved_chars, chars["full"]),
         "full_latency_ms_mean": ms["full"],
         "pruned_latency_ms_mean": ms["pruned"],
         "latency_saved_ms": saved_ms,
-        "latency_saved_fraction": _ratio(saved_ms, ms["full"], ATLASKV_NAME, "summary.full.latency_ms.mean"),
+        "latency_saved_fraction": _ratio(saved_ms, ms["full"]),
         "formula": (
             "chars_saved = full_sent_chars_mean - pruned_sent_chars_mean; "
             "chars_saved_fraction = chars_saved / full_sent_chars_mean; "
@@ -237,10 +247,9 @@ def main(argv: list[str] | None = None) -> int:
         report = {**gains, "user_gains": user_gains(results_dir, args.questions)}
         out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     except (OSError, ValueError) as error:
-        print(
-            f"Could not compute the gain from {results_dir.as_posix()}: {type(error).__name__}.",
-            file=sys.stderr,
-        )
+        # A ValueError names only a file and a key; an OSError may hold a path, so only its type shows.
+        reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+        print(f"Could not compute the gain from {results_dir.as_posix()}: {reason}.", file=sys.stderr)
         return 1
     summary = f"{len(gains)} relative changes and {len(report['user_gains'])} user gains"
     print(f"{summary} -> {out.as_posix()}")

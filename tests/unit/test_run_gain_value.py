@@ -315,31 +315,131 @@ def test_sql_questions_must_be_positive_int(tmp_path, bad):
         gains(tmp_path)
 
 
-def test_zero_vanilla_leak_count_raises(tmp_path):
+def test_zero_vanilla_leak_count_gives_a_null_fraction(tmp_path):
     write_all(tmp_path)
     write_pair(tmp_path, {"other_clinic_passages": 0}, {"other_clinic_passages": 0})
-    with pytest.raises(ValueError, match=r"ragas_vanilla\.json.*other_clinic_passages"):
-        gains(tmp_path)
+    entry = gains(tmp_path)["other_clinic_passages"]
+    assert (entry["removed"], entry["removed_fraction"]) == (0, None)
 
 
-def test_zero_vlm_latency_raises(tmp_path):
+def test_zero_vlm_latency_gives_a_null_saved_fraction_only(tmp_path):
     write_all(
         tmp_path,
         **{"vision_accuracy.json": {"methods": {"VLM_NIM": method(0.0, 8), "OCR_LLM": method(250.0, 9)}}},
     )
-    with pytest.raises(ValueError, match="VLM_NIM"):
-        gains(tmp_path)
+    entry = gains(tmp_path)["lab_report_reading_time"]
+    assert (entry["saved_ms"], entry["saved_s"], entry["saved_fraction"]) == (-250.0, -0.25, None)
 
 
-def test_zero_full_chars_raises(tmp_path):
-    full = {"sent_chars": {"mean": 0.0}, "latency_ms": {"mean": 2000.0}}
+def test_zero_full_chars_and_latency_give_null_fractions(tmp_path):
+    full = {"sent_chars": {"mean": 0.0}, "latency_ms": {"mean": 0.0}}
     pruned = {"sent_chars": {"mean": 0.0}, "latency_ms": {"mean": 500.0}}
     write_all(
         tmp_path,
         **{"atlaskv_cloud.json": {"n_questions": 20, "summary": {"full": full, "pruned": pruned}}},
     )
-    with pytest.raises(ValueError, match="sent_chars"):
+    entry = gains(tmp_path)["kg_context"]
+    assert (entry["chars_saved"], entry["chars_saved_fraction"]) == (0.0, None)
+    assert (entry["latency_saved_ms"], entry["latency_saved_fraction"]) == (-500.0, None)
+
+
+def test_zero_reports_give_a_null_per_report(tmp_path):
+    write_all(
+        tmp_path,
+        **{
+            "vision_accuracy.json": {
+                "methods": {"VLM_NIM": method(1000.0, 0, images=0), "OCR_LLM": method(250.0, 0, images=0)}
+            }
+        },
+    )
+    entry = gains(tmp_path)["fields_read_per_report"]
+    assert (entry["reports"], entry["per_report"]) == (0, None)
+
+
+@pytest.mark.parametrize("null_method", ["VLM_NIM", "OCR_LLM"])
+def test_a_null_vision_mean_nulls_every_derived_value(tmp_path, null_method):
+    methods = {"VLM_NIM": method(1000.0, 8), "OCR_LLM": method(250.0, 9)}
+    methods[null_method] = method(None, 8)
+    write_all(tmp_path, **{"vision_accuracy.json": {"methods": methods}})
+    entry = gains(tmp_path)["lab_report_reading_time"]
+    assert (entry["saved_ms"], entry["saved_s"], entry["saved_fraction"]) == (None, None, None)
+    assert entry["reports"] == 2
+
+
+def test_a_null_full_kg_mean_nulls_only_what_derives_from_it(tmp_path):
+    full = {"sent_chars": {"mean": None}, "latency_ms": {"mean": 2000.0}}
+    pruned = {"sent_chars": {"mean": 200.0}, "latency_ms": {"mean": 500.0}}
+    write_all(
+        tmp_path,
+        **{"atlaskv_cloud.json": {"n_questions": 20, "summary": {"full": full, "pruned": pruned}}},
+    )
+    entry = gains(tmp_path)["kg_context"]
+    assert (entry["full_sent_chars_mean"], entry["chars_saved"], entry["chars_saved_fraction"]) == (
+        None,
+        None,
+        None,
+    )
+    assert entry["latency_saved_fraction"] == 0.75
+
+
+def test_a_null_pruned_kg_latency_nulls_the_latency_values(tmp_path):
+    full = {"sent_chars": {"mean": 800.0}, "latency_ms": {"mean": 2000.0}}
+    pruned = {"sent_chars": {"mean": 200.0}, "latency_ms": {"mean": None}}
+    write_all(
+        tmp_path,
+        **{"atlaskv_cloud.json": {"n_questions": 20, "summary": {"full": full, "pruned": pruned}}},
+    )
+    entry = gains(tmp_path)["kg_context"]
+    assert (entry["latency_saved_ms"], entry["latency_saved_fraction"]) == (None, None)
+    assert entry["chars_saved_fraction"] == 0.75
+
+
+def test_a_missing_mean_key_still_raises(tmp_path):
+    write_all(
+        tmp_path,
+        **{"vision_accuracy.json": {"methods": {"VLM_NIM": method(1000.0, 8), "OCR_LLM": method(250.0, 9)}}},
+    )
+    vision = json.loads((tmp_path / "vision_accuracy.json").read_text(encoding="utf-8"))
+    del vision["methods"]["VLM_NIM"]["latency_ms"]["mean"]
+    (tmp_path / "vision_accuracy.json").write_text(json.dumps(vision), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"vision_accuracy\.json.*VLM_NIM\.latency_ms\.mean"):
         gains(tmp_path)
+
+
+@pytest.mark.parametrize("bad", [True, "5", float("nan"), float("inf")])
+def test_a_bad_non_null_mean_still_raises(tmp_path, bad):
+    write_all(
+        tmp_path,
+        **{"vision_accuracy.json": {"methods": {"VLM_NIM": method(bad, 8), "OCR_LLM": method(250.0, 9)}}},
+    )
+    with pytest.raises(ValueError, match="latency_ms.mean"):
+        gains(tmp_path)
+
+
+def test_main_prints_the_value_error_message(tmp_path, capsys):
+    write_all(tmp_path, **{"sql_accuracy.json": {"questions": 20}})
+    code = main(["--results-dir", str(tmp_path), "--questions", str(tmp_path / "q.jsonl")])
+    err = capsys.readouterr().err
+    assert code == 1
+    prefix = f"Could not compute the gain from {tmp_path.as_posix()}: "
+    assert err.strip().splitlines() == [prefix + "sql_accuracy.json: execution_accuracy is missing."]
+    assert not (tmp_path / OUT_NAME).exists()
+
+
+def test_main_prints_only_the_type_name_for_an_oserror(tmp_path, capsys):
+    write_all(tmp_path)
+    (tmp_path / "vision_accuracy.json").unlink()
+    main(["--results-dir", str(tmp_path), "--questions", str(tmp_path / "q.jsonl")])
+    err = capsys.readouterr().err
+    assert err.strip().endswith(": FileNotFoundError.")
+
+
+def test_main_writes_null_for_a_null_mean(tmp_path):
+    methods = {"VLM_NIM": method(None, 8), "OCR_LLM": method(250.0, 9)}
+    write_all(tmp_path, **{"vision_accuracy.json": {"methods": methods}})
+    assert main(["--results-dir", str(tmp_path), "--questions", str(tmp_path / "q.jsonl")]) == 0
+    written = json.loads((tmp_path / OUT_NAME).read_text(encoding="utf-8"))
+    assert written["user_gains"]["lab_report_reading_time"]["saved_fraction"] is None
 
 
 def test_a_file_that_is_not_an_object_raises(tmp_path):
