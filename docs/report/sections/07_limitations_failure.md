@@ -101,17 +101,23 @@ the answer.
 
 ## 7.2 Failure case: a lab series sent to the cloud model as `[PHONE]`
 
-**Input.** In `CLOUD_NIM` mode, a clinician of `Clinic_A` asks a question that contains a glucose series in
-free text: the word "Glucose", then four readings separated by spaces, then "is this trend worrying?". The
-exact example strings below are in `tests/unit/test_pii_phones.py`, which asserts each outcome.
+**Input.** In `CLOUD_NIM` mode, a clinician of `Clinic_A` asks whether a glucose trend is worrying and types the
+series in free text: the word "Glucose", then four readings separated by spaces. These are the exact inputs and
+outputs that `test_accepted_cost_a_long_series_of_values_becomes_a_phone_label` in
+`tests/unit/test_pii_phones.py` asserts:
+
+```text
+Typed by the clinician                  Sent to the cloud model
+Glucose 210 180 95 88                   Glucose [PHONE]
+Creatinine 0.6 0.9 1.2 1.3 1.1 1.0      Creatinine [PHONE]
+Na+ 140 138 142 139                     Na[PHONE]
+```
 
 **What the code does.** Before the prompt leaves the service, `RedactingLLM` runs the `Redactor` on the
 question. `_RUN` in `src/core/pii.py` reads the four readings as one run of digits and spaces with ten digits
 in all. `_is_phone()` therefore treats it as a phone number, and the whole run becomes `[PHONE]`. The model
-receives "Glucose [PHONE]: is this trend worrying?" and cannot answer from the values.
-`test_accepted_cost_a_long_series_of_values_becomes_a_phone_label` asserts this for that glucose series, and
-the same for a creatinine series of decimal values ("Creatinine [PHONE]") and a sodium series written after
-"Na+" ("Na[PHONE]"). A reading next to a patient id can go as well. The id stays, but the run is judged with
+receives "Glucose [PHONE]" in place of the series and cannot answer from the values. The creatinine series of
+decimal values and the sodium series written after "Na+" go the same way. A reading next to a patient id can go as well. The id stays, but the run is judged with
 it: a blood-pressure reading written after the id `A-0001` makes a run that starts with the id's two zeros
 and holds nine digits, and `test_all_else_in_a_phone_number_is_replaced_whatever_its_length` asserts that it
 becomes "A-0001 [PHONE]". The same reading after an id whose digits do not start with two zeros stays
@@ -147,5 +153,7 @@ Each item below removes one limit of Section 7.1 or the failure case of Section 
   without the cloud.
 - **Wider SQL and routing.** A guarded way to write relative dates (such as "the last month") without `INTERVAL`
   or `CURRENT_DATE`, and a router for analytic questions that is not an English keyword list.
+- **Serve the better readmission model.** Serve the flat-feature baseline in `RDL_RISK`, or retrain the graph
+  model and switch back to it only if it beats the flat baseline's AUROC on the same patient split (Section 5.6).
 - **A calibrated readmission score.** Calibrate the graph model's score on held-out admissions, so that `High`
   stands for a known frequency and not only a rank.

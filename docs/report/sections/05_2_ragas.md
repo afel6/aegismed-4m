@@ -72,8 +72,10 @@ Search uses cosine similarity, and k = 5 passages per question for both systems 
 **Answer model.** `nvidia/nemotron-3.5-super-vl-120b-a12b` on NVIDIA NIM (`CLOUD_NIM` mode) answers with at most
 512 tokens. Thinking is off (`NIM_DISABLE_THINKING=true`). The system prompt is the same for both systems:
 
-> You are a clinical assistant. Answer the question using only the numbered passages. If they do not answer it, say
-> so. Keep the answer under five sentences.
+```text
+You are a clinical assistant. Answer the question using only the numbered passages. If they do not answer it, say
+so. Keep the answer under five sentences.
+```
 
 The passages go in a message of their own, numbered, before the question.
 

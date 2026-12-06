@@ -29,34 +29,50 @@ Number check (lists every number in the report sections that is not found in `ev
 python scripts/build_report.py --skip-pdf
 ```
 
+After a "Title page items not set" line (the title-page files are git-ignored, so a fresh clone has none), it prints
+`Numbers not found in eval/results: 161` and one line per number (161 on the submitted version). None of
+them is a measured result: they are reference volumes, pages and DOIs, model and library versions (such as
+"Claude Code (Opus 5.5)" in every AI usage row), pull request numbers, section and figure numbers written without the
+word "Section", data-generator settings, file limits and question, image and test counts that are inputs, not
+results. Every measured result of Sections 5, 6 and 7 is found in `eval/results`.
+
 Results: [`eval/results/report_tables.md`](eval/results/report_tables.md), built from the files in `eval/results/`.
+Every result that uses a language model comes from a `CLOUD_NIM` run; no `AIRGAPPED_LOCAL` run was benchmarked. The
+readmission, knowledge-graph statistics and attack-test results use no language model.
 
 A multi-tenant clinical assistant for two clinics, `Clinic_A` (İstinye University Hospital) and `Clinic_B` (Ankara
 Research Clinic), that never lets one clinic's data reach the other clinic's answers. It is a team project for SWE015
 Introduction to LLMs (İstinye University) and combines four parts:
 
-1. **RDL**: a RelGNN-style graph model over the relational EHR tables predicts thirty-day readmission risk.
+1. **RDL**: a heterogeneous graph model (PyTorch Geometric `HeteroConv` with `SAGEConv`) over the relational EHR
+   tables predicts thirty-day readmission risk.
 2. **AtlasKV-lite**: AtlasKV-inspired biomedical knowledge-graph triples, pruned per question, go into the prompt.
 3. **Vision**: a scanned lab report becomes validated biomarker JSON.
-4. **Agent**: a LangGraph supervisor routes to tenant-filtered retrieval and guarded text-to-SQL, with PII redaction.
+4. **Agent**: a LangGraph supervisor runs each question through a fixed chain of steps, including tenant-filtered
+   retrieval and guarded text-to-SQL, with PII redaction.
 
 It runs in two modes: `CLOUD_NIM` (NVIDIA NIM) and `AIRGAPPED_LOCAL` (Ollama on the local machine). All patient data
 is synthetic.
 
 ## Architecture
 
+The full diagrams, with each model's precision and where each part runs, are in Report Section 4.1
+([`docs/report/sections/04_technical_architecture.md`](docs/report/sections/04_technical_architecture.md)). In short:
+
 ```
 Streamlit UI (clinic switcher, mode toggle, chat per clinic with live pipeline steps, lab and insights tabs)
       │  HTTP + SSE, header X-Tenant-ID
-FastAPI gateway ── middleware: tenant check (400/403), trace_id, PII redactor before any cloud call
-      │
-LangGraph supervisor ──► vision_parser   (NIM vision model | OCR + local LLM)
-                     ├─► rdl_predictor   (PyG hetero GNN, per-tenant model)
-                     ├─► atlaskv_lite    (KG subgraph retrieve + prune → context block)
-                     ├─► tenant_rag      (Qdrant, filter tenant_id ∈ {SHARED, tid})
-                     └─► tenant_sql      (LLM → sqlglot guard → READ ONLY tx + RLS)
-llm_router: one OpenAI-compatible client; base_url = NIM or Ollama by MODE
-Postgres 16 (RLS) · Qdrant · Ollama on host (host.docker.internal:11434)
+FastAPI gateway ── middleware: tenant check (400/403), trace_id, body size limits
+      ├─ /api/query      ──► LangGraph supervisor, a fixed chain of steps:
+      │                      TENANT_VERIFIED → RDL_RISK (only with a patient_id; one GNN file per clinic)
+      │                      → ATLASKV (pruned knowledge-graph triples) → RAG (Qdrant, tenant_id ∈ {SHARED, tid})
+      │                      → SAFE_SQL (only for an analytic question) → PII_GUARDRAIL → ANSWER
+      ├─ /api/lab-report ──► lab-report parser: VLM_NIM (image to the NIM vision model)
+      │                      or OCR_LLM (RapidOCR text to the chat model, NIM or Ollama)
+      └─ /api/sql        ──► text-to-SQL → sqlglot guard → READ ONLY transaction + RLS
+Every model call: RedactingLLM (redacts text prompts in CLOUD_NIM; a VLM_NIM image is sent as it is)
+                  → llm_router: one OpenAI-compatible client, base_url = NIM or Ollama by MODE
+Postgres 16 (RLS) · Qdrant · Ollama on host (host.docker.internal:11434, chat only)
 ```
 
 The HTTP and SSE contract is `docs/contracts/api.md`; the data models are `src/core/schemas.py`. An answer describes

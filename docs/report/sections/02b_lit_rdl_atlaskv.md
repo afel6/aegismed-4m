@@ -20,8 +20,9 @@ motivate comparison in AegisMed-4M, but do not establish performance on this pro
 the structure of relational databases. Atomic routes connect source and destination entities through
 relational paths, and composite message passing combines these routes with graph attention. The approach
 addresses redundant aggregation and information mixing around many-to-many relationships. It provides an
-architectural reference for clinical tables; a generic heterogeneous GNN should only be described as
-RelGNN-inspired unless it implements those defining mechanisms.
+architectural reference for clinical tables. AegisMed's readmission model is a generic heterogeneous GNN
+(`HeteroConv` with `SAGEConv` layers in `src/rdl/model.py`) and does not implement RelGNN's atomic routes or
+composite message passing.
 
 In the [AegisMed-4M design](https://github.com/afel6/aegismed-4m/blob/main/docs/superpowers/specs/2026-11-30-aegismed-4m-design.md), these ideas support
 the readmission predictor. A relational model can learn through links between records, while the
@@ -80,21 +81,21 @@ architecture while the project's own evaluation must establish its usefulness an
 1. Fey, M., Hu, W., Huang, K., Lenssen, J. E., Ranjan, R., Robinson, J., Ying, R., You, J., and Leskovec, J.
    (2024). *Position: Relational Deep Learning — Graph Representation Learning on Relational Databases*.
    Proceedings of ICML, PMLR 235, 13592–13607.
-   [Publisher record](https://proceedings.mlr.press/v235/fey24a.html).
+   Publisher record: [https://proceedings.mlr.press/v235/fey24a.html](https://proceedings.mlr.press/v235/fey24a.html).
 2. Robinson, J., Ranjan, R., Hu, W., Huang, K., Han, J., Dobles, A., Fey, M., Lenssen, J. E., Yuan, Y.,
    Zhang, Z., He, X., and Leskovec, J. (2024). *RelBench: A Benchmark for Deep Learning on Relational
    Databases*. NeurIPS 37, Datasets and Benchmarks Track. DOI: 10.52202/079017-0672.
-   [Publisher record](https://proceedings.nips.cc/paper_files/paper/2024/hash/25cd345233c65fac1fec0ce61d0f7836-Abstract-Datasets_and_Benchmarks_Track.html).
+   Publisher record: [https://proceedings.nips.cc/paper_files/paper/2024/hash/25cd345233c65fac1fec0ce61d0f7836-Abstract-Datasets_and_Benchmarks_Track.html](https://proceedings.nips.cc/paper_files/paper/2024/hash/25cd345233c65fac1fec0ce61d0f7836-Abstract-Datasets_and_Benchmarks_Track.html).
 3. Chen, T., Kanatsoulis, C., and Leskovec, J. (2025). *RelGNN: Composite Message Passing for Relational
    Deep Learning*. Proceedings of ICML, PMLR 267, 8296–8312.
-   [Publisher record](https://proceedings.mlr.press/v267/chen25ad.html).
+   Publisher record: [https://proceedings.mlr.press/v267/chen25ad.html](https://proceedings.mlr.press/v267/chen25ad.html).
 4. Huang, H., Tsang, H. T., Bai, J., Peng, X., Zhang, G., and Song, Y. (2025). *AtlasKV: Augmenting LLMs
    with Billion-Scale Knowledge Graphs in 20GB VRAM*. arXiv:2510.17934v1; subsequently ICLR 2026.
-   [Verified preprint](https://arxiv.org/html/2510.17934v1);
-   [publisher record](https://proceedings.iclr.cc/paper_files/paper/2026/hash/ca92ff06d973ece92cecc561757d500e-Abstract-Conference.html).
+   Verified preprint: [https://arxiv.org/html/2510.17934v1](https://arxiv.org/html/2510.17934v1);
+   publisher record: [https://proceedings.iclr.cc/paper_files/paper/2026/hash/ca92ff06d973ece92cecc561757d500e-Abstract-Conference.html](https://proceedings.iclr.cc/paper_files/paper/2026/hash/ca92ff06d973ece92cecc561757d500e-Abstract-Conference.html).
 5. Himmelstein, D. S., Lizee, A., Hessler, C., Brueggeman, L., Chen, S. L., Hadley, D., Green, A.,
    Khankhanian, P., and Baranzini, S. E. (2017). *Systematic integration of biomedical knowledge
    prioritizes drugs for repurposing*. eLife, 6:e26726. DOI: 10.7554/eLife.26726.
-   [Full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC5640425/).
+   Full text: [https://pmc.ncbi.nlm.nih.gov/articles/PMC5640425/](https://pmc.ncbi.nlm.nih.gov/articles/PMC5640425/).
 6. Hetionet maintainers. *Hetionet: an integrative network of disease*.
-   [Dataset repository, citation, and licensing guidance](https://github.com/hetio/hetionet).
+   Dataset repository, citation, and licensing guidance: [https://github.com/hetio/hetionet](https://github.com/hetio/hetionet).

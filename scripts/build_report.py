@@ -2,10 +2,14 @@
 
     python scripts/build_report.py [--root PATH] [--skip-pdf] [--final]
 
-The sections in docs/report/sections are joined with a title page, a contents list, the AI usage
-appendix and the team roles appendix. Mermaid diagrams become images when the Mermaid CLI (mmdc)
-is installed. The HTML page is printed to PDF with Microsoft Edge in headless mode. Numbers in the
-sections that are not found in eval/results are listed as warnings.
+The sections in docs/report/sections are joined with a title page, a contents list and the team
+roles appendix. Every table of roles (a header with the columns Member and GitHub, no Name) gets a Name
+column after Member, the appendix also a Student ID column; the names and IDs come from
+docs/ROLES.local.md (git-ignored) when it exists, the table rows always from docs/ROLES.md.
+
+Mermaid diagrams become images when the Mermaid CLI (mmdc) is installed.
+The HTML page is printed to PDF with Microsoft Edge in headless mode.
+Numbers in the sections that are not found in eval/results are listed as warnings.
 
 The title page takes the group number, team name, topic and video link from docs/FRONT.local.md
 (git-ignored), one `Key: value` line each with the keys `Group No`, `Team name`, `Topic` and
@@ -39,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # run as a file, only scripts/ is on the import path
     sys.path.insert(0, str(ROOT))
 
-from scripts.report_md import headings, parse_table, to_html, unique_slugs  # noqa: E402
+from scripts.report_md import _row_cells, _starts_table, headings, parse_table, to_html, unique_slugs  # noqa: E402
 from scripts.report_numbers import check_sections  # noqa: E402
 
 EDGE_TIMEOUT_S = 120
@@ -54,7 +58,6 @@ EDGE_PATHS: tuple[str, ...] = (
 REPORT_TITLE = "AegisMed-4M"
 COURSE_LINE = "SWE015 Introduction to LLMs"
 HTML_TITLE = "AegisMed-4M report"
-APPENDIX_A = "Appendix A — AI usage"
 APPENDIX_B = "Appendix B — Team roles"
 NO_AI_ROWS = "No AI usage rows recorded."
 NO_ROLES = "No roles table found in docs/ROLES.md."
@@ -72,6 +75,10 @@ NOT_SET_MARK = f"**{NOT_SET}**"
 NAMES_NOT_SET_MARK = "**names not set**"
 CONTROL_CATEGORY = "Cc"
 REPLACEMENT_CHARACTER = chr(0xFFFD)  # stands for a NUL, as CommonMark asks
+MEMBER_COLUMN = "Member"
+GITHUB_COLUMN = "GitHub"
+NAME_COLUMN = "Name"
+ID_COLUMN = "Student ID"
 MD_PUNCTUATION = re.compile(r"[!-/:-@\[-`{-~]")
 MERMAID_BLOCK = re.compile(r"^```mermaid[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
@@ -90,15 +97,18 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.5; max-wid
 h1, h2, h3, h4 { font-family: "Segoe UI", Arial, sans-serif; }
 h1 { page-break-before: always; }
 h1:first-of-type { page-break-before: avoid; }
-table { border-collapse: collapse; margin: 12px 0; width: 100%; }
-th, td { border: 1px solid #888; padding: 4px 8px; text-align: left; vertical-align: top; }
+table { border-collapse: collapse; margin: 12px 0; width: 100%; font-size: 0.85em; }
+th, td { border: 1px solid #888; padding: 3px 5px; text-align: left; vertical-align: top; }
 td { overflow-wrap: break-word; }
 th { overflow-wrap: normal; }
 .long-token { overflow-wrap: anywhere; }
+a { overflow-wrap: anywhere; }
 code { background: #f1f1f1; padding: 1px 4px; border-radius: 3px; }
 pre { background: #f1f1f1; padding: 8px; white-space: pre-wrap; word-wrap: break-word; }
 pre code { background: none; padding: 0; }
-img { max-width: 100%; }
+img { max-width: 100%; max-height: 240mm; }
+tr, img, pre { break-inside: avoid; page-break-inside: avoid; }
+h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
 """
 
 
@@ -141,13 +151,13 @@ def ai_usage_table(ai_dir: Path) -> str:
 
 
 def roles_file(docs: Path) -> Path:
-    """docs/ROLES.local.md (git-ignored: the table with the names) when it exists, else docs/ROLES.md."""
+    """docs/ROLES.local.md (git-ignored: the names and student IDs) when it exists, else docs/ROLES.md."""
     local = docs / "ROLES.local.md"
     return local if local.is_file() else docs / "ROLES.md"
 
 
 def roles_table(roles_path: Path) -> str:
-    """The first table of the roles file as a Markdown table."""
+    """The first table of the roles file as a Markdown table (the report uses the tracked docs/ROLES.md)."""
     try:
         text = roles_path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -180,6 +190,11 @@ def team_members(roles_path: Path) -> list[tuple[str, ...]]:
         return []
     columns = [table[0].index(c) if c in table[0] else None for c in ("Member", "Name", "Student ID")]
     return [tuple(row[i] if i is not None and i < len(row) else "" for i in columns) for row in table[1:]]
+
+
+def people_by_member(roles_path: Path) -> dict[str, tuple[str, str]]:
+    """{member: (name, student ID)} from the roles file; {} without it."""
+    return {member: (name, student_id) for member, name, student_id in team_members(roles_path)}
 
 
 def _escape_md(value: str) -> str:
@@ -215,6 +230,66 @@ def _member_line(member: tuple[str, ...]) -> tuple[str, list[str]]:
     gaps = [f"{code} {item}" for item, value in items if not _is_set(value)]
     shown = NAMES_NOT_SET_MARK if gaps else f"{_escape_md(name)} ({_escape_md(student_id)})"
     return f"- {_escape_md(code)} — {shown}", gaps
+
+
+def _member_index(header: list[str]) -> int | None:
+    """The column of Member when the header is that of a role table, else None."""
+    is_role = MEMBER_COLUMN in header and GITHUB_COLUMN in header and NAME_COLUMN not in header
+    return header.index(MEMBER_COLUMN) if is_role else None
+
+
+def _row(cells: list[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _person_cell(person: tuple[str, str] | None, column: str) -> str:
+    value = "" if person is None else person[column == ID_COLUMN]
+    return _escape_md(value) if _is_set(value) else NOT_SET_MARK
+
+
+def _with_cells(cells: list[str], at: int, new: list[str]) -> str:
+    """The row with the new Markdown cells after column `at`; the old cells get their pipes escaped."""
+    old = [c.replace("|", "\\|") for c in cells]
+    return _row([*old[: at + 1], *new, *old[at + 1 :]])
+
+
+def _named_row(line: str, at: int, people: dict[str, tuple[str, str]], columns: tuple[str, ...]) -> str:
+    cells = _row_cells(line)
+    person = people.get(cells[at]) if at < len(cells) else None
+    return _with_cells(cells, at, [_person_cell(person, c) for c in columns])
+
+
+def _named_table(
+    lines: list[str], i: int, at: int, people: dict[str, tuple[str, str]], columns: tuple[str, ...]
+) -> tuple[list[str], int]:
+    """The role table starting at line i with the columns added, and the index after its last row."""
+    header = _with_cells(_row_cells(lines[i]), at, list(columns))
+    separator = _with_cells(_row_cells(lines[i + 1]), at, ["---"] * len(columns))
+    end = i + 2
+    while end < len(lines) and lines[end].strip() and "|" in lines[end]:
+        end += 1
+    body = [_named_row(line, at, people, columns) for line in lines[i + 2 : end]]
+    return [header, separator, *body], end
+
+
+def with_names(markdown: str, people: dict[str, tuple[str, str]], columns: tuple[str, ...]) -> str:
+    """The text with the columns (Name, Student ID) added after Member in each role table.
+
+    A role table has the header cells Member and GitHub and no Name. A member that is not in `people`
+    or has no value prints as not set. Every other line stays as it was.
+    """
+    lines = markdown.split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        at = _member_index(_row_cells(lines[i])) if _starts_table(lines, i) else None
+        if at is None:
+            out.append(lines[i])
+            i += 1
+            continue
+        table, i = _named_table(lines, i, at, people, columns)
+        out.extend(table)
+    return "\n".join(out)
 
 
 def title_page(fields: dict[str, str], members: list[tuple[str, ...]]) -> tuple[str, list[str]]:
@@ -275,7 +350,7 @@ def _contents(section_texts: list[str]) -> str:
     """Contents links; ids are numbered over every heading of the report in order, as to_html numbers them."""
     entries = [(REPORT_TITLE, False), (CONTENTS_HEADING, False)]
     entries += [(txt, lvl in CONTENTS_LEVELS) for text in section_texts for lvl, txt in headings(text)]
-    entries += [(APPENDIX_A, True), (APPENDIX_B, True)]
+    entries += [(APPENDIX_B, True)]
     slugs = unique_slugs(txt for txt, _ in entries)
     pairs = zip(entries, slugs, strict=True)
     return "\n".join(f"- [{txt}](#{slug})" for (txt, listed), slug in pairs if listed)
@@ -284,10 +359,16 @@ def _contents(section_texts: list[str]) -> str:
 def build_markdown(
     root: Path, today: date, mmdc: str | None, run=subprocess.run, title: str | None = None
 ) -> str:
-    """The whole report as one Markdown text; the title page is read from the docs folder unless given."""
+    """The whole report as one Markdown text; the title page is read from the docs folder unless given.
+
+    The rows of Appendix B come from the tracked docs/ROLES.md; the names and student IDs shown in the
+    role tables come from docs/ROLES.local.md when it exists.
+    """
     docs = root / "docs"
     files = section_files(docs / "report" / "sections")
-    texts = [f.read_text(encoding="utf-8").rstrip("\n") for f in files]
+    people = people_by_member(roles_file(docs))
+    texts = [with_names(f.read_text(encoding="utf-8").rstrip("\n"), people, (NAME_COLUMN,)) for f in files]
+    roles = with_names(roles_table(docs / "ROLES.md"), people, (NAME_COLUMN, ID_COLUMN))
     if title is None:
         title = title_page(front_fields(docs / FRONT_FILE), team_members(roles_file(docs)))[0]
     parts = [
@@ -297,8 +378,7 @@ def build_markdown(
         title,
         f"## {CONTENTS_HEADING}\n\n{_contents(texts)}",
         *texts,
-        f"# {APPENDIX_A}\n\n{ai_usage_table(root / 'docs' / 'ai_usage')}",
-        f"# {APPENDIX_B}\n\n{roles_table(roles_file(root / 'docs'))}",
+        f"# {APPENDIX_B}\n\n{roles}",
     ]
     full = "\n\n".join(parts) + "\n"
     return render_mermaid(full, root / "docs" / "report" / "img", mmdc, run)
