@@ -57,7 +57,14 @@ header[data-testid="stHeader"] { background: transparent; }
 .am-scope { margin: 0.15rem 0 0; color: #3B4C50; font-size: 0.95rem; }
 
 [data-baseweb="tab-list"] { gap: 0.5rem; }
-[data-baseweb="tab"] p { font-size: 1.02rem; font-weight: 600; }
+.stApp [data-testid="stTab"] p { font-size: 1.02rem; font-weight: 600; }
+/* Streamlit draws labels, options, buttons, badges and inline code smaller; all text here stays 16px+. */
+.stApp [data-testid="stWidgetLabel"] p, .stApp [data-testid="stRadioOption"] p, .stApp button p,
+.stApp summary p, .stApp [data-testid="stMarkdownContainer"] p > span,
+.stApp [data-testid="stMarkdownContainer"] code,
+.stApp [data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0.95rem; }
+/* A badge sets its size inline, so only !important reaches it. */
+.stApp .stMarkdownBadge { font-size: 0.95rem !important; }
 
 [data-testid="stChatMessage"] { padding: 0.9rem 1rem; }
 [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) { background: #F1F4F5; }
