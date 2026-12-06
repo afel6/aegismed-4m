@@ -56,6 +56,7 @@ docker compose up -d postgres qdrant
   compose override file and change the port in your `.env` URLs.
 - A model key: each member gets their own free NVIDIA NIM key at https://build.nvidia.com and puts it only in their
   local `.env` (`NVIDIA_NIM_API_KEY`), never in a file Git tracks.
+- The default mode is `AIRGAPPED_LOCAL`, which needs Ollama on the host: install Ollama and run `ollama pull qwen2.5:3b` before `docker compose up`. Or set `MODE=CLOUD_NIM` and your NVIDIA NIM key (`NVIDIA_NIM_API_KEY`) in `.env`.
 
 ## Workflow
 

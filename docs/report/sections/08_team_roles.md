@@ -13,11 +13,11 @@ Appendix B of the submitted PDF.
 
 | Member | GitHub | Code task | Report sections |
 |--------|--------|-----------|-----------------|
-| M1 | `afel6` | Repository scaffold, CI, Docker Compose, the frozen contracts in `src/core/`, database schema with row-level security, SQL guard, PII redactor, LLM router, RDL readmission model, AtlasKV-lite (the Kaggle KV-cache experiment was dropped), LangGraph supervisor and gateway; the stubs and acceptance tests of every member task | Section 4 (Technical architecture); Section 7 (Limitations and failure case) |
+| M1 | `afel6` | Repository scaffold, CI, Docker Compose, the frozen contracts in `src/core/`, database schema with row-level security, SQL guard, PII redactor, LLM router, RDL readmission model, AtlasKV-lite (the Kaggle KV-cache experiment was dropped), LangGraph supervisor and gateway; the stubs and acceptance tests of every member task | Section 4 (Technical architecture); Section 7 (Limitations and Future Work) |
 | M2 | `felbakary82-sys` | Synthetic EHR cohorts and PubMedQA loader | Section 1 (Problem and scope); Section 5.1 (Data) |
-| M3 | `Yamfy` | Qdrant ingest, tenant-filtered retrieval and the RAGAS script (code built by M1, see Section 8.2) | Section 2 (Literature review: RAG and its evaluation); Section 5.2 (RAGAS evaluation) |
+| M3 | `Yamfy` | Qdrant ingest, tenant-filtered retrieval and the RAGAS script (code built by M1, see Section 8.2) | Section 2A (Literature review: RAG and its evaluation); Section 5.2 (RAGAS evaluation) |
 | M4 | `yousifaslan` | Lab-report parser, with a vision-model path and an OCR path, and the test images with their ground truth | Section 3 (Alternative methods); Section 5.3 (Vision) |
-| M5 | `Abdulkader-Sabbagh` | Knowledge-graph triple builder | Section 2 (Literature review: relational deep learning and AtlasKV); Section 5.4 (Knowledge graph) |
+| M5 | `Abdulkader-Sabbagh` | Knowledge-graph triple builder | Section 2B (Literature review: relational deep learning and AtlasKV); Section 5.4 (Knowledge graph) |
 | M6 | `mohdelsayedd` | Questions to SQL with charts, on M1's SQL guard, and the SQL accuracy question set | Section 6 (Gain and value); Section 5.5 (Natural-language SQL) |
 | M7 | `9i0s` | Streamlit UI, API client, tenant-isolation attack tests and the security audit | Section 8 (Team and roles); Section 9 (References and AI usage) |
 | M8 | `aahmad88ahmad-bit` | Flat-feature readmission baseline and the benchmark runner with the report tables (code built by M1, see Section 8.2) | Section 5.6 (Readmission baseline and graph model) |
@@ -53,7 +53,7 @@ not yet on main, as the task cards provide, brought one table up to date and wro
 
 | Section | Owner | What M1 did | Pull request |
 |---------|-------|-------------|--------------|
-| Section 2 (Literature review: RAG and its evaluation) and Section 5.2 (RAGAS evaluation) | M3 | **Re-landed** M3's text from M3's open pull request ([m3-report](https://github.com/afel6/aegismed-4m/pull/62)), with two small fixes: the Section 5.2 references heading and the wording of the retry count | [core-fallback-rag-report](https://github.com/afel6/aegismed-4m/pull/74) |
+| Section 2A (Literature review: RAG and its evaluation) and Section 5.2 (RAGAS evaluation) | M3 | **Re-landed** M3's text from M3's open pull request ([m3-report](https://github.com/afel6/aegismed-4m/pull/62)), with two small fixes: the Section 5.2 references heading and the wording of the retry count | [core-fallback-rag-report](https://github.com/afel6/aegismed-4m/pull/74) |
 | Section 5.5 (Natural-language SQL) | M6 | **Wrote it as fallback** (M6 opened no report pull request) | [core-fallback-sql-report](https://github.com/afel6/aegismed-4m/pull/75) |
 | Section 6 (Gain and value) | M6 | **Wrote it as fallback** | [core-fallback-gain-value](https://github.com/afel6/aegismed-4m/pull/76) |
 | Section 3.3 (Results of the measured alternatives: the RAGAS table) | M4 | **Edited**: replaced the scores of the RAGAS run that M3's rerun ([m3-ragas](https://github.com/afel6/aegismed-4m/pull/53)) replaced with the scores of the current result files, as Section 5.2 gives them, and said the run now covers the clinic-protocol questions and counts the other clinic's passages | [core-report-section3](https://github.com/afel6/aegismed-4m/pull/81) |

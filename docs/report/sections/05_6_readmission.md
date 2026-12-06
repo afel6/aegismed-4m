@@ -31,8 +31,8 @@ models use a probability threshold of 0.5 for F1.
 
 AUROC measures ranking across thresholds. All-positive F1 is the F1 score obtained by calling every
 held-out admission positive, so it is shared by the models within each clinic. All scores were available
-for this split. [Flat results](../../../eval/results/readmission_flat.json) ·
-[Graph results](../../../eval/results/rdl_graph.json) · [Run details](../../../eval/results/rdl_graph_run.json)
+for this split. [Flat results](https://github.com/afel6/aegismed-4m/blob/main/eval/results/readmission_flat.json) ·
+[Graph results](https://github.com/afel6/aegismed-4m/blob/main/eval/results/rdl_graph.json) · [Run details](https://github.com/afel6/aegismed-4m/blob/main/eval/results/rdl_graph_run.json)
 
 ## Interpretation and limitations
 

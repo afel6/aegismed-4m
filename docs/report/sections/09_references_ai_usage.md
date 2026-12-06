@@ -8,7 +8,7 @@ preprint and a published version, the entry is the version whose year the citing
 
 Chen, T., Kanatsoulis, C., & Leskovec, J. (2025). RelGNN: Composite message passing for relational deep learning. In
 *Proceedings of the International Conference on Machine Learning (ICML 2025)*. PMLR.
-https://proceedings.mlr.press/v267/chen25ad.html (preprint: arXiv:2502.06784) [Section 2, relational deep learning and
+https://proceedings.mlr.press/v267/chen25ad.html (preprint: arXiv:2502.06784) [Section 2B, relational deep learning and
 AtlasKV]
 
 dhimmel. (n.d.). *PharmacotherapyDB* [Data set]. GitHub. https://github.com/dhimmel/indications [Section 5.4]
@@ -26,25 +26,25 @@ Du, Y., Li, C., Guo, R., Yin, X., Liu, W., Zhou, J., Bai, Y., Yu, Z., Yang, Y., 
 
 Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAs: Automated evaluation of retrieval augmented
 generation. In *Proceedings of EACL 2024: System Demonstrations*. Association for Computational Linguistics.
-https://doi.org/10.18653/v1/2024.eacl-demo.16 (preprint 2023: arXiv:2309.15217) [Section 2, RAG and its evaluation; Section 3; Section 5.2]
+https://doi.org/10.18653/v1/2024.eacl-demo.16 (preprint 2023: arXiv:2309.15217) [Section 2A, RAG and its evaluation; Section 3; Section 5.2]
 
 Fey, M., Hu, W., Huang, K., Lenssen, J. E., Ranjan, R., Robinson, J., Ying, R., You, J., & Leskovec, J. (2024).
 Position: Relational deep learning—Graph representation learning on relational databases. In *Proceedings of the
 International Conference on Machine Learning (ICML 2024)*. PMLR. https://proceedings.mlr.press/v235/fey24a.html
-(preprint: arXiv:2312.04615) [Section 2, relational deep learning and AtlasKV]
+(preprint: arXiv:2312.04615) [Section 2B, relational deep learning and AtlasKV]
 
 hetio. (n.d.). *Hetionet: An integrative network of disease* [Data set]. GitHub. https://github.com/hetio/hetionet
-[Section 2, relational deep learning and AtlasKV; Section 5.4]
+[Section 2B, relational deep learning and AtlasKV; Section 5.4]
 
 Himmelstein, D. S., Lizee, A., Hessler, C., Brueggeman, L., Chen, S. L., Hadley, D., Green, A., Khankhanian, P., &
 Baranzini, S. E. (2017). Systematic integration of biomedical knowledge prioritizes drugs for repurposing. *eLife*,
-*6*, Article e26726. https://doi.org/10.7554/eLife.26726 [Section 2, relational deep learning and AtlasKV; Section 5.4]
+*6*, Article e26726. https://doi.org/10.7554/eLife.26726 [Section 2B, relational deep learning and AtlasKV; Section 5.4]
 
 Huang, H., Tsang, H. T., Bai, J., Peng, X., Zhang, G., & Song, Y. (2025). *AtlasKV: Augmenting LLMs with
 billion-scale knowledge graphs in 20GB VRAM* (arXiv:2510.17934). arXiv. https://arxiv.org/abs/2510.17934. Published
 in *International Conference on Learning Representations (ICLR 2026)*,
 https://proceedings.iclr.cc/paper_files/paper/2026/hash/ca92ff06d973ece92cecc561757d500e-Abstract-Conference.html
-[Section 2, relational deep learning and AtlasKV]
+[Section 2B, relational deep learning and AtlasKV]
 
 Huang, Y., Lv, T., Cui, L., Lu, Y., & Wei, F. (2022). LayoutLMv3: Pre-training for document AI with unified text and
 image masking. In *Proceedings of the ACM International Conference on Multimedia (MM 2022)*. ACM.
@@ -52,11 +52,11 @@ https://doi.org/10.1145/3503161.3548112 (preprint: arXiv:2204.08387) [Section 3]
 
 Jin, Q., Dhingra, B., Liu, Z., Cohen, W. W., & Lu, X. (2019). PubMedQA: A dataset for biomedical research question
 answering. In *Proceedings of EMNLP-IJCNLP 2019*. Association for Computational Linguistics.
-https://doi.org/10.18653/v1/D19-1259 (preprint: arXiv:1909.06146) [Section 2, RAG and its evaluation; Section 5.1; Section 5.2]
+https://doi.org/10.18653/v1/D19-1259 (preprint: arXiv:1909.06146) [Section 2A, RAG and its evaluation; Section 5.1; Section 5.2]
 
 Karpukhin, V., Oğuz, B., Min, S., Lewis, P., Wu, L., Edunov, S., Chen, D., & Yih, W.-t. (2020). Dense passage
 retrieval for open-domain question answering. In *Proceedings of EMNLP 2020*. Association for Computational
-Linguistics. https://doi.org/10.18653/v1/2020.emnlp-main.550 (preprint: arXiv:2004.04906) [Section 2, RAG and its evaluation]
+Linguistics. https://doi.org/10.18653/v1/2020.emnlp-main.550 (preprint: arXiv:2004.04906) [Section 2A, RAG and its evaluation]
 
 Kim, G., Hong, T., Yim, M., Nam, J., Park, J., Yim, J., Hwang, W., Yun, S., Han, D., & Park, S. (2022). OCR-free
 document understanding transformer. In *Computer Vision – ECCV 2022*. Springer.
@@ -66,48 +66,48 @@ Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., Küttle
 Rocktäschel, T., Riedel, S., & Kiela, D. (2020). Retrieval-augmented generation for knowledge-intensive NLP tasks. In
 *Advances in Neural Information Processing Systems (NeurIPS 2020)*.
 https://papers.nips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html (preprint: arXiv:2005.11401)
-[Section 2, RAG and its evaluation; Section 3]
+[Section 2A, RAG and its evaluation; Section 3]
 
 Malkov, Y. A., & Yashunin, D. A. (2020). Efficient and robust approximate nearest neighbor search using hierarchical
 navigable small world graphs. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, *42*(4).
-https://doi.org/10.1109/TPAMI.2018.2889473 (preprint: arXiv:1603.09320) [Section 2, RAG and its evaluation]
+https://doi.org/10.1109/TPAMI.2018.2889473 (preprint: arXiv:1603.09320) [Section 2A, RAG and its evaluation]
 
 Min, S., Krishna, K., Lyu, X., Lewis, M., Yih, W.-t., Koh, P. W., Iyyer, M., Zettlemoyer, L., & Hajishirzi, H. (2023).
 FActScore: Fine-grained atomic evaluation of factual precision in long form text generation. In *Proceedings of EMNLP
 2023*. Association for Computational Linguistics. https://doi.org/10.18653/v1/2023.emnlp-main.741 (preprint:
-arXiv:2305.14251) [Section 2, RAG and its evaluation]
+arXiv:2305.14251) [Section 2A, RAG and its evaluation]
 
 Qdrant. (n.d.). *Multitenancy*. Qdrant documentation. Retrieved December 4, 2026, from
-https://qdrant.tech/documentation/manage-data/multitenancy/ [Section 2, RAG and its evaluation]
+https://qdrant.tech/documentation/manage-data/multitenancy/ [Section 2A, RAG and its evaluation]
 
 qiaojin. (n.d.). *PubMedQA* [Data set]. Hugging Face. Retrieved December 4, 2026, from
 https://huggingface.co/datasets/qiaojin/PubMedQA [Section 5.1]
 
 Ragas. (n.d.). *Context precision*. Ragas documentation. Retrieved December 5, 2026, from
-https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/ [Section 2, RAG and its evaluation]
+https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/ [Section 2A, RAG and its evaluation]
 
 Robinson, J., Ranjan, R., Hu, W., Huang, K., Han, J., Dobles, A., Fey, M., Lenssen, J. E., Yuan, Y., Zhang, Z., He,
 X., & Leskovec, J. (2024). RelBench: A benchmark for deep learning on relational databases. In *Advances in Neural
 Information Processing Systems (NeurIPS 2024), Datasets and Benchmarks Track*. https://doi.org/10.52202/079017-0672
-(preprint: arXiv:2407.20060) [Section 2, relational deep learning and AtlasKV]
+(preprint: arXiv:2407.20060) [Section 2B, relational deep learning and AtlasKV]
 
 Saad-Falcon, J., Khattab, O., Potts, C., & Zaharia, M. (2024). ARES: An automated evaluation framework for
 retrieval-augmented generation systems. In *Proceedings of NAACL 2024: Long Papers*. Association for Computational
-Linguistics. https://doi.org/10.18653/v1/2024.naacl-long.20 (preprint: arXiv:2311.09476) [Section 2, RAG and its evaluation]
+Linguistics. https://doi.org/10.18653/v1/2024.naacl-long.20 (preprint: arXiv:2311.09476) [Section 2A, RAG and its evaluation]
 
 Xiong, G., Jin, Q., Lu, Z., & Zhang, A. (2024). Benchmarking retrieval-augmented generation for medicine. In *Findings
 of the Association for Computational Linguistics: ACL 2024*. Association for Computational Linguistics.
-https://doi.org/10.18653/v1/2024.findings-acl.372 [Section 2, RAG and its evaluation]
+https://doi.org/10.18653/v1/2024.findings-acl.372 [Section 2A, RAG and its evaluation]
 
 Zeng, S., Zhang, J., He, P., Xing, Y., Liu, Y., Xu, H., Ren, J., Wang, S., Yin, D., Chang, Y., & Tang, J. (2024). The
 good and the bad: Exploring privacy issues in retrieval-augmented generation (RAG). In *Findings of the Association
 for Computational Linguistics: ACL 2024*. Association for Computational Linguistics.
-https://doi.org/10.18653/v1/2024.findings-acl.267 [Section 2, RAG and its evaluation]
+https://doi.org/10.18653/v1/2024.findings-acl.267 [Section 2A, RAG and its evaluation]
 
 Zheng, L., Chiang, W.-L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., Lin, Z., Li, Z., Li, D., Xing, E. P., Zhang, H.,
 Gonzalez, J. E., & Stoica, I. (2023). *Judging LLM-as-a-judge with MT-Bench and Chatbot Arena* (arXiv:2306.05685).
 arXiv. https://arxiv.org/abs/2306.05685. Published in *Advances in Neural Information Processing Systems (NeurIPS
-2023), Datasets and Benchmarks Track* [Section 2, RAG and its evaluation]
+2023), Datasets and Benchmarks Track* [Section 2A, RAG and its evaluation]
 
 ## 9.2 AI usage
 

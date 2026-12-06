@@ -2,7 +2,7 @@
 
 ## Knowledge source and triple construction
 
-The public knowledge source is Hetionet v1.0, introduced by Himmelstein et al. in their study of biomedical knowledge integration for drug repurposing [1]. M5's [triple builder](../../../src/kg/build_triples.py) downloads the official node table and compressed edge file. It resolves node identifiers to their exact stored names, retains the configured relationships, and removes duplicate named triples. The retained mappings are defined in the implementation:
+The public knowledge source is Hetionet v1.0, introduced by Himmelstein et al. in their study of biomedical knowledge integration for drug repurposing [1]. M5's [triple builder](https://github.com/afel6/aegismed-4m/blob/main/src/kg/build_triples.py) downloads the official node table and compressed edge file. It resolves node identifiers to their exact stored names, retains the configured relationships, and removes duplicate named triples. The retained mappings are defined in the implementation:
 
 | Hetionet metaedge | Exported predicate |
 |---|---|
@@ -40,13 +40,13 @@ Hetionet's integration notebook marks its derived treatment, palliation, symptom
 
 ## Implemented AtlasKV-inspired context path
 
-The merged [knowledge-context module](../../../src/atlaskv/context.py) builds a separate permitted graph for each clinic, using public `SHARED` triples and that clinic's own triples. Entity linking uses complete names from triple subjects and objects. Text is normalized for accents and letter case, including Turkish variants of the letter I. At each position in the question, the matcher prefers the longest matching name. A single-token name written entirely in capitals requires matching case, reducing accidental matches between gene symbols and ordinary words.
+The merged [knowledge-context module](https://github.com/afel6/aegismed-4m/blob/main/src/atlaskv/context.py) builds a separate permitted graph for each clinic, using public `SHARED` triples and that clinic's own triples. Entity linking uses complete names from triple subjects and objects. Text is normalized for accents and letter case, including Turkish variants of the letter I. At each position in the question, the matcher prefers the longest matching name. A single-token name written entirely in capitals requires matching case, reducing accidental matches between gene symbols and ordinary words.
 
 The module collects a bounded neighborhood around matched entities. Traversal treats adjacency as undirected, while retained triples preserve their original subject, predicate, and object. A deterministic ranking favors nearby facts, directly named endpoints, predicate words overlapping the question, and less common entities; file order breaks remaining ties. It keeps the highest-ranked subset under `top_k`. A readmission-risk triple may then be appended separately, provided it belongs to the requesting clinic.
 
-The [supervisor](../../../src/pipeline/supervisor.py) passes the serialized facts to the answer prompt and exposes the selected records as `triples_used`. The [prompt builder](../../../src/pipeline/prompt.py) applies a shared input-size budget, so selection alone does not prove that every listed record influenced the generated answer.
+The [supervisor](https://github.com/afel6/aegismed-4m/blob/main/src/pipeline/supervisor.py) passes the serialized facts to the answer prompt and exposes the selected records as `triples_used`. The [prompt builder](https://github.com/afel6/aegismed-4m/blob/main/src/pipeline/prompt.py) applies a shared input-size budget, so selection alone does not prove that every listed record influenced the generated answer.
 
-This is an **AtlasKV-inspired** pruned-context path. It places readable triples in the prompt and does not implement the original paper's trained knowledge-graph attention components or inject a knowledge-graph key-value cache. The original AtlasKV method is discussed separately in Section 2b.
+This is an **AtlasKV-inspired** pruned-context path. It places readable triples in the prompt and does not implement the original paper's trained knowledge-graph attention components or inject a knowledge-graph key-value cache. The original AtlasKV method is discussed separately in Section 2B.
 
 ## Recorded graph distribution
 

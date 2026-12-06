@@ -113,7 +113,7 @@ Each clinic has its own set of internal protocol documents (`A-PROT-01`, `A-PROT
 clinic by default. `Clinic_A`'s protocols reflect a hospital setting (sepsis, inpatient hyperglycaemia, pneumonia,
 discharge planning, anaemia work-up, contrast use), while `Clinic_B`'s reflect a research clinic (heart-failure
 titration, kidney-disease follow-up, COPD action plans, research monitoring and consent). No protocol text appears in
-both clinics. These documents are the clinic part of the corpus for the retrieval evaluation (Section 5.2).
+both clinics. These documents are the clinic part of the corpus for the retrieval evaluation (Section 5.2). The protocol texts are synthetic, written for this project by the generator in `src/data/load_ehr_data.py`; the clinic names are labels only, and no data comes from either institution.
 
 ## 5.1.4 Shared literature: PubMedQA
 
