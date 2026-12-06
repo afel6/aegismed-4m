@@ -58,11 +58,14 @@ header[data-testid="stHeader"] { background: transparent; }
 
 [data-baseweb="tab-list"] { gap: 0.5rem; }
 .stApp [data-testid="stTab"] p { font-size: 1.02rem; font-weight: 600; }
-/* Streamlit draws labels, options, buttons, badges and inline code smaller; all text here stays 16px+. */
+/* Streamlit draws labels, options, buttons, badges and inline code smaller; this text stays 16px+. */
 .stApp [data-testid="stWidgetLabel"] p, .stApp [data-testid="stRadioOption"] p, .stApp button p,
-.stApp summary p, .stApp [data-testid="stMarkdownContainer"] p > span,
-.stApp [data-testid="stMarkdownContainer"] code,
-.stApp [data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0.95rem; }
+.stApp summary p, .stApp [data-testid="stMarkdownContainer"] code, .stApp input, .stApp textarea,
+.stApp [data-testid="stFileUploaderDropzoneInstructions"] span, .stApp [data-testid="stFileChip"] div,
+.stApp [data-testid="stMetricLabel"] p, .stApp [data-testid="stTable"] :is(th, td) { font-size: 0.95rem; }
+/* The clinic list and the help tips open outside the app container. */
+[role="listbox"] [role="option"], [role="listbox"] [role="option"] div,
+[data-testid="stTooltipContent"] p { font-size: 0.95rem; }
 /* A badge sets its size inline, so only !important reaches it. */
 .stApp .stMarkdownBadge { font-size: 0.95rem !important; }
 

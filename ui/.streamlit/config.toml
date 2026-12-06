@@ -17,6 +17,7 @@ baseRadius = "0.6rem"
 metricValueFontSize = "1.6rem"
 buttonRadius = "full"
 codeBackgroundColor = "#F3F7F7"
+codeFontSize = "0.95rem"
 dataframeHeaderBackgroundColor = "#EEF6F5"
 # Darker alert text than the defaults, for AA contrast on the pale alert backgrounds.
 yellowTextColor = "#6B4700"

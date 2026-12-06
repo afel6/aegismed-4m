@@ -100,7 +100,7 @@ def render_lab_result(result: LabExtractionResult) -> None:
     else:
         st.markdown(f"**All {total} results are inside the reference range**")
     styled = lab_table(result).style.map(flag_style, subset=[FLAG_COLUMN]).format({"Result": "{:g}"})
-    st.dataframe(styled, hide_index=True)
+    st.table(styled, hide_index=True)  # a static table: five rows, every value readable at once
 
 
 def lab_table(result: LabExtractionResult) -> pd.DataFrame:

@@ -18,12 +18,17 @@ INSIGHT_EXAMPLES = (
     "What are the five most common diagnoses?",
     "What is the average length of stay by diagnosis?",
 )
+CHART_FONT_PX = 16  # chart text keeps the page's 16px minimum
+CHART_TEXT_COLOR = "#46585C"  # the page's secondary text colour, AA contrast on white
+CHART_TEXT = {"labelFontSize": CHART_FONT_PX, "titleFontSize": CHART_FONT_PX, "labelColor": CHART_TEXT_COLOR}
+CHART_CONFIG = {"axis": CHART_TEXT, "legend": CHART_TEXT}
 PIE_SPEC = {
     "mark": {"type": "arc", "tooltip": True},
     "encoding": {
         "theta": {"field": "value", "type": "quantitative"},
         "color": {"field": "label", "type": "nominal", "sort": None},
     },
+    "config": CHART_CONFIG,
 }
 
 
@@ -48,7 +53,24 @@ def bar_spec(series: int) -> dict[str, Any]:
             "color": {"field": "series", "type": "nominal", "title": None},
             "yOffset": {"field": "series"},
         }
-    return {"mark": {"type": "bar", "tooltip": True}, "height": {"step": BAR_STEP_PX}, "encoding": encoding}
+    return {
+        "mark": {"type": "bar", "tooltip": True},
+        "height": {"step": BAR_STEP_PX},
+        "encoding": encoding,
+        "config": CHART_CONFIG,
+    }
+
+
+def line_spec(series: int) -> dict[str, Any]:
+    """One line over the labels in the reply's order; a colour and a legend per series only for 2+ series."""
+    encoding: dict[str, Any] = {
+        "x": {"field": "label", "type": "ordinal", "sort": None, "title": None},
+        "y": {"field": "value", "type": "quantitative", "title": None},
+    }
+    if series > 1:
+        encoding["color"] = {"field": "series", "type": "nominal", "title": None}
+    mark = {"type": "line", "point": True, "tooltip": True}
+    return {"mark": mark, "encoding": encoding, "config": CHART_CONFIG}
 
 
 def long_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -111,7 +133,7 @@ def render_sql_result(result: SQLChartResponse) -> None:
     if frame is not None and result.chart_type == "bar":
         st.vega_lite_chart(long_frame(frame), bar_spec(len(frame.columns)))
     elif frame is not None and result.chart_type == "line":
-        st.line_chart(frame)
+        st.vega_lite_chart(long_frame(frame), line_spec(len(frame.columns)))
     elif frame is not None and result.chart_type == "pie":
         st.vega_lite_chart(pd.DataFrame({"label": frame.index, "value": frame.iloc[:, 0]}), PIE_SPEC)
     if not result.rows:
@@ -126,8 +148,7 @@ def render_sql_result(result: SQLChartResponse) -> None:
 
 
 def chart_frame(result: SQLChartResponse) -> pd.DataFrame | None:
-    """The chart's data, one column per dataset, indexed by label; None when there is nothing to chart. The
-    index has no name, so a dataset may carry any label: Streamlit names an unnamed index on its own."""
+    """The chart's data, one column per dataset, indexed by label; None when there is nothing to chart."""
     if result.chart_type == "table" or not result.labels or not result.datasets:
         return None
     if any(len(dataset.data) != len(result.labels) for dataset in result.datasets):

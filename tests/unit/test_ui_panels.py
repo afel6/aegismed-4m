@@ -23,7 +23,7 @@ def _read_report(app, tenant="Clinic_A", name="report.png", data=PNG_BYTES):
 
 
 def _result_table(app):
-    frames = [getattr(table.value, "data", table.value) for table in app.dataframe]
+    frames = [getattr(table.value, "data", table.value) for table in app.table]
     (table,) = [frame for frame in frames if "Flag" in frame.columns]
     return table
 
@@ -90,7 +90,7 @@ def test_lab_result_of_the_other_clinic_is_refused():
     _read_report(app)
 
     assert [error.value for error in app.error] == [OTHER_CLINIC_LINE]
-    assert len(app.dataframe) == 0
+    assert len(app.table) == 0
 
 
 # ---- Clinic insights ---------------------------------------------------------------------------------------
