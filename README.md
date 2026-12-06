@@ -44,7 +44,7 @@ is synthetic.
 ## Architecture
 
 ```
-Streamlit UI (tenant switcher, mode toggle, status bar)
+Streamlit UI (clinic switcher, mode toggle, chat per clinic with live pipeline steps, lab and insights tabs)
       │  HTTP + SSE, header X-Tenant-ID
 FastAPI gateway ── middleware: tenant check (400/403), trace_id, PII redactor before any cloud call
       │

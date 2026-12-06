@@ -1,0 +1,32 @@
+# The look of the AegisMed UI. Streamlit reads this file because it sits beside the app's main script, so it
+# applies to `streamlit run ui/app.py` from any folder, the Docker image included.
+# Fonts are Streamlit's bundled ones: the page asks no third-party server for anything.
+
+[theme]
+base = "light"
+primaryColor = "#0B7A75"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF6F5"
+textColor = "#15292E"
+linkColor = "#0B6B66"
+borderColor = "#CFE0DE"
+showWidgetBorder = true
+font = "sans-serif"
+baseFontSize = 17
+baseRadius = "0.6rem"
+metricValueFontSize = "1.6rem"
+buttonRadius = "full"
+codeBackgroundColor = "#F3F7F7"
+codeFontSize = "0.95rem"
+dataframeHeaderBackgroundColor = "#EEF6F5"
+# Darker alert text than the defaults, for AA contrast on the pale alert backgrounds.
+yellowTextColor = "#6B4700"
+redTextColor = "#9B1C1C"
+chartCategoricalColors = ["#0B7A75", "#2D4E9E", "#A4520E", "#6B4FA0", "#3E7C3A", "#B42318"]
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+# The gateway's limit for a lab-report image, in megabytes; the uploader says so and refuses bigger files.
+maxUploadSize = 5
