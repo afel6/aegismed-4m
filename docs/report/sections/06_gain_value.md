@@ -5,7 +5,7 @@
 This section states what AegisMed gains over the simpler alternative for each measured part, and what each
 mode costs to run. Every gain is a formula over two measured results. The RAGAS gains are computed by
 `eval/run_gain_value.py` and stored in
-[`eval/results/gain_value.json`](../../../eval/results/gain_value.json); no result below is computed by hand.
+[`eval/results/gain_value.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/gain_value.json); no result below is computed by hand.
 
 ## 6.1 Answer quality: tenant-filtered retrieval against vanilla RAG
 
@@ -21,8 +21,8 @@ For each of the three RAGAS scores, the gain is the relative change of AegisMed 
 
 `relative change = (AegisMed − Vanilla) / Vanilla`
 
-The inputs are the scores in [`eval/results/ragas_vanilla.json`](../../../eval/results/ragas_vanilla.json) and
-[`eval/results/ragas_aegismed.json`](../../../eval/results/ragas_aegismed.json); the result is the key
+The inputs are the scores in [`eval/results/ragas_vanilla.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/ragas_vanilla.json) and
+[`eval/results/ragas_aegismed.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/ragas_aegismed.json); the result is the key
 `ragas_<metric>_relative_change` of `gain_value.json`. The table gives the scores rounded half up to three
 decimals, as Section 5.2 does; the relative change is computed from the unrounded scores and rounded the
 same way, to three decimal places.
@@ -40,8 +40,8 @@ differences, and on one run over a small question set none of them is shown to b
 **Passages from the other clinic.** The same files also count, over all questions, the retrieved passages that
 belong to the other clinic (key `other_clinic_passages`, written by the retrieval-only `--leaks-only` option of
 `eval/run_ragas.py`). Vanilla RAG retrieved 4 such passages
-([`ragas_vanilla.json`](../../../eval/results/ragas_vanilla.json)); AegisMed retrieval retrieved 0
-([`ragas_aegismed.json`](../../../eval/results/ragas_aegismed.json)). This count measures the property the tenant
+([`ragas_vanilla.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/ragas_vanilla.json)); AegisMed retrieval retrieved 0
+([`ragas_aegismed.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/ragas_aegismed.json)). This count measures the property the tenant
 filter exists for, that one clinic's data never reaches the other clinic's answers; the three RAGAS scores do
 not. The count is reported as measured: `eval/run_gain_value.py` computes relative changes for the three RAGAS
 scores only, so `gain_value.json` holds none for it. Section 6.2 gives the attack results for the same property.
@@ -49,13 +49,13 @@ scores only, so `gain_value.json` holds none for it. Section 6.2 gives the attac
 ## 6.2 Results the gain rests on
 
 **Tenant isolation.** Every attack case of `tests/acceptance/attack_cases.yaml` passed in the run recorded in
-[`eval/results/security_junit.xml`](../../../eval/results/security_junit.xml): no test failed, errored or was
+[`eval/results/security_junit.xml`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/security_junit.xml): no test failed, errored or was
 skipped. `docs/security_audit.md` lists each attack with its result, and Section 7 states the limits of that run
 (an in-memory Qdrant and the repo's `HashEmbedder`).
 
 **Readmission model against its flat-feature baseline.** The graph model brings no gain on this data. On the same
-patient split ([`readmission_flat.json`](../../../eval/results/readmission_flat.json),
-[`rdl_graph.json`](../../../eval/results/rdl_graph.json), Section 5.6):
+patient split ([`readmission_flat.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/readmission_flat.json),
+[`rdl_graph.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/rdl_graph.json), Section 5.6):
 
 | Clinic | Flat AUROC | Graph AUROC | Flat F1 | Graph F1 | All-positive F1 |
 |---|---:|---:|---:|---:|---:|
@@ -79,7 +79,7 @@ correctly, so the faster `OCR_LLM` path cost no accuracy on these images. No res
 
 **SQL execution accuracy.** In `CLOUD_NIM` mode the model's query returned the same rows as the gold query for
 every question of the set: execution accuracy 1.0 over 20 questions
-([`sql_accuracy.json`](../../../eval/results/sql_accuracy.json), Section 5.5). No simpler text-to-SQL path was
+([`sql_accuracy.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/sql_accuracy.json), Section 5.5). No simpler text-to-SQL path was
 measured against it, so this is a result the gain rests on, not a gain: the guard refused none of the model's
 queries, so its checks cost no accuracy on this set.
 

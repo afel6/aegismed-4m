@@ -1,11 +1,11 @@
-# Section 7 — Limitations and failure case
+# Section 7 — Limitations and Future Work
 
 <!-- Owner: M1. Every measured number comes from a file in eval/results/; none is typed by hand. -->
 
 Each limit below is stated from the code on `main`. The measured results are in `eval/results/` and are
 reported in Section 5; this section adds no measured number. Configuration constants are named with the file
 that sets them, without their values, and the failure case below names the unit tests that hold its example
-inputs.
+inputs. Section 7.3 lists the future work that follows from these limits.
 
 ## 7.1 Limitations
 
@@ -125,3 +125,27 @@ redacted on its way out, though: a reply that quotes the series shows `[PHONE]` 
 **What would fix it.** A redactor that treats a digit run as a phone number only after reading the words
 around it (a phone label versus a lab test name), or that sends lab values as structured fields instead of
 free text. Neither is built.
+
+## 7.3 Future work
+
+Each item below removes one limit of Section 7.1 or the failure case of Section 7.2. None of them is built.
+
+- **Authentication.** A login that ties each user to one clinic, so that the tenant no longer comes from a header
+  anyone can set, and a mode fixed on the server, so that `X-Mode` cannot send an air-gapped server's request to
+  the cloud.
+- **Measure the air-gapped mode.** Run the benchmarks of Section 5 with `MODE=AIRGAPPED_LOCAL` and the Ollama
+  model, and commit the result files, so that the local model's answer quality and latency are measured, not
+  assumed.
+- **Measure whole requests.** A benchmark that sends questions through the gateway and the whole supervisor with a
+  real model, and records each answer and its latency, in both modes.
+- **Commit the audit run on the real stack.** Write the result file of CI's security step, which runs the attack
+  tests with the Qdrant server and the real embedder, next to the in-memory run in `eval/results/`.
+- **A redactor that reads context.** Treat a digit run as a phone number only when the words around it say so,
+  or send lab values as structured fields instead of free text, so that a lab series reaches the cloud model with
+  its values (Section 7.2).
+- **A vision path for the air-gapped mode.** A local vision model in Ollama, so that `VLM_NIM` has a counterpart
+  without the cloud.
+- **Wider SQL and routing.** A guarded way to write relative dates (such as "the last month") without `INTERVAL`
+  or `CURRENT_DATE`, and a router for analytic questions that is not an English keyword list.
+- **A calibrated readmission score.** Calibrate the graph model's score on held-out admissions, so that `High`
+  stands for a known frequency and not only a rank.

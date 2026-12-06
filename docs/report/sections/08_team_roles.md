@@ -49,18 +49,26 @@ made before pull requests were used.
 ## 8.3 Report sections M1 re-landed, wrote as fallback or edited
 
 The report sections were due on Saturday 5 December at noon. After that deadline M1 finished the sections that were
-not yet on main, as the task cards provide, brought one table up to date and wrote one definition in words:
+not yet on main, as the task cards provide, brought one table up to date, wrote one definition in words, and later
+made the edits that give the report every heading the course brief requires and links that work in the PDF:
 
 | Section | Owner | What M1 did | Pull request |
 |---------|-------|-------------|--------------|
-| Section 2 (Literature review: RAG and its evaluation) and Section 5.2 (RAGAS evaluation) | M3 | **Re-landed** M3's text from M3's open pull request ([m3-report](https://github.com/afel6/aegismed-4m/pull/62)), with two small fixes: the Section 5.2 references heading and the wording of the retry count | [core-fallback-rag-report](https://github.com/afel6/aegismed-4m/pull/74) |
+| Section 2A (Literature review: RAG and its evaluation) and Section 5.2 (RAGAS evaluation) | M3 | **Re-landed** M3's text from M3's open pull request ([m3-report](https://github.com/afel6/aegismed-4m/pull/62)), with two small fixes: the Section 5.2 references heading and the wording of the retry count | [core-fallback-rag-report](https://github.com/afel6/aegismed-4m/pull/74) |
 | Section 5.5 (Natural-language SQL) | M6 | **Wrote it as fallback** (M6 opened no report pull request) | [core-fallback-sql-report](https://github.com/afel6/aegismed-4m/pull/75) |
 | Section 6 (Gain and value) | M6 | **Wrote it as fallback** | [core-fallback-gain-value](https://github.com/afel6/aegismed-4m/pull/76) |
 | Section 3.3 (Results of the measured alternatives: the RAGAS table) | M4 | **Edited**: replaced the scores of the RAGAS run that M3's rerun ([m3-ragas](https://github.com/afel6/aegismed-4m/pull/53)) replaced with the scores of the current result files, as Section 5.2 gives them, and said the run now covers the clinic-protocol questions and counts the other clinic's passages | [core-report-section3](https://github.com/afel6/aegismed-4m/pull/81) |
 | Section 5.6 (Readmission baseline and graph model) | M8 | **Edited**: wrote the readmission window in the first sentence in words ("thirty-day"), as the report's number rules ask for a definition, and wrote the long decimals of the results table to three decimal places so the table fits the printed page | [core-report-readmission-word](https://github.com/afel6/aegismed-4m/pull/84); [core-report-round-decimals](https://github.com/afel6/aegismed-4m/pull/88) |
+| Section 2A (Literature review: RAG and its evaluation) | M3 | **Edited**: numbered the heading "Section 2A", so the two literature parts no longer share one number | [core-report-gaps](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+head%3Acore-report-gaps) |
+| Section 2B (Literature review: relational deep learning and AtlasKV) and Section 5.4 (Knowledge graph and context evaluation) | M5 | **Edited**: numbered the heading "Section 2B" and changed the reference to it in Section 5.4; replaced the links to repository files, which do not work in the PDF, with links to the same files on GitHub | [core-report-gaps](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+head%3Acore-report-gaps) |
+| Section 3 (Alternative methods) and Section 5.3 (Vision) | M4 | **Edited**: added Section 3.1.1, which weighs a commercial API against the open-weight models and justifies the choice; gave the Section 3.1 table one column per criterion and named the local model; said in Section 3.4 that only `CLOUD_NIM` has been measured; linked the result file of Section 5.3 on GitHub | [core-report-gaps](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+head%3Acore-report-gaps) |
+| Section 5.1 (Data) | M2 | **Edited**: added one sentence saying that the protocol texts are synthetic and the clinic names are labels only | [core-report-gaps](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+head%3Acore-report-gaps) |
+| Section 5.5 (Natural-language SQL) and Section 6 (Gain and value) | M6 | **Edited**: replaced the links to repository files with links to the same files on GitHub | [core-report-gaps](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+head%3Acore-report-gaps) |
+| Section 5.6 (Readmission baseline and graph model) | M8 | **Edited**: replaced the links to the result files with links to the same files on GitHub | [core-report-gaps](https://github.com/afel6/aegismed-4m/pulls?q=is%3Apr+head%3Acore-report-gaps) |
 
 M1 also added this Section 8.3 and the new rows of Section 9.2 to M7's Sections 8 and 9, and named Section 5.2 in two
-references of Section 9.1, and wrote the interface redesign into the UI row of the component table. Every other section is its owner's own text. The re-landed, fallback and edited work is also
+references of Section 9.1, and wrote the interface redesign into the UI row of the component table. On core-report-gaps M1 also changed the
+tags of the Section 9.1 references to match the renamed headings (Section 2A and Section 2B). Every other section is its owner's own text. The re-landed, fallback and edited work is also
 recorded in the owner's AI usage file, with the member written as "re-landed by M1", "built by M1" or "edited by M1".
 
 The tools each member used to build their part, and how they checked the output, are in the AI usage table of

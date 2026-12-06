@@ -1,4 +1,4 @@
-# Section 2 — Literature review: relational deep learning and AtlasKV
+# Section 2B — Literature review: relational deep learning and AtlasKV
 
 ## Learning from linked clinical tables
 
@@ -23,7 +23,7 @@ addresses redundant aggregation and information mixing around many-to-many relat
 architectural reference for clinical tables; a generic heterogeneous GNN should only be described as
 RelGNN-inspired unless it implements those defining mechanisms.
 
-In the [AegisMed-4M design](../../superpowers/specs/2026-11-30-aegismed-4m-design.md), these ideas support
+In the [AegisMed-4M design](https://github.com/afel6/aegismed-4m/blob/main/docs/superpowers/specs/2026-11-30-aegismed-4m-design.md), these ideas support
 the readmission predictor. A relational model can learn through links between records, while the
 flat-feature baseline receives an aggregated table. Their comparison should use the same prediction
 target, eligible records, and information cutoff. M5's contribution is separate: it prepares public
@@ -42,7 +42,7 @@ paper therefore describes knowledge integration inside the model's attention, ra
 retrieved triples to a prompt.
 
 AegisMed-4M uses the name **AtlasKV-inspired** for its implemented
-[context-selection path](../../../src/atlaskv/context.py). It matches complete normalized entity names
+[context-selection path](https://github.com/afel6/aegismed-4m/blob/main/src/atlaskv/context.py). It matches complete normalized entity names
 in the question, collects a bounded-hop neighborhood, keeps a top-ranked subset with a deterministic
 heuristic, and serializes those triples into the prompt. A readmission-risk triple can be appended if it
 belongs to the requesting clinic. This implements selective graph context through text. It does not

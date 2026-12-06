@@ -9,6 +9,8 @@ Start everything with one command (Docker, and a `.env` copied from `.env.exampl
 docker compose up
 ```
 
+The default mode is `AIRGAPPED_LOCAL`, which needs Ollama on the host: install Ollama and run `ollama pull qwen2.5:3b` before `docker compose up`. Or set `MODE=CLOUD_NIM` and your NVIDIA NIM key (`NVIDIA_NIM_API_KEY`) in `.env`.
+
 Tests, with the Python 3.12 venv from [Setup](#setup) active (no Docker or network needed):
 
 ```bash

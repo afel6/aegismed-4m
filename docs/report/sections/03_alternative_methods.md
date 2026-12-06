@@ -13,11 +13,11 @@ reading a lab report (Section 5.3).
 The first choice was where the models run, because it decides cost, privacy and what can be measured. The team
 weighed three approaches (design spec, section 6).
 
-| Approach | How it works | Trade-off | Decision |
-|---|---|---|---|
-| **Hybrid** | NVIDIA NIM in the cloud for chat and vision (`CLOUD_NIM`); Ollama with a small 4-bit model on the laptop for air-gapped use (`AIRGAPPED_LOCAL`) | Needs a NIM key, and every claim stays real and measurable in both modes | **Chosen** |
-| All local | Every model runs in Ollama on the laptop's GTX 1650 (4 GB) | A real air gap, but weaker answers, slow vision on 4 GB and no useful VRAM result | Not chosen |
-| All cloud | Every model call goes to NIM | Simplest, but no Cloud/Air-gapped switch, every query costs cloud calls, and no VRAM result | Not chosen |
+| Approach | How it works | Quality | Latency | Cost | Privacy | Implementation effort | Decision |
+|---|---|---|---|---|---|---|---|
+| **Hybrid** | NVIDIA NIM in the cloud for chat and vision (`CLOUD_NIM`); Ollama with `qwen2.5:3b` on the laptop for air-gapped use (`AIRGAPPED_LOCAL`) | The large cloud model in `CLOUD_NIM`, a small local model in `AIRGAPPED_LOCAL` | Measured in `CLOUD_NIM` (Section 3.3); `AIRGAPPED_LOCAL` not measured | Cloud calls only in `CLOUD_NIM` | Redacted prompts leave the machine only in `CLOUD_NIM` | Two servers behind one client; needs a NIM key | **Chosen** |
+| All local | Every model runs in Ollama on the laptop's GTX 1650 (4 GB) | Weaker answers, and no useful VRAM result | Slow vision on 4 GB | No cloud calls | A real air gap | One server, but vision must run on the laptop | Not chosen |
+| All cloud | Every model call goes to NIM | The large cloud model for every call, but no VRAM result | As `CLOUD_NIM` | Every query costs cloud calls | Every prompt leaves the machine; no air-gapped mode | Simplest: one server, no mode switch | Not chosen |
 
 One OpenAI-compatible client serves both modes, so the switch is a change of server address
 (`src/core/llm_router.py`). The cloud models changed during the project: NVIDIA retired the first two
@@ -28,6 +28,29 @@ OpenAI-compatible, that was a change of model name in the settings, not of code.
 The hybrid choice has one gap that matters for this report: Ollama has no vision model
 in this project, so in `AIRGAPPED_LOCAL` mode a lab report can be read only by OCR and the chat model
 (Section 7).
+
+### 3.1.1 Model choice: commercial API or open-weight model
+
+Within the hybrid deployment, the team weighed a commercial API against open-weight models for the language
+model. Only measured values appear in the table; where nothing was measured, the cell says so. Section 4.1.1
+gives each model's provider, precision and where it runs.
+
+| Option | Quality | Latency | Cost | Privacy | Implementation effort | Decision |
+|---|---|---|---|---|---|---|
+| Commercial API: OpenAI, Anthropic Claude or Google Gemini (closed weights) | Not measured in this project | Not measured in this project | Billed per token and paid by the team; the design allows free compute only (design spec, section 5) | Every prompt, redacted, and every lab image goes to the provider; with closed weights the same model cannot run inside the clinic | Low for an OpenAI-compatible endpoint (a server address, key and model name in the settings); a provider with its own API needs a new client | Not chosen |
+| NVIDIA NIM: `nvidia/nemotron-3.5-super-vl-120b-a12b`, an open-weight model on NVIDIA's hosted API (`CLOUD_NIM`) | Measured: every field of the 10 lab reports read correctly by both methods (1.0); RAGAS faithfulness 0.961 and answer relevancy 0.833 as the answer model; SQL execution accuracy 1.0 (Section 3.3, Section 5.2, Section 5.5) | Measured means: 16,980.0 ms per lab report from the image (`VLM_NIM`), 3,047.1 ms from OCR text (`OCR_LLM`), 1,054.8 ms per knowledge-graph question with pruned context (Section 5.4) | NIM's free developer credits, the design's only cloud budget (design spec, section 5); no price per call was measured | Prompts leave the machine after `RedactingLLM` redacts them; a lab image goes as it is (`VLM_NIM`) | Low: the same OpenAI-compatible client as Ollama; a model change is a new name in the settings | **Chosen** |
+| Ollama: `qwen2.5:3b`, an open-weight model in its default Q4_K_M quantization, on the laptop (`AIRGAPPED_LOCAL`) | Not measured: no result file records an `AIRGAPPED_LOCAL` run (Section 7.1) | Not measured (Section 7.1) | No per-call cost; runs on the team's own laptop | Nothing leaves the machine: the router refuses an Ollama address that is not local (Section 4.3) | Low: the same client, after `ollama pull qwen2.5:3b` on the host; no vision model, so lab reports use `OCR_LLM` only | **Chosen** |
+
+**Why open-weight models.** Privacy decides first. A clinic's data must be able to stay on the clinic's own
+machine, which needs a model the clinic can run itself, and a closed commercial model cannot run there. For the
+cloud mode, NVIDIA NIM gives a large open-weight model that also reads images, on free developer credits, through
+the same OpenAI-compatible client as Ollama, so one router serves both modes (`src/core/llm_router.py`). On the
+team's tests it read every lab-report field correctly and answered every SQL question with the right rows
+(Section 3.3, Section 5.5). Its weights are open, so a clinic could later host the same model itself instead of
+calling NVIDIA's API. For the air-gapped mode, `qwen2.5:3b` in Q4_K_M is a small model chosen to fit the laptop's
+GPU (design spec, section 6); its quality and latency are not measured yet (Section 7.3). The commercial APIs were
+not measured: they cost money per token, send every prompt to a third party, and offer no way to run the same
+model air-gapped.
 
 ## 3.2 Alternatives table
 
@@ -85,8 +108,8 @@ Both methods read every field of the 10 reports correctly, and the OCR path was 
 ## 3.4 Why each choice was made
 
 - **Hybrid deployment** keeps both modes real. The air-gapped mode is what a clinic without a cloud contract would
-  run, and the cloud mode gives the larger models. It is also the only approach of the three that lets the team
-  measure latency in both modes.
+  run, and the cloud mode gives the larger models. It is also the only approach of the three in which latency can
+  be measured in both modes; so far only `CLOUD_NIM` has been measured (Section 7.1).
 - **Tenant-filtered retrieval** follows from the project's first rule: one clinic's data never reaches the other
   clinic's answers. Vanilla RAG is kept only as the measured baseline that shows what the filter changes.
 - **The graph model** was chosen because readmission depends on how a patient's admissions, labs and prescriptions

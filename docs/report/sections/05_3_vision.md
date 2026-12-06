@@ -6,7 +6,7 @@ The lab-report parser (`src/vision/vision_parser.py`) reads one scanned lab repo
 validated `LabExtractionResult`: the patient id, the report date, and five biomarkers (Hemoglobin, WBC, Glucose,
 Creatinine, HbA1c), each flagged LOW, NORMAL or HIGH. This section measures its two reading methods on 10 lab
 reports whose correct values are known. Every measured number here comes from
-[`eval/results/vision_accuracy.json`](../../../eval/results/vision_accuracy.json).
+[`eval/results/vision_accuracy.json`](https://github.com/afel6/aegismed-4m/blob/main/eval/results/vision_accuracy.json).
 
 ## 5.3.1 Setup
 
