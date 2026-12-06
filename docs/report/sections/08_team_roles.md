@@ -43,7 +43,7 @@ made before pull requests were used.
 | Knowledge-graph triple builder (Hetionet subset) | M5 | M5 | [m5-hetionet](https://github.com/afel6/aegismed-4m/pull/26) |
 | Questions to SQL, charts and SQL accuracy question set | M6 | M6 | [m6-sql](https://github.com/afel6/aegismed-4m/pull/39) |
 | SQL accuracy result | M6 | **M1, in place of M6**: ran M6's script on M6's question set; the result landed after the deadline | [core-fallback-sql-results](https://github.com/afel6/aegismed-4m/pull/72) |
-| Streamlit UI, API client and tenant-isolation attack tests; the security audit from a run of those tests | M7 | M7 | [m7-ui](https://github.com/afel6/aegismed-4m/pull/19); [m7-audit](https://github.com/afel6/aegismed-4m/pull/58) |
+| Streamlit UI, API client and tenant-isolation attack tests; the security audit from a run of those tests | M7 | M7; **M1 redesigned the interface for doctors** after the report deadline (the API client and the attack tests unchanged) | [m7-ui](https://github.com/afel6/aegismed-4m/pull/19); [m7-audit](https://github.com/afel6/aegismed-4m/pull/58); [core-ui-doctor](https://github.com/afel6/aegismed-4m/pull/89) |
 | Flat-feature readmission baseline, benchmark runner and their results | M8 | **M1, in place of M8** | [core-m8-fallback](https://github.com/afel6/aegismed-4m/pull/50); [core-results](https://github.com/afel6/aegismed-4m/pull/51) |
 
 ## 8.3 Report sections M1 re-landed, wrote as fallback or edited
@@ -60,7 +60,7 @@ not yet on main, as the task cards provide, brought one table up to date and wro
 | Section 5.6 (Readmission baseline and graph model) | M8 | **Edited**: wrote the readmission window in the first sentence in words ("thirty-day"), as the report's number rules ask for a definition, and wrote the long decimals of the results table to three decimal places so the table fits the printed page | [core-report-readmission-word](https://github.com/afel6/aegismed-4m/pull/84); [core-report-round-decimals](https://github.com/afel6/aegismed-4m/pull/88) |
 
 M1 also added this Section 8.3 and the new rows of Section 9.2 to M7's Sections 8 and 9, and named Section 5.2 in two
-references of Section 9.1. Every other section is its owner's own text. The re-landed, fallback and edited work is also
+references of Section 9.1, and wrote the interface redesign into the UI row of the component table. Every other section is its owner's own text. The re-landed, fallback and edited work is also
 recorded in the owner's AI usage file, with the member written as "re-landed by M1", "built by M1" or "edited by M1".
 
 The tools each member used to build their part, and how they checked the output, are in the AI usage table of
