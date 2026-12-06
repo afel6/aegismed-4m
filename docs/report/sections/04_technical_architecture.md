@@ -14,10 +14,18 @@ The language model is `nvidia/nemotron-3.5-super-vl-120b-a12b` on NVIDIA NIM in 
 This section describes the code on `main`, where every member's code part is merged. Configuration constants
 are named with the file that sets them; their values are in that file, not repeated here.
 
-## 4.1 Architecture diagram
+## 4.1 Architecture diagrams
+
+The architecture is drawn in three figures, so that every label stays readable in print. Each frame is a place
+where code runs: the clinician's browser, a Docker container (`ui`, `api`, `postgres`, `qdrant` and the one-shot
+`bootstrap`, all in `docker-compose.yml`), a Docker volume, the host machine outside Docker, where Ollama runs,
+NVIDIA's cloud, and the sites the first run downloads from. Every part inside the `api` container runs on the CPU.
+
+#### Figure A — The question path (`/api/query`)
 
 ```mermaid
 flowchart TD
+    %%{init: {"flowchart": {"nodeSpacing": 15, "rankSpacing": 24, "padding": 6, "wrappingWidth": 180}}}%%
     subgraph BR["Browser"]
         USER["Clinician"]
     end
@@ -29,13 +37,10 @@ flowchart TD
         SUP["LangGraph supervisor: TENANT_VERIFIED"]
         GNN["RDL_RISK: readmission GNN, PyTorch FP32"]
         KV["ATLASKV: knowledge triples as prompt text"]
-        RAG["RAG: tenant-filtered search"]
-        EMB["Embedder bge-small-en-v1.5, ONNX FP16"]
+        RAG["RAG: tenant-filtered search; embedder bge-small-en-v1.5, ONNX FP16"]
         SQL["SAFE_SQL: text-to-SQL, SQL guard, runner"]
         ANS["PII_GUARDRAIL, ANSWER, output guardrail"]
-        VIS["Lab-report parser"]
-        OCR["RapidOCR PP-OCRv4, ONNX FP32"]
-        LLM["PII redaction and LLM router"]
+        LLM["LLM router; PII redaction of text prompts in CLOUD_NIM"]
     end
     subgraph PGC["postgres container"]
         PG[("Postgres: row-level security")]
@@ -43,14 +48,11 @@ flowchart TD
     subgraph QDC["qdrant container"]
         QD[("Qdrant: one collection, tenant_id")]
     end
-    subgraph BOOTC["bootstrap container, one-shot"]
-        BOOT["Bootstrap: seed, index, triples, train"]
-    end
     subgraph HOST["Host machine, outside Docker"]
         OLL["Ollama: qwen2.5:3b, open-weight, Q4_K_M"]
     end
-    subgraph CLOUD["NVIDIA NIM cloud API, precision not published"]
-        NIM["nemotron-3.5-super-vl-120b-a12b, open-weight"]
+    subgraph CLOUD["NVIDIA NIM cloud API"]
+        NIM["nemotron-3.5-super-vl-120b-a12b, open-weight, precision not published"]
     end
 
     USER --> UI
@@ -64,31 +66,111 @@ flowchart TD
     RAG -->|"other questions"| ANS
     SQL --> ANS
     ANS -->|"answer prompt"| LLM
-    RAG --> EMB
     RAG --> QD
     GNN -->|"tenant rows"| PG
-    ANS -->|"own patients' names"| PG
-    GW -->|"/api/sql"| SQL
-    SQL -->|"question"| LLM
     SQL -->|"guarded SELECT"| PG
-    GW -->|"/api/lab-report"| VIS
-    VIS -->|"VLM_NIM: image"| LLM
-    VIS -->|"OCR_LLM"| OCR
-    OCR -->|"text"| LLM
+    ANS -->|"own patients' names"| PG
     LLM -->|"CLOUD_NIM"| NIM
-    LLM -->|"AIRGAPPED_LOCAL, chat only"| OLL
-    BOOT -->|"seed"| PG
-    BOOT -->|"index"| QD
+    LLM -->|"AIRGAPPED_LOCAL"| OLL
 ```
 
-Each frame is a place where code runs: the clinician's browser, a Docker container (`ui`, `api`, `postgres`,
-`qdrant` and the one-shot `bootstrap`, all in `docker-compose.yml`), the host machine outside Docker, where
-Ollama runs, and NVIDIA's cloud. Every part inside the `api` container runs on the CPU. The `/api/query` path
-runs the supervisor's steps in order; `RDL_RISK` runs only for a question about one patient, and `SAFE_SQL`
-only for an analytic question. `/api/sql` calls the same text-to-SQL part directly, and `/api/lab-report` reads a
-lab image with the vision model (`VLM_NIM`) or with RapidOCR and the chat model (`OCR_LLM`). Every model call
-goes through the PII redaction wrapper and the LLM router. Bootstrap also writes the triples file that
-`ATLASKV` reads and one readmission model file per clinic. Section 4.2 names the file of each part.
+The `/api/query` path runs the supervisor's steps in order; `RDL_RISK` runs only for a question about one patient,
+and `SAFE_SQL` only for an analytic question. Retrieval embeds the question with `bge-small-en-v1.5` inside the
+`api` container and searches Qdrant with the clinic's filter. Every model call goes through the LLM router, which
+redacts the text of each prompt in `CLOUD_NIM` mode before it leaves the machine.
+
+#### Figure B — The lab-report and SQL paths (`/api/lab-report`, `/api/sql`)
+
+```mermaid
+flowchart TD
+    %%{init: {"flowchart": {"nodeSpacing": 15, "rankSpacing": 40, "padding": 6, "wrappingWidth": 180}}}%%
+    subgraph UIC["ui container"]
+        UI["Streamlit UI"]
+    end
+    subgraph APIC["api container, CPU only"]
+        GW["FastAPI gateway: tenant header check"]
+        VIS["Lab-report parser"]
+        OCR["RapidOCR PP-OCRv4, ONNX FP32"]
+        SQL["Text-to-SQL, SQL guard, runner"]
+        LLM["LLM router; PII redaction of text prompts in CLOUD_NIM"]
+    end
+    subgraph PGC["postgres container"]
+        PG[("Postgres: row-level security")]
+    end
+    subgraph HOST["Host machine, outside Docker"]
+        OLL["Ollama: qwen2.5:3b, open-weight, Q4_K_M"]
+    end
+    subgraph CLOUD["NVIDIA NIM cloud API"]
+        NIM["nemotron-3.5-super-vl-120b-a12b, open-weight, precision not published"]
+    end
+
+    UI -->|"HTTP + X-Tenant-ID"| GW
+    GW -->|"/api/lab-report"| VIS
+    GW -->|"/api/sql"| SQL
+    VIS -->|"VLM_NIM: image, sent as it is"| LLM
+    VIS -->|"OCR_LLM"| OCR
+    OCR -->|"text"| LLM
+    SQL -->|"question"| LLM
+    SQL -->|"guarded SELECT"| PG
+    LLM -->|"CLOUD_NIM"| NIM
+    LLM -->|"AIRGAPPED_LOCAL, chat only"| OLL
+```
+
+The gateway calls these two parts directly, without the supervisor. `/api/sql` uses the same text-to-SQL part as
+`SAFE_SQL`. `/api/lab-report` reads a lab image with the vision model (`VLM_NIM`), which receives the image as it
+is, or with RapidOCR and the chat model (`OCR_LLM`), which receives the text RapidOCR read. Ollama has no vision
+model, so `AIRGAPPED_LOCAL` serves chat only.
+
+#### Figure C — Bootstrap, data stores and first-run downloads
+
+```mermaid
+flowchart TD
+    %%{init: {"flowchart": {"nodeSpacing": 15, "rankSpacing": 40, "padding": 6, "wrappingWidth": 150}}}%%
+    subgraph EXT["External downloads, first run only"]
+        HF["Hugging Face Hub: PubMedQA, bge-small-en-v1.5"]
+        GH["GitHub: Hetionet v1.0"]
+    end
+    subgraph BOOTC["bootstrap container, one-shot"]
+        BOOT["Bootstrap: seed, index, triples, embedder, train"]
+    end
+    subgraph REPO["Repository and image"]
+        TRI[("data/med_triples.parquet")]
+    end
+    subgraph PGC["postgres container"]
+        PG[("Postgres: row-level security")]
+    end
+    subgraph QDC["qdrant container"]
+        QD[("Qdrant: one collection, tenant_id")]
+    end
+    subgraph VOLC["Docker volumes"]
+        MOD[("models: one readmission model file per clinic")]
+        CACHE[("model_cache: embedder files")]
+    end
+    subgraph APIC["api container, CPU only"]
+        GNN["RDL_RISK"]
+        KV["ATLASKV"]
+        RAG["RAG and its embedder, offline"]
+    end
+
+    HF --> BOOT
+    GH -->|"if the triples file is missing"| BOOT
+    BOOT -->|"seed"| PG
+    BOOT -->|"index"| QD
+    BOOT -->|"triples, if missing"| TRI
+    BOOT -->|"train"| MOD
+    BOOT -->|"embedder"| CACHE
+    TRI --> KV
+    MOD --> GNN
+    CACHE --> RAG
+```
+
+The one-shot bootstrap run fills Postgres and Qdrant, trains one readmission model file per clinic into the
+`models` volume, which the `api` container mounts read-only, and downloads the embedder into the `model_cache`
+volume, which the `api` container reads with Hugging Face downloads switched off. The triples file
+`data/med_triples.parquet` is already in the repository and the image; the bootstrap run builds it from Hetionet
+only when it is missing. The downloads happen on the first run only: PubMedQA and the embedder from the
+Hugging Face Hub, and Hetionet from GitHub when the triples file has to be built. Section 4.2 names the file of
+each part.
 
 ### 4.1.1 Models and where they run
 
