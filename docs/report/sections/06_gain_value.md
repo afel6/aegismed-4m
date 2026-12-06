@@ -24,13 +24,14 @@ For each of the three RAGAS scores, the gain is the relative change of AegisMed 
 The inputs are the scores in [`eval/results/ragas_vanilla.json`](../../../eval/results/ragas_vanilla.json) and
 [`eval/results/ragas_aegismed.json`](../../../eval/results/ragas_aegismed.json); the result is the key
 `ragas_<metric>_relative_change` of `gain_value.json`. The table gives the scores rounded half up to three
-decimals, as Section 5.2 does; the relative change is computed from the unrounded scores and quoted in full.
+decimals, as Section 5.2 does; the relative change is computed from the unrounded scores and rounded the
+same way, to three decimal places.
 
 | Metric | Vanilla | AegisMed | Relative change |
 |---|---:|---:|---:|
-| Faithfulness | 0.964 | 0.961 | −0.003456221198156762 |
-| Answer relevancy | 0.795 | 0.833 | 0.047648850885957925 |
-| Context precision | 0.953 | 0.939 | −0.014577259472449044 |
+| Faithfulness | 0.964 | 0.961 | −0.003 |
+| Answer relevancy | 0.795 | 0.833 | 0.048 |
+| Context precision | 0.953 | 0.939 | −0.015 |
 
 **Answer relevancy rose; faithfulness and context precision fell slightly.** The relative changes are negative for
 faithfulness and context precision and positive for answer relevancy. No run isolated the cause of these
@@ -58,8 +59,8 @@ patient split ([`readmission_flat.json`](../../../eval/results/readmission_flat.
 
 | Clinic | Flat AUROC | Graph AUROC | Flat F1 | Graph F1 | All-positive F1 |
 |---|---:|---:|---:|---:|---:|
-| Clinic_A | 0.7724517906336088 | 0.6264462809917355 | 0.36 | 0.15384615384615385 | 0.1986754966887417 |
-| Clinic_B | 0.6121794871794872 | 0.5419871794871794 | 0.32558139534883723 | 0.2807017543859649 | 0.3023255813953488 |
+| Clinic_A | 0.772 | 0.626 | 0.36 | 0.154 | 0.199 |
+| Clinic_B | 0.612 | 0.542 | 0.326 | 0.281 | 0.302 |
 
 The flat logistic regression is higher on AUROC and F1 in both clinics, and the graph model's F1 is below the
 all-positive F1 in both. For this synthetic task, the simpler baseline is the better choice.
