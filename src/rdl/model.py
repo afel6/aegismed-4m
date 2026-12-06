@@ -1,7 +1,8 @@
 """The per-clinic graph neural network for 30-day readmission, and its file.
 
-A RelGNN-style heterogeneous network over the subgraphs of src/rdl/graph.py: one set of weights per table and
-per kind of link, two rounds of messages summed over the linked rows, a score read off the admission's node.
+A heterogeneous graph network (HeteroConv with SAGEConv) over the subgraphs of src/rdl/graph.py: one set of
+weights per table and per kind of link, two rounds of messages summed over the linked rows, a score read off
+the admission's node.
 Scores lie between 0 and 1; training weighs the rare class up, so they rank patients and are not calibrated
 frequencies.
 """
