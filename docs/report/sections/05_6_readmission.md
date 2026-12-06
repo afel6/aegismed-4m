@@ -24,10 +24,10 @@ models use a probability threshold of 0.5 for F1.
 
 | Clinic | Model | Test admissions | Positive test admissions | AUROC | F1 | All-positive F1 |
 |---|---|---:|---:|---:|---:|---:|
-| Clinic_A | Flat logistic regression | 136 | 15 | 0.7724517906336088 | 0.36 | 0.1986754966887417 |
-| Clinic_A | Graph neural network | 136 | 15 | 0.6264462809917355 | 0.15384615384615385 | 0.1986754966887417 |
-| Clinic_B | Flat logistic regression | 146 | 26 | 0.6121794871794872 | 0.32558139534883723 | 0.3023255813953488 |
-| Clinic_B | Graph neural network | 146 | 26 | 0.5419871794871794 | 0.2807017543859649 | 0.3023255813953488 |
+| Clinic_A | Flat logistic regression | 136 | 15 | 0.772 | 0.36 | 0.199 |
+| Clinic_A | Graph neural network | 136 | 15 | 0.626 | 0.154 | 0.199 |
+| Clinic_B | Flat logistic regression | 146 | 26 | 0.612 | 0.326 | 0.302 |
+| Clinic_B | Graph neural network | 146 | 26 | 0.542 | 0.281 | 0.302 |
 
 AUROC measures ranking across thresholds. All-positive F1 is the F1 score obtained by calling every
 held-out admission positive, so it is shared by the models within each clinic. All scores were available
