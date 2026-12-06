@@ -4,8 +4,8 @@
 
 Hospitals and clinics increasingly want an assistant that can answer clinical questions, read lab reports and summarise
 patient data. Running a separate assistant for every clinic is expensive, so in practice several clinics end up sharing
-one system. That creates a hard requirement that ordinary chatbots do not have: **an answer given to one clinic must
-never use another clinic's data.** A leaked patient record, protocol or statistic is a privacy breach, even if the
+one system. That creates a hard requirement that ordinary chatbots do not have:
+**an answer given to one clinic must never use another clinic's data.** A leaked patient record, protocol or statistic is a privacy breach, even if the
 answer itself is otherwise correct.
 
 AegisMed-4M is a clinical assistant shared by two clinics, `Clinic_A` (İstinye University Hospital) and `Clinic_B`

@@ -19,7 +19,7 @@ The builder applies its `max_triples` cap after filtering and deduplication. Its
 
 The build limit and the later question-time `top_k` limit serve different purposes: the former bounds the stored graph, while the latter bounds the graph facts selected for a question. The committed graph-statistics file records the exported counts, but does not record the effective build cap; the cap is not inferred from the observed row count.
 
-The output uses Zstandard compression and stores source hashes, the selection policy, and the cap as Parquet metadata. The command-line builder emits JSON diagnostics containing output rows, bytes, predicate counts, and hashes. Those diagnostics support the team's evidence collection; the report's numerical results must come from the agreed committed results file. The download URLs track the upstream branch, so the recorded input hashes are needed to identify the bytes used for a particular artifact.
+The output uses Zstandard compression and stores source hashes, the selection policy, and the cap as Parquet metadata. The command-line builder emits JSON diagnostics containing output rows, bytes, predicate counts, and hashes. The numbers in this section come from the committed result files in `eval/results/`, not from these diagnostics. The download URLs track the upstream branch, so the recorded input hashes are needed to identify the bytes used for a particular artifact.
 
 ## Source attribution and licences
 
@@ -108,9 +108,9 @@ Question linking is lexical. It can miss synonyms, abbreviations, misspellings, 
 
 ## References
 
-1. Himmelstein, D. S., et al. (2017). *Systematic integration of biomedical knowledge prioritizes drugs for repurposing*. eLife, 6:e26726. [DOI](https://doi.org/10.7554/eLife.26726); [full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC5640425/).
-2. Hetionet maintainers. [Repository, available formats, and licensing guidance](https://github.com/hetio/hetionet).
-3. Hetionet integration project. [Historical source-licence table](https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/licenses/README.md).
-4. PharmacotherapyDB maintainers. [Source integration and licensing](https://github.com/dhimmel/indications/blob/gh-pages/README.md#license).
-5. Hetionet integration project. [Network construction and licence annotations](https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/integrate.ipynb).
-6. Hetionet integration project. [Disease-gene source compilation](https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/compile/DaG-association.ipynb).
+1. Himmelstein, D. S., et al. (2017). *Systematic integration of biomedical knowledge prioritizes drugs for repurposing*. eLife, 6:e26726. DOI: [https://doi.org/10.7554/eLife.26726](https://doi.org/10.7554/eLife.26726); full text: [https://pmc.ncbi.nlm.nih.gov/articles/PMC5640425/](https://pmc.ncbi.nlm.nih.gov/articles/PMC5640425/).
+2. Hetionet maintainers. Repository, available formats, and licensing guidance: [https://github.com/hetio/hetionet](https://github.com/hetio/hetionet).
+3. Hetionet integration project. Historical source-licence table: [https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/licenses/README.md](https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/licenses/README.md).
+4. PharmacotherapyDB maintainers. Source integration and licensing: [https://github.com/dhimmel/indications/blob/gh-pages/README.md#license](https://github.com/dhimmel/indications/blob/gh-pages/README.md#license).
+5. Hetionet integration project. Network construction and licence annotations: [https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/integrate.ipynb](https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/integrate.ipynb).
+6. Hetionet integration project. Disease-gene source compilation: [https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/compile/DaG-association.ipynb](https://github.com/dhimmel/integrate/blob/d482033bcaa913a976faf4a6ee08497281c739c3/compile/DaG-association.ipynb).

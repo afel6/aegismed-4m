@@ -114,8 +114,8 @@ arXiv. https://arxiv.org/abs/2306.05685. Published in *Advances in Neural Inform
 Every pull request records the AI tools its author used in an AI usage table (Tool, What for, Part, Member, How
 checked), and the same rows are kept in `docs/ai_usage/M<n>.md` for each member. The table below merges those files,
 M1 to M8, row for row as their authors wrote them. A part M1 built in place of its owner is listed under that owner's
-member id and says so in the row. Appendix A is the same table, merged again from the files each time the report is
-built.
+member id and says so in the row. In these rows, "the report deadline" and "the deadline" mean the team's internal
+deadline for report sections, Saturday 5 December at noon, a day before the course deadline.
 
 | Tool | What for | Part | Member | How checked |
 |---|---|---|---|---|

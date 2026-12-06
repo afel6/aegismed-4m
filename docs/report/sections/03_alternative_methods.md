@@ -32,8 +32,9 @@ in this project, so in `AIRGAPPED_LOCAL` mode a lab report can be read only by O
 ### 3.1.1 Model choice: commercial API or open-weight model
 
 Within the hybrid deployment, the team weighed a commercial API against open-weight models for the language
-model. Only measured values appear in the table; where nothing was measured, the cell says so. Section 4.1.1
-gives each model's provider, precision and where it runs.
+model. Only measured values appear in the table; where nothing was measured, the cell says so. Every measured
+value comes from a `CLOUD_NIM` run: the local model was not benchmarked, so no number in this report describes it.
+Section 4.1.1 gives each model's provider, precision and where it runs.
 
 | Option | Quality | Latency | Cost | Privacy | Implementation effort | Decision |
 |---|---|---|---|---|---|---|
@@ -115,7 +116,10 @@ Both methods read every field of the 10 reports correctly, and the OCR path was 
 - **The graph model** was chosen because readmission depends on how a patient's admissions, labs and prescriptions
   link together, which one flat row per admission does not keep. The flat-feature model is the baseline that tests
   whether that pays off. On the synthetic cohorts it did not (Section 3.3): the flat model scored higher.
-  Section 5.6 reports this comparison in full.
+  Section 5.6 reports this comparison in full. The application still serves the graph model in `RDL_RISK`
+  because it is the project's relational deep learning part and was built into the supervisor before the baseline
+  was measured; on these results the flat baseline is the better model, so serving it is listed as future work
+  (Section 7.3).
 - **Two lab-report paths** were built because neither one covers every case. The vision model needs the cloud, so
   the OCR path is the only one that runs air-gapped. Measuring both on the same 10 images shows what the air gap
   costs in accuracy. On the 10 test reports it cost nothing, and the OCR path was faster (Section 3.3).
