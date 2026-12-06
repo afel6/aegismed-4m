@@ -30,6 +30,7 @@ FAILED_NOTE = "*Diagram not rendered: Mermaid CLI (mmdc) failed.*"
 NO_ROWS = "No AI usage rows recorded."
 TIMEOUT = subprocess.TimeoutExpired(cmd="tool", timeout=120)
 NO_EDGE = lambda name: None  # noqa: E731
+LONG_PATH = "docs/report/sections/04_technical_architecture.md"
 
 
 def touch_all(directory: Path, names: list[str]) -> None:
@@ -301,12 +302,52 @@ def _style_rules(page: str) -> dict[str, str]:
 
 
 def test_html_page_wraps_long_cell_text_but_not_headers():
-    """A long cell (a path, a command) wraps anywhere so a wide table stays on the printed page; header
-    words are never cut."""
+    """A cell token longer than LONG_TOKEN_CHARS may break anywhere so a wide table stays on the printed
+    page; shorter cell words and numbers, and header words, are never cut."""
     rules = _style_rules(build_report.html_page("| a | b |\n|---|---|\n| x | y |\n", "T"))
-    assert re.search(r"overflow-wrap:\s*anywhere", rules["td"])
+    assert re.search(r"overflow-wrap:\s*break-word", rules["td"])
+    assert "anywhere" not in rules["td"]
     assert re.search(r"overflow-wrap:\s*normal", rules["th"])
     assert "anywhere" not in rules["th"]
+    assert re.search(r"overflow-wrap:\s*anywhere", rules[".long-token"])
+
+
+def _cell_page(*cells: str) -> str:
+    """The page for a one-column table whose body rows hold the given cells."""
+    rows = "".join(f"| {cell} |\n" for cell in cells)
+    return build_report.html_page(f"| h |\n|---|\n{rows}", "T")
+
+
+def test_html_page_marks_long_cell_path_but_not_short_words():
+    path = LONG_PATH
+    page = _cell_page(path, "Readmission 2021123456")
+    assert f'<td><span class="long-token">{path}</span></td>' in page
+    assert "<td>Readmission 2021123456</td>" in page
+
+
+@pytest.mark.parametrize(
+    ("token", "marked"),
+    [
+        ("x" * build_report.LONG_TOKEN_CHARS, False),
+        ("y" * (build_report.LONG_TOKEN_CHARS + 1), True),
+        ("a&" + "b" * (build_report.LONG_TOKEN_CHARS - 2), False),
+    ],
+    ids=["exact-length", "one-over", "ampersand-counts-one"],
+)
+def test_html_page_marks_cell_token_by_printed_length(token, marked):
+    page = _cell_page(token)
+    assert ('<td><span class="long-token">' in page) is marked
+
+
+def test_html_page_marks_long_code_token_inside_code_element():
+    page = _cell_page("`eval/results/vision_accuracy.json`")
+    assert '<td><code><span class="long-token">eval/results/vision_accuracy.json</span></code></td>' in page
+
+
+def test_html_page_leaves_long_header_and_paragraph_unmarked():
+    path = LONG_PATH
+    page = build_report.html_page(f"{path}\n\n| {path} |\n|---|\n| x |\n", "T")
+    assert "long-token" not in page.split("</style>", 1)[1]
 
 
 # ---------- find_edge ----------
