@@ -234,3 +234,33 @@ def test_escaped_pipe_is_a_literal_pipe():
 def test_cells_are_stripped_and_empty_cells_kept():
     md = "|  a  | |\n|---|---|\n|   | 2 |"
     assert parse_table(md) == [["a", ""], ["", "2"]]
+
+
+# ---------------------------------------------------------------- B6 backslash escapes
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (r"`a\*b`", r"<code>a\*b</code>"),
+        (r"\`a`", "`a`"),
+        (r"\\", "\\"),
+        (r"C:\Users", r"C:\Users"),
+        ("x\\", "x\\"),
+        (r"a\ b", r"a\ b"),
+        (r"\*a\*", "*a*"),
+        (r"\*\*b\*\*", "**b**"),
+        (r"\_x\_", "_x_"),
+        (r"\[t](https://e.test)", "[t](https://e.test)"),
+        (r"!\[i](https://e.test/i.png)", "![i](https://e.test/i.png)"),
+        (r"\<b>", "&lt;b&gt;"),
+        (r"\&amp;", "&amp;amp;"),
+        (r"[t](https://e.test/a\)b)", '<a href="https://e.test/a)b">t</a>'),
+    ],
+)
+def test_backslash_before_punctuation_prints_it_literally(text, expected):
+    assert inline(text) == expected
+
+
+def test_escaped_underscores_in_a_list_item_stay_literal():
+    assert "<li>a_b_</li>" in to_html(r"- a\_b\_")

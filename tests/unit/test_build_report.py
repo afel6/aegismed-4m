@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from datetime import date
+from html import unescape
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -277,6 +278,274 @@ def test_build_markdown_roles_appendix_prefers_local_names_file(tmp_path):
 def test_roles_names_file_is_git_ignored():
     """The names file never reaches the public repository."""
     assert "docs/ROLES.local.md" in (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+# ---------- title page ----------
+
+REPO_URL = "https://github.com/afel6/aegismed-4m"
+FRONT_OK = {"Group No": "G-7", "Team name": "Test Team", "Topic": "Sepsis", "Video": "https://v.test/w"}
+ROLES_HEAD = "| Member | Name | Student ID |\n|---|---|---|\n"
+ROLES_OK = ROLES_HEAD + "| M1 | Ada Test | S-001 |\n| M2 | Bo Test | S-002 |\n"
+ROLES_PUBLIC = "| Member | GitHub |\n|---|---|\n| M1 | x |\n| M2 | y |\n"
+NOT_SET = "<strong>not set</strong>"
+LABEL_COUNT = 6  # one strong label per field
+FINAL_PREFIX = "build_report: final build stopped, title page items not set: "
+NOT_SET_LINE = "Title page items not set: "
+TRICKY_VALUES = [
+    "*a*", "**b**", "_x_", "`c`", "[t](https://e.test)", "![i](https://e.test/i.png)",
+    "<b>bold</b>", "A & B", "&amp;", "a|b", "x\\",
+]  # fmt: skip
+
+
+def front_text(values: dict[str, str]) -> str:
+    return "".join(f"{key}: {value}\n" for key, value in values.items())
+
+
+def write_docs(root: Path, front: str | None = None, local: str | None = None, public: str | None = None):
+    docs = root / "docs"
+    for name, text in (("FRONT.local.md", front), ("ROLES.local.md", local), ("ROLES.md", public)):
+        if text is not None:
+            (docs / name).write_text(text, encoding="utf-8")
+    return root
+
+
+def complete_repo(root: Path, front: dict[str, str] | None = None, local: str | None = ROLES_OK) -> Path:
+    return write_docs(make_repo(root), front_text(front or FRONT_OK), local, ROLES_PUBLIC)
+
+
+def title_of(md: str) -> str:
+    """The HTML of everything before the Contents heading."""
+    return build_report.html_page(md, "t").split('<h2 id="contents">')[0]
+
+
+def video_link(title: str) -> tuple[str, str]:
+    found = re.search(r'<p><strong>Video:</strong> <a href="([^"]*)">(.*?)</a></p>', title, re.DOTALL)
+    assert found, title
+    return found.group(1), found.group(2)
+
+
+def members_of(title: str) -> list[str]:
+    return re.findall(r"<li>(.*?)</li>", title)
+
+
+def test_title_page_sits_between_date_and_contents_without_headings(tmp_path):
+    root = complete_repo(tmp_path)
+    md = build_markdown(root, TODAY, None)
+    order = ["2026-12-03", "**Group No:**", "**Team name:**", "**Topic:**", "**Team members:**"]
+    order += ["- M1 — Ada Test (S\\-001)", "- M2 — Bo Test (S\\-002)", "**Repository:**", "**Video:**"]
+    order += ["## Contents"]
+    spots = [md.index(marker) for marker in order]
+    assert spots == sorted(spots) and len(set(spots)) == len(spots)
+    block = md[md.index("2026-12-03") : md.index("## Contents")]
+    assert not [line for line in block.splitlines() if line.startswith("#")]
+    assert md.index("## Contents") < md.index("- [Intro](#intro)")
+
+
+@pytest.mark.parametrize(
+    ("line", "label"),
+    [
+        ("group no: G1", "Group No"),
+        ("Group No : G1", "Group No"),
+        (" Group No: G1", "Group No"),
+        ("\ufeffGroup No: G1", "Group No"),
+        ("Group No - G1", "Group No"),
+        ("Video - https://v.test/x", "Video"),
+    ],
+    ids=["case", "space-before-colon", "leading-space", "bom", "no-colon", "dash-video"],
+)
+def test_front_keys_must_match_exactly(tmp_path, line, label):
+    root = write_docs(make_repo(tmp_path), front=line + "\n")
+    title = title_of(build_markdown(root, TODAY, None))
+    assert f"<p><strong>{label}:</strong> {NOT_SET}</p>" in title
+
+
+def test_front_splits_at_first_colon_later_duplicate_wins_and_trims(tmp_path):
+    front = "Group No:    G1   \nTeam name: Old\nTeam name: New\nTopic: a: b\nVideo: https://v.test/a:b\nx\n"
+    title = title_of(build_markdown(write_docs(make_repo(tmp_path), front=front), TODAY, None))
+    assert "<p><strong>Group No:</strong> G1</p>" in title
+    assert "<p><strong>Team name:</strong> New</p>" in title
+    assert "<p><strong>Topic:</strong> a: b</p>" in title
+    assert video_link(title) == ("https://v.test/a:b", "https://v.test/a:b")
+
+
+def test_members_keep_table_order_and_match_columns_by_header(tmp_path):
+    local = "| Student ID | GitHub | Name | Member |\n|---|---|---|---|\n"
+    local += "| S-2 | g | Bo Test | M2 |\n| S-10 | g | Cy Test | M10 |\n| S-1 | g | Ada Test | M1 |\n"
+    title = title_of(build_markdown(write_docs(make_repo(tmp_path), local=local), TODAY, None))
+    assert members_of(title) == ["M2 — Bo Test (S-2)", "M10 — Cy Test (S-10)", "M1 — Ada Test (S-1)"]
+
+
+@pytest.mark.parametrize(
+    ("local", "public", "expected"),
+    [
+        (None, ROLES_PUBLIC, ["M1 — <strong>names not set</strong>", "M2 — <strong>names not set</strong>"]),
+        (None, None, ["<strong>names not set</strong>"]),
+        ("| Name | Student ID |\n|---|---|\n| Ada Test | S-1 |\n", None, ["<strong>names not set</strong>"]),
+        ("| Member | Name |\n|---|---|\n", None, ["<strong>names not set</strong>"]),
+        ("only prose\n", None, ["<strong>names not set</strong>"]),
+        (ROLES_HEAD + "| M1 | Ada Test |\n", None, ["M1 — <strong>names not set</strong>"]),
+        ("| Member | Name |\n|---|---|\n| M1 | Ada Test |\n", None, ["M1 — <strong>names not set</strong>"]),
+        (ROLES_HEAD + "| M1 | Ada Test |\n| M2 | Bo Test | S-2 |\n", None,
+         ["M1 — <strong>names not set</strong>", "M2 — Bo Test (S-2)"]),
+    ],
+    ids=["public-only", "no-file", "no-member", "header-only", "no-table", "short-row", "no-id", "mixed"],
+)  # fmt: skip
+def test_members_fall_back_to_names_not_set(tmp_path, local, public, expected):
+    root = write_docs(make_repo(tmp_path), local=local, public=public)
+    title = title_of(build_markdown(root, TODAY, None))
+    assert members_of(title) == expected
+
+
+def test_local_roles_file_wins_for_the_title_page(tmp_path):
+    public = ROLES_HEAD + "| M1 | Public Name | S-9 |\n"
+    local = ROLES_HEAD + "| M1 | Ada Test | S-1 |\n"
+    title = title_of(build_markdown(write_docs(make_repo(tmp_path), local=local, public=public), TODAY, None))
+    assert members_of(title) == ["M1 — Ada Test (S-1)"]
+
+
+def assert_literal_title(title: str) -> None:
+    assert not [tag for tag in ("<em>", "<code>", "<img", "<b>") if tag in title]
+    assert title.count("<a ") == 2  # repository and video only
+    assert title.count("<strong>") == LABEL_COUNT
+
+
+@pytest.mark.parametrize("raw", TRICKY_VALUES)
+def test_topic_text_comes_out_literally(tmp_path, raw):
+    root = complete_repo(tmp_path, {**FRONT_OK, "Topic": raw})
+    title = title_of(build_markdown(root, TODAY, None))
+    shown = re.search(r"<p><strong>Topic:</strong> (.*?)</p>", title, re.DOTALL)
+    assert shown and "<" not in shown.group(1)
+    assert unescape(shown.group(1)) == raw
+    assert_literal_title(title)
+
+
+@pytest.mark.parametrize("raw", TRICKY_VALUES)
+def test_member_name_comes_out_literally(tmp_path, raw):
+    local = ROLES_HEAD + f"| M1 | {raw.replace('|', chr(92) + '|')} | S-001 |\n"
+    title = title_of(build_markdown(complete_repo(tmp_path, local=local), TODAY, None))
+    assert len(members_of(title)) == 1
+    shown = re.search(r"<li>M1 — (.*?) \(S-001\)</li>", title, re.DOTALL)
+    assert shown and "<" not in shown.group(1)
+    assert unescape(shown.group(1)) == raw
+    assert_literal_title(title)
+
+
+def test_markdown_escapes_every_punctuation_mark_and_nul(tmp_path):
+    root = complete_repo(tmp_path, {**FRONT_OK, "Topic": "a*b_c"})
+    assert "**Topic:** a\\*b\\_c" in build_markdown(root, TODAY, None)
+    root = complete_repo(tmp_path / "zero", {**FRONT_OK, "Topic": "a\x00b"})
+    assert "**Topic:** a\ufffdb" in build_markdown(root, TODAY, None)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["http://v.test/x", "HTTPS://v.test/x", "javascript:alert(1)", "https://", "https:/v.test",
+     "www.v.test/x", "https://v.test/a b", "https://v.test/a\x01b", "not set", ""],
+    ids=["http", "upper", "js", "no-host", "one-slash", "no-scheme", "space", "control", "marker", "empty"],
+)  # fmt: skip
+def test_video_that_is_not_an_https_url_is_not_set(tmp_path, value):
+    root = complete_repo(tmp_path, {**FRONT_OK, "Video": value})
+    assert f"<p><strong>Video:</strong> {NOT_SET}</p>" in title_of(build_markdown(root, TODAY, None))
+
+
+def test_video_url_with_awkward_characters_links_to_the_exact_url(tmp_path):
+    url = "https://v.test/w?a=1&b=_c_(2)*"
+    root = complete_repo(tmp_path, {**FRONT_OK, "Video": url})
+    href, text = video_link(title_of(build_markdown(root, TODAY, None)))
+    assert unescape(href) == url and unescape(text) == url
+
+
+def test_repository_link_is_fixed(tmp_path):
+    title = title_of(build_markdown(make_repo(tmp_path), TODAY, None))
+    assert f'<p><strong>Repository:</strong> <a href="{REPO_URL}">{REPO_URL}</a></p>' in title
+
+
+def front_without(key: str) -> dict[str, str]:
+    return {k: v for k, v in FRONT_OK.items() if k != key}
+
+
+FINAL_CASES = [
+    (None, ROLES_OK, "Group No, Team name, Topic, Video"),
+    (front_without("Group No"), ROLES_OK, "Group No"),
+    (front_without("Team name"), ROLES_OK, "Team name"),
+    (front_without("Topic"), ROLES_OK, "Topic"),
+    (front_without("Video"), ROLES_OK, "Video"),
+    ({**FRONT_OK, "Topic": "   "}, ROLES_OK, "Topic"),
+    ({**FRONT_OK, "Team name": "not set"}, ROLES_OK, "Team name"),
+    ({**FRONT_OK, "Video": "http://v.test/x"}, ROLES_OK, "Video (needs an https:// URL)"),
+    (FRONT_OK, None, "M1 name, M1 student ID, M2 name, M2 student ID"),
+    (FRONT_OK, ROLES_HEAD + "| M1 |  | S-001 |\n| M2 | Bo Test | S-002 |\n", "M1 name"),
+    (FRONT_OK, ROLES_HEAD + "| M1 | Ada Test | S-001 |\n| M2 | Bo Test |  |\n", "M2 student ID"),
+    (FRONT_OK, "| Member |\n|---|\n", "team members"),
+]
+FINAL_IDS = ["no-front", "no-group", "no-team", "no-topic", "no-video", "blank-topic", "marker", "http-video",
+             "public-roles-only", "empty-name", "empty-id", "no-members"]  # fmt: skip
+
+
+@pytest.mark.parametrize(("front", "local", "items"), FINAL_CASES, ids=FINAL_IDS)
+def test_final_build_stops_when_an_item_is_not_set(tmp_path, capsys, front, local, items):
+    root = write_docs(make_repo(tmp_path), None if front is None else front_text(front), local, ROLES_PUBLIC)
+    assert call_main(root, "--final", "--skip-pdf") == 1
+    assert capsys.readouterr().err == FINAL_PREFIX + items + "\n"
+    assert not (root / "docs" / "report" / "REPORT.md").exists()
+    assert not (root / "docs" / "report" / "REPORT.html").exists()
+
+
+def test_final_build_that_stops_never_runs_edge(tmp_path):
+    root = write_docs(make_repo(tmp_path), None, ROLES_OK, ROLES_PUBLIC)
+
+    def run(cmd, **kwargs):
+        raise AssertionError("Edge must not run when the final build stops")
+
+    assert call_main(root, "--final", which=which_edge, run=run) == 1
+
+
+@pytest.mark.parametrize("flags", [("--final", "--skip-pdf"), ("--skip-pdf",)], ids=["final", "default"])
+def test_build_with_everything_set_writes_the_report_and_lists_nothing(tmp_path, capsys, flags):
+    root = complete_repo(tmp_path)
+    assert call_main(root, *flags) == 0
+    captured = capsys.readouterr()
+    assert captured.err == "" and NOT_SET_LINE not in captured.out
+    assert (root / "docs" / "report" / "REPORT.md").is_file()
+    assert (root / "docs" / "report" / "REPORT.html").is_file()
+
+
+def test_default_build_lists_not_set_items_on_stdout_only(tmp_path, capsys):
+    assert call_main(make_repo(tmp_path), "--skip-pdf") == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    lines = [line for line in captured.out.splitlines() if line.startswith("Title page items not set:")]
+    assert lines == [NOT_SET_LINE + "Group No, Team name, Topic, Video, team members"]
+
+
+def test_default_build_lists_only_the_missing_items_in_order(tmp_path, capsys):
+    local = ROLES_HEAD + "| M1 | Ada Test |  |\n| M2 |  | S-002 |\n"
+    root = complete_repo(tmp_path, {**FRONT_OK, "Video": "http://v.test/x"}, local)
+    assert call_main(root, "--skip-pdf") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert NOT_SET_LINE + "Video (needs an https:// URL), M1 student ID, M2 name" in out
+    assert (root / "docs" / "report" / "REPORT.md").is_file()
+
+
+def test_main_front_file_that_is_a_directory_returns_1_with_one_line(tmp_path, capsys):
+    root = make_repo(tmp_path)
+    (root / "docs" / "FRONT.local.md").mkdir()
+    assert call_main(root, "--skip-pdf") == 1
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+    assert err.startswith("build_report: cannot read docs/FRONT.local.md (")
+    assert "Traceback" not in err
+
+
+def test_main_non_utf8_front_file_returns_1_with_one_line(tmp_path, capsys):
+    root = make_repo(tmp_path)
+    (root / "docs" / "FRONT.local.md").write_bytes(b"Topic: caf\xe9\n")
+    assert call_main(root, "--skip-pdf") == 1
+    assert capsys.readouterr().err == "build_report: cannot read docs/FRONT.local.md (not UTF-8 text)\n"
+
+
+def test_front_names_file_is_git_ignored():
+    assert "docs/FRONT.local.md" in (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
 
 
 # ---------- html_page ----------

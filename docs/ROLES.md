@@ -1,8 +1,10 @@
 # Team roles
 
 GitHub accounts come from `docs/OWNERSHIP.yaml`. Names are not kept in this public repository: M1 keeps the same
-table with a `Name` column in `docs/ROLES.local.md` (git-ignored), and `scripts/build_report.py` prints that file as
-Appendix B when it exists, so the names appear only in the submitted PDF. Report Section 8 copies this table.
+table with `Name` and `Student ID` columns in `docs/ROLES.local.md` (git-ignored), and `scripts/build_report.py`
+prints each member's name and student ID on the title page and that file as Appendix B when it exists, so the names
+appear only in the submitted PDF. The group number, team name, topic and video link reach the title page the same
+way, from `docs/FRONT.local.md` (git-ignored). Report Section 8 copies this table.
 
 | Member | GitHub | Code task | Report section |
 |--------|--------|-----------|----------------|
