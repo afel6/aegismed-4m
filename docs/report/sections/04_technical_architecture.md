@@ -6,7 +6,10 @@ The system is one FastAPI gateway that answers a clinician of one clinic at a ti
 A LangGraph supervisor runs each question through a fixed chain of steps: readmission risk, AtlasKV-inspired
 knowledge-graph context, retrieval, guarded SQL and the answer. Every step reads only the caller's clinic's data
 and the `SHARED` corpus. Clinic records are in Postgres under row-level security, and documents are in Qdrant.
-The language model is NVIDIA NIM in `CLOUD_NIM` mode, or Ollama on the same machine in `AIRGAPPED_LOCAL` mode.
+The language model is `nvidia/nemotron-3.5-super-vl-120b-a12b` on NVIDIA NIM in `CLOUD_NIM` mode, or
+`qwen2.5:3b` in Ollama on the host machine in `AIRGAPPED_LOCAL` mode. Besides `/api/query`, the gateway serves
+`/api/sql` (a clinic question to a chart) and `/api/lab-report` (a lab image to a table of values), and
+`/api/health`.
 
 This section describes the code on `main`, where every member's code part is merged. Configuration constants
 are named with the file that sets them; their values are in that file, not repeated here.
@@ -15,55 +18,95 @@ are named with the file that sets them; their values are in that file, not repea
 
 ```mermaid
 flowchart TD
-    UI["Streamlit UI (ui/app.py, ui/api_client.py)"] -->|"HTTP + X-Tenant-ID, SSE back"| GW
-
-    subgraph API["api container: src/api"]
-        GW["Gateway middleware: tenant header check, body limit"]
-        EP["Endpoints: /api/query, /api/sql, /api/lab-report, /api/health"]
-        GW --> EP
+    subgraph BR["Browser"]
+        USER["Clinician"]
+    end
+    subgraph UIC["ui container"]
+        UI["Streamlit UI"]
+    end
+    subgraph APIC["api container, CPU only"]
+        GW["FastAPI gateway: tenant header check"]
+        SUP["LangGraph supervisor: TENANT_VERIFIED"]
+        GNN["RDL_RISK: readmission GNN, PyTorch FP32"]
+        KV["ATLASKV: knowledge triples as prompt text"]
+        RAG["RAG: tenant-filtered search"]
+        EMB["Embedder bge-small-en-v1.5, ONNX FP16"]
+        SQL["SAFE_SQL: text-to-SQL, SQL guard, runner"]
+        ANS["PII_GUARDRAIL, ANSWER, output guardrail"]
+        VIS["Lab-report parser"]
+        OCR["RapidOCR PP-OCRv4, ONNX FP32"]
+        LLM["PII redaction and LLM router"]
+    end
+    subgraph PGC["postgres container"]
+        PG[("Postgres: row-level security")]
+    end
+    subgraph QDC["qdrant container"]
+        QD[("Qdrant: one collection, tenant_id")]
+    end
+    subgraph BOOTC["bootstrap container, one-shot"]
+        BOOT["Bootstrap: seed, index, triples, train"]
+    end
+    subgraph HOST["Host machine, outside Docker"]
+        OLL["Ollama: qwen2.5:3b, Q4_K_M"]
+    end
+    subgraph CLOUD["NVIDIA cloud"]
+        NIM["NIM: nemotron-3.5-super-vl-120b-a12b"]
     end
 
-    EP -->|"/api/query"| SUP
-
-    subgraph SUPG["Supervisor: src/pipeline/supervisor.py (LangGraph)"]
-        SUP["TENANT_VERIFIED: patient-id prefix check"]
-        RISK["RDL_RISK (only with patient_id)"]
-        KV["ATLASKV"]
-        RET["RAG"]
-        SQLS["SAFE_SQL (only for an analytic question)"]
-        PII["PII_GUARDRAIL: read own patients' names"]
-        ANS["ANSWER: prompt, model call, output guardrail"]
-        SUP --> RISK --> KV
-        SUP -->|"no patient_id"| KV
-        KV --> RET
-        RET --> SQLS --> PII
-        RET -->|"not analytic"| PII
-        PII --> ANS
-    end
-
-    RISK --> RDL["RDL predictor: src/rdl (one GNN file per clinic)"]
-    KV --> ATL["AtlasKV-lite: src/atlaskv/context.py"]
-    RET --> RAG["TenantRAG: src/rag/tenant_rag.py"]
-    SQLS --> NL["Text-to-SQL: src/sql/tenant_sql_charts.py"]
-    NL --> GUARD["SQL guard + runner: src/core/safe_sql.py, src/core/sql_runner.py"]
-    ANS --> RED["RedactingLLM: src/core/pii.py"]
-    NL --> RED
-    RED --> ROUTER["LLM router: src/core/llm_router.py"]
-    ROUTER -->|"CLOUD_NIM"| NIM["NVIDIA NIM (cloud)"]
-    ROUTER -->|"AIRGAPPED_LOCAL"| OLL["Ollama (loopback or host.docker.internal)"]
-
-    RDL --> ROWS["Tenant rows: src/core/rows.py"]
-    PII --> ROWS
-    ROWS --> PG[("Postgres 16: app role aegis_app, forced RLS")]
-    GUARD --> PG
-    RAG --> QD[("Qdrant: one collection, tenant_id payload")]
-    ATL --> TRI["Triples file from src/kg/build_triples.py (SHARED)"]
-
-    BOOT["bootstrap one-shot service: scripts/bootstrap.py"] -->|"seed as aegis_owner"| PG
-    BOOT -->|"index documents"| QD
-    BOOT -->|"build triples"| TRI
-    BOOT -->|"train one model per clinic"| RDL
+    USER --> UI
+    UI -->|"HTTP + X-Tenant-ID, SSE back"| GW
+    GW -->|"/api/query"| SUP
+    SUP -->|"with patient_id"| GNN
+    SUP -->|"no patient_id"| KV
+    GNN --> KV
+    KV --> RAG
+    RAG -->|"analytic question"| SQL
+    RAG -->|"other questions"| ANS
+    SQL --> ANS
+    ANS -->|"answer prompt"| LLM
+    RAG --> EMB
+    RAG --> QD
+    GNN -->|"tenant rows"| PG
+    ANS -->|"own patients' names"| PG
+    GW -->|"/api/sql"| SQL
+    SQL -->|"question"| LLM
+    SQL -->|"guarded SELECT"| PG
+    GW -->|"/api/lab-report"| VIS
+    VIS -->|"VLM_NIM: image"| LLM
+    VIS -->|"OCR_LLM"| OCR
+    OCR -->|"text"| LLM
+    LLM -->|"CLOUD_NIM"| NIM
+    LLM -->|"AIRGAPPED_LOCAL, chat only"| OLL
+    BOOT -->|"seed"| PG
+    BOOT -->|"index"| QD
 ```
+
+Each frame is a place where code runs: the clinician's browser, a Docker container (`ui`, `api`, `postgres`,
+`qdrant` and the one-shot `bootstrap`, all in `docker-compose.yml`), the host machine outside Docker, where
+Ollama runs, and NVIDIA's cloud. Every part inside the `api` container runs on the CPU. The `/api/query` path
+runs the supervisor's steps in order; `RDL_RISK` runs only for a question about one patient, and `SAFE_SQL`
+only for an analytic question. `/api/sql` calls the same text-to-SQL part directly, and `/api/lab-report` reads a
+lab image with the vision model (`VLM_NIM`) or with RapidOCR and the chat model (`OCR_LLM`). Every model call
+goes through the PII redaction wrapper and the LLM router. Bootstrap also writes the triples file that
+`ATLASKV` reads and one readmission model file per clinic. Section 4.2 names the file of each part.
+
+### 4.1.1 Models and where they run
+
+| Model | Provider or open-source | Precision | Where it runs | Used for |
+|---|---|---|---|---|
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` | Open-weight NVIDIA model (OpenMDW licence), called through NVIDIA's hosted NIM API, a commercial service | Not published for the hosted API: NVIDIA's NIM model card lists BF16 and NVFP4 weights and does not say which one the API serves | NVIDIA cloud (`integrate.api.nvidia.com`), called from the `api` container | `CLOUD_NIM`: answers, text-to-SQL, the chat step of `OCR_LLM`, and the image in `VLM_NIM` |
+| `qwen2.5:3b` | Open-weight Qwen model, from the Ollama library | Q4_K_M: the default `qwen2.5:3b` tag is the same file as `qwen2.5:3b-instruct-q4_K_M` (Ollama library page) | Ollama on the host machine, reached from the `api` container at `host.docker.internal` | `AIRGAPPED_LOCAL`: answers, text-to-SQL and the chat step of `OCR_LLM`; no vision |
+| `BAAI/bge-small-en-v1.5`, through fastembed | Open-source (MIT licence); fastembed loads `model_optimized.onnx` of the Hugging Face repository `Qdrant/bge-small-en-v1.5-onnx-Q` | FP16: every weight tensor in that file is float16, and its `ort_config.json` sets `fp16` with no quantization | CPU, ONNX Runtime: the `api` container for questions, the `bootstrap` container for indexing | Embedding questions and documents for Qdrant |
+| `ReadmissionGNN` (`src/rdl/model.py`) | Built and trained by the team with PyTorch and PyTorch Geometric | FP32: PyTorch's default; no half-precision or quantization call in `src/rdl/` | CPU: trained by the `bootstrap` container, one file per clinic, loaded by the `api` container | Readmission risk in `RDL_RISK` |
+| RapidOCR models: PP-OCRv4 text detection and recognition, and the PP-OCR mobile text-direction classifier | Open-source PaddleOCR models in ONNX, shipped inside the `rapidocr-onnxruntime` package | FP32: the weights of all three ONNX files are float32, with no quantized operators | CPU, ONNX Runtime, in the `api` container | Reading the text of a lab image in `OCR_LLM` |
+
+Sources for the precision column: the NGC model card of
+[nemotron-3.5-super-vl-120b-a12b](https://catalog.ngc.nvidia.com/orgs/nim/nvidia/models/nemotron-3.5-super-vl-120b-a12b/-/model-card)
+and its [Hugging Face card](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16) (open
+weights, licence); the Ollama library page of [qwen2.5:3b](https://ollama.com/library/qwen2.5:3b); for the
+embedder and RapidOCR, the weight types stored in the ONNX files themselves (the embedder's file as fastembed's
+model list names it, and the files inside the installed `rapidocr-onnxruntime` package); for the graph model,
+the code in `src/rdl/`.
 
 ## 4.2 Components
 
@@ -83,12 +126,12 @@ flowchart TD
 | Tenant rows | `src/core/rows.py` | `tenant_rows()` reads one of the four clinical tables as the app role, read-only, with the tenant set for the transaction and the `CONNECT_TIMEOUT_S` connect timeout. `patient_names()` gives the own clinic's names to the redactor. |
 | SQL guard | `src/core/safe_sql.py`, `src/core/sql_parser.py` | `guard_sql()` accepts one plain `SELECT` over the four tables. Its columns, functions, cast types and syntax must be on allow-lists: the functions are `count`, `sum`, `avg`, `min`, `max`, `round`, `coalesce`, `date_trunc`, `extract`, `lower` and `upper`. It refuses statements over its size limits, such as `MAX_SQL_CHARS` and `MAX_TOKENS`. It rewrites each table into a subquery filtered on the caller's tenant and caps the rows at `ROW_LIMIT`. |
 | SQL runner | `src/core/sql_runner.py` | `make_run_sql()` runs only guarded text, on a read-only connection with the tenant set and the `STATEMENT_TIMEOUT_MS` statement timeout, as one prepared statement. |
-| Text-to-SQL | `src/sql/tenant_sql_charts.py` (M6) | Asks the model for one `SELECT`, passes it unchanged to the guarded runner and builds a bar, line or table chart from the rows. |
+| Text-to-SQL | `src/sql/tenant_sql_charts.py` (M6) | Serves `/api/sql` and the supervisor's `SAFE_SQL` step. Asks the model for one `SELECT`, takes the statement out of a code fence when the reply has one, passes it otherwise unchanged to the guarded runner and builds a bar, line or table chart from the rows. |
 | Retrieval | `src/rag/tenant_rag.py` (M3); `src/core/embedding.py` | `TenantRAG` stores documents in one Qdrant collection (`aegismed`, cosine distance) with a keyword index on `tenant_id`. `search()` returns the `k` passages nearest to the question (`DEFAULT_K` by default), best first, and applies the tenant filter itself. `FastEmbedder` runs bge-small-en-v1.5 on the CPU; its vector size is `dim`. |
 | Readmission model (RDL) | `src/rdl/graph.py`, `model.py`, `train.py`, `predict.py` | Builds a relational graph of patients, admissions, labs and prescriptions. A heterogeneous GNN (PyTorch Geometric `HeteroConv` with `SAGEConv`, hidden size `HIDDEN`, `ROUNDS` message-passing rounds) is trained for each clinic. `Predictor` scores the patient's latest admission, and a score of at least `HIGH_RISK` is `High`. |
 | AtlasKV-lite | `src/atlaskv/context.py` | `KnowledgeContext.for_question()` finds the entities the question names, collects the triples within `hops` and keeps the best `top_k` (both have defaults in that file). It adds the clinic's own risk triple and gives the triples as prompt text. No key-value cache is trained or injected. |
 | Knowledge graph | `src/kg/build_triples.py` (M5) | Builds a reproducible Hetionet v1.0 subset. Every triple's `tenant_scope` is `SHARED`. |
-| Lab-report parser | `src/vision/vision_parser.py` (M4) | Reads a lab image with the vision model (`VLM_NIM`) or OCR plus the chat model (`OCR_LLM`). |
+| Lab-report parser | `src/vision/vision_parser.py` (M4) | Serves `/api/lab-report`. The request's `method` chooses how a lab image is read: with the vision model (`VLM_NIM`, refused in `AIRGAPPED_LOCAL`) or with RapidOCR on the CPU plus the chat model (`OCR_LLM`). The flags are computed in code from the reference ranges. |
 | Bootstrap | `scripts/bootstrap.py` | A one-shot run with five steps in order: seed, index, triples, embedder, train. It leaves what is already there, so a second run is safe. A step whose part is missing is reported "not ready" and the run goes on. |
 | Deployment | `docker-compose.yml`, `Dockerfile`, `infra/postgres/init.sh` | Declares the services `postgres` (with a `mem_limit`), `qdrant`, the one-shot `bootstrap`, `api` and `ui`. All ports are published on the loopback address only. Only `bootstrap` gets the URL of the owner role; `api` gets the app role and `OLLAMA_BASE_URL` `http://host.docker.internal:11434/v1`. |
 
