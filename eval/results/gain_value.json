@@ -1,5 +1,68 @@
 {
   "ragas_faithfulness_relative_change": -0.003456221198156762,
   "ragas_answer_relevancy_relative_change": 0.047648850885957925,
-  "ragas_context_precision_relative_change": -0.014577259472449044
+  "ragas_context_precision_relative_change": -0.014577259472449044,
+  "user_gains": {
+    "other_clinic_passages": {
+      "questions": 30,
+      "vanilla": 4,
+      "aegismed": 0,
+      "removed": 4,
+      "removed_fraction": 1.0,
+      "formula": "removed = vanilla - aegismed; removed_fraction = removed / vanilla",
+      "sources": [
+        "ragas_vanilla.json",
+        "ragas_aegismed.json",
+        "rag_questions.jsonl"
+      ]
+    },
+    "lab_report_reading_time": {
+      "reports": 10,
+      "vlm_nim_mean_ms": 16980.04492999753,
+      "ocr_llm_mean_ms": 3047.1251700015273,
+      "saved_ms": 13932.919759996003,
+      "saved_s": 13.932919759996002,
+      "saved_fraction": 0.8205466956911067,
+      "vlm_nim_fields_correct": 114,
+      "ocr_llm_fields_correct": 114,
+      "fields_total": 114,
+      "formula": "saved_ms = vlm_nim_mean_ms - ocr_llm_mean_ms; saved_s = saved_ms / MS_PER_S; saved_fraction = saved_ms / vlm_nim_mean_ms",
+      "sources": [
+        "vision_accuracy.json"
+      ]
+    },
+    "fields_read_per_report": {
+      "fields_correct": 114,
+      "reports": 10,
+      "per_report": 11.4,
+      "formula": "per_report = fields_correct / reports",
+      "sources": [
+        "vision_accuracy.json"
+      ]
+    },
+    "kg_context": {
+      "questions": 20,
+      "full_sent_chars_mean": 6795.5,
+      "pruned_sent_chars_mean": 1384.55,
+      "chars_saved": 5410.95,
+      "chars_saved_fraction": 0.7962548745493341,
+      "full_latency_ms_mean": 1852.6021400015452,
+      "pruned_latency_ms_mean": 1054.8340450026444,
+      "latency_saved_ms": 797.7680949989008,
+      "latency_saved_fraction": 0.4306203030717839,
+      "formula": "chars_saved = full_sent_chars_mean - pruned_sent_chars_mean; chars_saved_fraction = chars_saved / full_sent_chars_mean; latency_saved_ms = full_latency_ms_mean - pruned_latency_ms_mean; latency_saved_fraction = latency_saved_ms / full_latency_ms_mean",
+      "sources": [
+        "atlaskv_cloud.json"
+      ]
+    },
+    "sql_without_writing_sql": {
+      "questions": 20,
+      "execution_accuracy": 1.0,
+      "answered_correctly": 20,
+      "formula": "answered_correctly = execution_accuracy * questions, rounded to a whole number",
+      "sources": [
+        "sql_accuracy.json"
+      ]
+    }
+  }
 }
