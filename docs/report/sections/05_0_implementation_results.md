@@ -27,8 +27,9 @@ whose JUnit file is `eval/results/security_junit.xml`; `scripts/security_audit.p
 
 ## Summary of results
 
-Each value is quoted from the result file named in its row, rounded half up to three decimals. The section named
-in the first column gives the setup and the full results.
+Each value is quoted from the result file named in its row: scores with more decimals are rounded half up to
+three, and latencies and character counts to one. The section named in the first column gives the setup and the
+full results.
 
 | Component | Test set | Metric | Result | Source file |
 |---|---|---|---|---|

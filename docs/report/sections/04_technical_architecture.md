@@ -47,10 +47,10 @@ flowchart TD
         BOOT["Bootstrap: seed, index, triples, train"]
     end
     subgraph HOST["Host machine, outside Docker"]
-        OLL["Ollama: qwen2.5:3b, Q4_K_M"]
+        OLL["Ollama: qwen2.5:3b, open-weight, Q4_K_M"]
     end
-    subgraph CLOUD["NVIDIA cloud"]
-        NIM["NIM: nemotron-3.5-super-vl-120b-a12b"]
+    subgraph CLOUD["NVIDIA NIM cloud API, precision not published"]
+        NIM["nemotron-3.5-super-vl-120b-a12b, open-weight"]
     end
 
     USER --> UI
@@ -94,9 +94,9 @@ goes through the PII redaction wrapper and the LLM router. Bootstrap also writes
 
 | Model | Provider or open-source | Precision | Where it runs | Used for |
 |---|---|---|---|---|
-| `nvidia/nemotron-3.5-super-vl-120b-a12b` | Open-weight NVIDIA model (OpenMDW licence), called through NVIDIA's hosted NIM API, a commercial service | Not published for the hosted API: NVIDIA's NIM model card lists BF16 and NVFP4 weights and does not say which one the API serves | NVIDIA cloud (`integrate.api.nvidia.com`), called from the `api` container | `CLOUD_NIM`: answers, text-to-SQL, the chat step of `OCR_LLM`, and the image in `VLM_NIM` |
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` | Open-weight NVIDIA model (OpenMDW licence), called through NVIDIA's hosted NIM API, a commercial service | Not published in the sources checked: NVIDIA's NIM model card on NGC lists BF16 and NVFP4 weights and does not say which one the hosted API serves | NVIDIA cloud (`integrate.api.nvidia.com`), called from the `api` container | `CLOUD_NIM`: answers, text-to-SQL, the chat step of `OCR_LLM`, and the image in `VLM_NIM` |
 | `qwen2.5:3b` | Open-weight Qwen model, from the Ollama library | Q4_K_M: the default `qwen2.5:3b` tag is the same file as `qwen2.5:3b-instruct-q4_K_M` (Ollama library page) | Ollama on the host machine, reached from the `api` container at `host.docker.internal` | `AIRGAPPED_LOCAL`: answers, text-to-SQL and the chat step of `OCR_LLM`; no vision |
-| `BAAI/bge-small-en-v1.5`, through fastembed | Open-source (MIT licence); fastembed loads `model_optimized.onnx` of the Hugging Face repository `Qdrant/bge-small-en-v1.5-onnx-Q` | FP16: every weight tensor in that file is float16, and its `ort_config.json` sets `fp16` with no quantization | CPU, ONNX Runtime: the `api` container for questions, the `bootstrap` container for indexing | Embedding questions and documents for Qdrant |
+| `BAAI/bge-small-en-v1.5`, through fastembed | Open-source (MIT licence); fastembed loads `model_optimized.onnx` of the Hugging Face repository `Qdrant/bge-small-en-v1.5-onnx-Q` | FP16: the repository's card calls the port quantized, but every weight tensor stored in that file is float16, and its `ort_config.json` sets `fp16` with no quantization | CPU, ONNX Runtime: the `api` container for questions, the `bootstrap` container for indexing | Embedding questions and documents for Qdrant |
 | `ReadmissionGNN` (`src/rdl/model.py`) | Built and trained by the team with PyTorch and PyTorch Geometric | FP32: PyTorch's default; no half-precision or quantization call in `src/rdl/` | CPU: trained by the `bootstrap` container, one file per clinic, loaded by the `api` container | Readmission risk in `RDL_RISK` |
 | RapidOCR models: PP-OCRv4 text detection and recognition, and the PP-OCR mobile text-direction classifier | Open-source PaddleOCR models in ONNX, shipped inside the `rapidocr-onnxruntime` package | FP32: the weights of all three ONNX files are float32, with no quantized operators | CPU, ONNX Runtime, in the `api` container | Reading the text of a lab image in `OCR_LLM` |
 
