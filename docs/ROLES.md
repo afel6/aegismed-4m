@@ -12,7 +12,7 @@ Report Section 8 copies this table.
 |--------|--------|-----------|----------------|
 | M1 | afel6 | Repo scaffold, CI, docker-compose, `src/core/*` (schemas, middleware, PII redactor, llm_router), `src/data/schema.sql` + RLS, SQL guard, RDL, AtlasKV-lite (the Kaggle KV-cache experiment was dropped), LangGraph supervisor, all stubs + acceptance tests for teammate tasks | 4 Technical architecture, 7 Limitations and future work |
 | M2 | felbakary82-sys | Synthetic EHR + PubMedQA loader (`src/data/load_ehr_data.py`) | 1 Problem and scope, 5.1 Data |
-| M3 | Yamfy | Qdrant ingest + tenant-filtered retrieval, RAGAS script (code built by M1, PR #38) | 2A Literature review (RAG and its evaluation), 5.2 RAGAS evaluation (written by M3, re-landed by M1) |
+| M3 | Yamfy | Qdrant ingest + tenant-filtered retrieval, RAGAS script (code built by M1, PR #38) | 2A Literature review (RAG and its evaluation) and 5.2 RAGAS evaluation (both written by M3, re-landed by M1) |
 | M4 | yousifaslan | Vision parser both paths + 10 test images with ground truth | 3 Alternative methods, 5.3 Vision |
 | M5 | Abdulkader-Sabbagh | KG triple builder → `data/med_triples.parquet` | 2B Literature review (relational deep learning and AtlasKV), 5.4 Knowledge graph and context evaluation |
 | M6 | mohdelsayedd | NL→SQL prompt + chart builder (uses M1's SQL guard) + 20-query accuracy set | 6 Gain and value, 5.5 Natural-language SQL (both assigned to M6, written by M1 as fallback) |

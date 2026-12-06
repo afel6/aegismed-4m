@@ -17,9 +17,9 @@ are named with the file that sets them; their values are in that file, not repea
 ## 4.1 Architecture diagrams
 
 The architecture is drawn in three figures, so that every label stays readable in print. Each frame is a place
-where code runs: the clinician's browser, a Docker container (`ui`, `api`, `postgres`, `qdrant` and the one-shot
-`bootstrap`, all in `docker-compose.yml`), a Docker volume, the host machine outside Docker, where Ollama runs,
-NVIDIA's cloud, and the sites the first run downloads from. Every part inside the `api` container runs on the CPU.
+where code runs or data is kept: the clinician's browser, a Docker container (`ui`, `api`, `postgres`, `qdrant` and
+the one-shot `bootstrap`, all in `docker-compose.yml`), a Docker volume, the repository and the image built from it,
+the host machine outside Docker, where Ollama runs, NVIDIA's cloud, and the sites the first run downloads from. Every part inside the `api` container runs on the CPU.
 
 #### Figure A — The question path (`/api/query`)
 
@@ -65,6 +65,7 @@ flowchart TD
     RAG -->|"analytic question"| SQL
     RAG -->|"other questions"| ANS
     SQL --> ANS
+    SQL -->|"question"| LLM
     ANS -->|"answer prompt"| LLM
     RAG --> QD
     GNN -->|"tenant rows"| PG

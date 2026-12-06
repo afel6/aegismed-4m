@@ -29,7 +29,8 @@ Number check (lists every number in the report sections that is not found in `ev
 python scripts/build_report.py --skip-pdf
 ```
 
-It prints `Numbers not found in eval/results: 161` and one line per number (161 on the submitted version). None of
+After a "Title page items not set" line (the title-page files are git-ignored, so a fresh clone has none), it prints
+`Numbers not found in eval/results: 161` and one line per number (161 on the submitted version). None of
 them is a measured result: they are reference volumes, pages and DOIs, model and library versions (such as
 "Claude Code (Opus 5.5)" in every AI usage row), pull request numbers, section and figure numbers written without the
 word "Section", data-generator settings, file limits and question, image and test counts that are inputs, not
